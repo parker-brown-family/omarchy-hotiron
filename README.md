@@ -43,7 +43,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Alt +** **–** **0**, or Ctrl and the wheel over the frame | The frame round the page bigger, smaller, as made. The page stays sharp |
 | **Ctrl+Shift+H** | Keep the window where it is now, this size |
 | **Ctrl+,** | Settings |
-| **F1** | All of them |
+| **F1** | All of them. Type to find one: `cpy nts` finds *Copy your new notes*. **Esc** clears, then closes |
 
 ## Hands
 
@@ -129,7 +129,7 @@ Hotiron itself sends nothing anywhere. Turning hands on for the first time downl
 
 ## Settings
 
-**Ctrl+,** opens them on a card, or the *settings* button at the foot of the window. Each is kept where it was before:
+**Ctrl+,** opens them as a book over the window, or the *settings* button at the foot of the window does. Its pages run down the left: Sending, Reading, Window, Keys and Files, where Files says where each setting is kept. The open page's settings are on the right. Type to find any setting or key on any page; Enter goes to it. With nothing typed, **↑ ↓** choose a setting, **← →** change it, **Enter** presses its button, **Tab** turns the page and **Esc** closes. Each setting is kept where it was before:
 
 | Setting | What it does | Kept in |
 |---|---|---|
