@@ -252,9 +252,9 @@ class Window(unittest.TestCase):
         self.assertEqual(self.r.complaints(), [])
 
     def test_a_picture_is_pasted_into_a_note(self):
-        page = self.r.page("seeds.html", PLAIN + """<button id=b onclick="const c=document.createElement('canvas');c.width=2000;c.height=1500;const x=c.getContext('2d'),d=x.createImageData(2000,1500);for(let i=0;i<d.data.length;i++)d.data[i]=Math.random()*255;x.putImageData(d,0,0);c.toBlob(v=>navigator.clipboard.write([new ClipboardItem({'image/png':v})]).then(()=>window.put=1,e=>window.put=e.message))">c</button>""")
-        self.r.start("open", page); self.up(page); self.r.click(*self.r.where("#b", page.name))
-        self.r.until(lambda: self.r.js("window.put", page.name) == 1, 30, "a picture on the clipboard")
+        page = self.r.page("seeds.html", PLAIN + """<script>{const c=document.createElement('canvas');c.width=2000;c.height=1500;const x=c.getContext('2d'),d=x.createImageData(2000,1500);for(let i=0;i<d.data.length;i++)d.data[i]=Math.random()*255;x.putImageData(d,0,0);c.toBlob(v=>window.pic=v)}</script><button id=b onclick="navigator.clipboard.write([new ClipboardItem({'image/png':window.pic})]).then(()=>window.put=1,e=>window.put=e.message)">c</button>""")
+        self.r.start("open", page); self.up(page); self.r.until(lambda: self.r.js("!!window.pic", page.name), 30, "the picture made"); self.r.click(*self.r.where("#b", page.name))
+        self.r.until(lambda: self.r.js("window.put", page.name), 30, "a picture on the clipboard"); self.assertEqual(self.r.js("window.put", page.name), 1)
         self.r.key("Escape"); self.r.key("Return"); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Like this"); self.r.key("ctrl+v"); self.r.key("ctrl+shift+Return")  # sent before the picture is in
         self.r.until(lambda: words(page), 5, "the note")
         m = re.fullmatch(r"Like this \[picture (/.*/pictures/seeds-1\.png)\]", words(page)[0]); self.assertTrue(m, words(page))
@@ -351,6 +351,13 @@ class Window(unittest.TestCase):
             self.r.until(lambda: re.search(wants, out.read_text()), 6, f"{sel} in the other program")
         pull("#a", r"GOT file://.*/pages/a( |%20)b\.png"); pull("#in", r"GOT file://.*/carried/pics-[0-9a-f]{8}\.gif"); pull("#f", r"/pages/f\.mp4"); pull("#s", r"/pages/s\.mp3", chip=True)
         self.assertEqual(self.r.complaints(), [])
+
+    def test_called_up_it_shows_the_newest_page_unless_you_are_writing(self):
+        a = self.r.page("a.html", PLAIN.replace("Seeds", "Aaa")); self.r.cli("add", a); time.sleep(.1)
+        b = self.r.page("b.html", PLAIN.replace("Seeds", "Bbb")); self.r.cli("add", b); self.r.start(); self.up(b)
+        self.r.cli("open", a); self.up(a); self.r.cli(); self.up(b)
+        c = self.r.page("c.html", PLAIN.replace("Seeds", "Ccc")); self.r.cli("add", c); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("half a"); self.r.cli(); time.sleep(1.2); self.r.type(" note"); self.r.key("ctrl+Return")
+        self.r.until(lambda: words(b) == ["half a note"], 6, "the note, not interrupted"); self.r.cli(); self.up(c)
 
     def test_a_page_is_pinned_for_later(self):
         a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Aaa")), self.r.page("b.html", PLAIN.replace("Seeds", "Bbb"))

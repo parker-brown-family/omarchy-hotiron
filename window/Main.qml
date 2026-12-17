@@ -80,8 +80,10 @@ Window {
       var wanted = r.wanted && (!model.wanted || r.wanted[0] !== model.wanted[0]) ? r.wanted[1] : 0, first = model.v === 0
       if (r.late && (!model.late || r.late.id !== model.late.id)) tell(r.late.said, false)
       model = r
-      if (wanted) { finding = helping = false; show(wanted, true) }
-      else if (first && cards.length) show(cards[0].id)
+      var come = function() { finding = helping = false; show(wanted, true) }
+      if (wanted && (r.wanted[2] || !reader)) come()
+      else if (wanted) reader.guest("writing()", function(busy) { busy ? tell("Your note is as you left it. Newer pages are waiting on the cards", true) : come() })
+      else if (first && cards.length) show(cards[0].id, true)
       Qt.callLater(watch)
     })
   }

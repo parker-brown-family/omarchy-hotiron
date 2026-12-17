@@ -298,7 +298,7 @@ addEventListener('click', e => {
 let layer = null;
 const up = then => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', then) : then();
 globalThis.hotiron = {
-  pull: () => layer ? JSON.stringify(layer.state()) : '', finish, pasted, lift, back, unzoom, playing, report,
+  pull: () => layer ? JSON.stringify(layer.state()) : '', finish, writing, pasted, lift, back, unzoom, playing, report,
   rest: () => { report(); document.querySelectorAll('video,audio').forEach(m => m.pause()); },
 };
 

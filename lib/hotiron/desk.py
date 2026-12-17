@@ -95,9 +95,10 @@ class Desk:
             self.news.notify_all()
         self.store.tell_bar()
 
-    def want(self, id):
+    def want(self, id, named=True):
+        """Bring a page up. One nobody named is only an offer: it gives way to a note being written."""
         self.serial += 1
-        self.wanted = [self.serial, id]
+        self.wanted = [self.serial, id, named]
         self.bump()
 
     def pictured(self, rows):
@@ -470,6 +471,11 @@ class Desk:
                     ask = json.loads(c.makefile().readline(65536))
                     if ask.get("open"):
                         self.want(ask["open"])
+                    elif ask.get("focus"):  # called up with no page in mind: the newest one that needs them
+                        with self.lock:
+                            newest = self.store.listing("new", most=1)
+                        if newest:
+                            self.want(newest[0]["id"], named=False)
                     if ask.get("focus"):
                         self.focus()
                     c.sendall(b'{"ok":true}\n')
