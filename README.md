@@ -34,6 +34,8 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Alt+←** **→**, or the mouse's side buttons | The page you were on before, closed or not |
 | **Ctrl+G** | Go to the agent that made this page |
 | **Ctrl+P** | Pin this page for your full attention, out of the line |
+| **Shift+A** on the cards, or click the agent button | A new agent in Terminal Delight, in this page's project, ready for you to type |
+| **A** on the cards, or drag the agent button onto a card or the page | A new agent that picks that page up, told what it asks and your notes on it. **Esc** while you carry it puts it back |
 | Click a picture, or **Z** | It fills the window. Again, and it goes back. F11 gives it the whole screen |
 | Drag a picture, a film or a sound | Into any other program: a folder, a chat, a post in your browser |
 | **Space** on the cards, **Ctrl+D** anywhere | Done with this page |
@@ -109,6 +111,14 @@ When you send a page or call it done, Hotiron writes that into the page file its
 
 `done, 2026-12-17 14:05 UTC` when you finished with it. Nothing else in the file changes, the notes stay as they were, and **Ctrl+Z** after *done* puts back what it said before. A Markdown page's label is kept beside its notes, in Hotiron's own folder.
 
+## A new agent for a page
+
+The **new** button with the agent sign, at the top, works as it does on the [Do Everything Strap](https://github.com/parker-brown-family/omarchy-do-everything-strap). Click it and an agent opens in Terminal Delight, in the open page's project, waiting for you. Drag it onto a card, or onto the page, and let go: a new agent opens there that picks that page up. It is told the page's path, what it asks you and every note you wrote on it. The page's own agent is left as it was.
+
+While you carry it, the list holds still, what a drop would pick up is lit, and the foot says what letting go does. **Esc** puts it back.
+
+The agent is the one the Strap opens (`~/.config/strap/agent`), else Omarchy's default. It opens in the Terminal Delight the page's agent is in, else the one on workspace 1. With no Terminal Delight running, nothing opens and the foot says so. Only a click or a drop opens one: a page can't. Opened from the bar, Hotiron tells Terminal Delight, through the Omarchy shell, that you pressed it, so it opens without asking you again.
+
 ## Pages that need more than a look
 
 Some pages are a quick yes or no. Some need an hour. Press **Ctrl+P** and the page leaves the line for a pile of its own, **Pinned**, and the count on the bar goes down. Its agent can't put it back in the line. It stays until you send notes from it, finish it or unpin it.
@@ -123,7 +133,7 @@ hotiron time
 
 ## What a page can do
 
-A page can show the files beside it and load things from the web, as in a browser. It can't read your files, use your camera, microphone or location, see your hand, start a program, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
+A page can show the files beside it and load things from the web, as in a browser. It can't read your files, use your camera, microphone or location, see your hand, start a program or an agent, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
 
 Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 

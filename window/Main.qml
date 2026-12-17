@@ -89,6 +89,7 @@ Window {
     request("GET", "state?v=" + model.v, null, function(r) {
       if (!r) return again.start()
       if (r.same) return Qt.callLater(watch)
+      if (agentCarry.dragging) return again.start()  // the list holds still under the agent being carried
       var wanted = r.wanted && (!model.wanted || r.wanted[0] !== model.wanted[0]) ? r.wanted[1] : 0, first = model.v === 0
       if (r.late && (!model.late || r.late.id !== model.late.id)) tell(r.late.said, false)
       model = r
@@ -337,6 +338,7 @@ Window {
       else if (k === Qt.Key_Space) { if (!e.isAutoRepeat) win.done() }
       else if (k === Qt.Key_Tab || k === Qt.Key_Backtab) win.pick(win.names[(win.names.indexOf(win.pile) + (k === Qt.Key_Tab ? 1 : 3)) % 4])
       else if (k === Qt.Key_P) { if (!e.isAutoRepeat) win.pin() }
+      else if (k === Qt.Key_A) { if (!e.isAutoRepeat) e.modifiers & Qt.ShiftModifier ? agentCarry.fresh() : agentCarry.pickupOpen() }
       else if (k === Qt.Key_Slash) win.finding = true
       else if (k >= Qt.Key_1 && k <= Qt.Key_9) { var p = win.cards[k - Qt.Key_1]; if (p) win.show(p.id) }
       else if (k === Qt.Key_Escape && win.bare) win.bare = false
@@ -401,6 +403,7 @@ Window {
         y: 9; spacing: 8; z: 2
         Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
         Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by any word in it.", keys: "/" }); onClicked: win.finding = true }
+        AgentPill { id: agentPill; win: main; carry: agentCarry }
       }
       ListView {
         id: chips
@@ -547,7 +550,7 @@ Window {
         elide: Text.ElideRight; textFormat: Text.PlainText; font { family: win.family; pixelSize: 12 }
         color: win.said ? (win.good ? win.hot : win.bad) : win.dim
         readonly property bool toSend: !!win.page && win.page.unsent > 0
-        text: win.said || (!win.now ? "Tab  next pile   ·   /  find a page"
+        text: win.said || agentCarry.foot || (agentPill.hovered ? "Click for a new agent in this page's project, or drag it onto a card or the open page to pick that up" : "") || (!win.now ? "Tab  next pile   ·   /  find a page"
           : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   " + (hands.on ? "Esc  camera off" : "Esc  cards")
           : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
       }
@@ -564,6 +567,7 @@ Window {
 
     Hearth {
       win: main; visible: win.rim > 0 && win.now > 0
+      opacity: agentCarry.drop && agentCarry.drop.id && agentCarry.drop.id !== win.now ? 0.3 : 1  // the agent carried to another page: that one is lit
       readonly property Item on: belt.currentItem
       pane: Qt.rect(head.x, head.y, head.width, head.height + stage.height)
       // Only a card that shows whole in the list is joined to its page. One scrolled out of sight is not.
@@ -583,5 +587,6 @@ Window {
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
     Book { id: choices; win: main; visible: win.setting; anchors.fill: parent }
+    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage }
   }
 }

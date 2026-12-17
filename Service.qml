@@ -14,7 +14,19 @@ Item {
 
   // The window's own process, a child of this shell: that is how Terminal Delight knows
   // the notes came from here and not from some program using the name.
-  Process { id: reader; onExited: settler.running = true }
+  // It also says here when the person presses the agent button: a code, which Terminal Delight
+  // then asks about, so the new agent opens without asking them again. Only this process writes this pipe.
+  Process {
+    id: reader
+    onExited: settler.running = true
+    stdout: SplitParser { onRead: function(line) { var m = /^hotiron-pressed ([0-9a-f]{32})$/.exec(line); if (m) root.presses[m[1]] = Date.now() } }
+  }
+  property var presses: ({})
+  function wasPressed(code) {
+    var at = presses[code]
+    delete presses[code]
+    return at !== undefined && Date.now() - at < 10000
+  }
   // Notes still waiting at Terminal Delight's door when the window closes: this hears what became of them, then ends.
   Process { id: settler; command: [root.pluginDir + "/bin/hotiron", "settle"] }
   function open(id) {
@@ -35,10 +47,12 @@ Item {
   }
   Timer { id: later; interval: 5000; onTriggered: count.reload() }
 
-  // Nothing here may lead to a send: any program can call these.
+  // Nothing here may lead to a send or open an agent: any program can call these.
   IpcHandler {
     target: "hotiron"
     function open(id: string): string { if (!reader.running) root.open(id); return "yes" }
+    // Yes once, for a code the window's own process said it made for a press.
+    function pressed(code: string): string { return root.wasPressed(code) ? "yes" : "no" }
     function started(pid: string): string { return [reader, settler].some(function(p) { return p.running && String(p.processId) === pid }) ? "yes" : "no" }
   }
 }

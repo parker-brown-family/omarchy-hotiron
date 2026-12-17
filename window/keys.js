@@ -9,6 +9,7 @@ var rows = [
     ["↑  ↓  Space", "Move down the page"], ["Alt ←  →", "The page you were on before, closed or not, and forward again. The mouse's side buttons too"],
     ["", ""],
     ["Esc", "From the page to the cards. Enter goes back in"], ["Arrows", "Along the cards. From the page, Ctrl Tab"], ["1 – 9", "That card"], ["Tab", "On the cards: the next pile"], ["/", "Find any page"],
+    ["Shift A", "On the cards: a new agent in Terminal Delight, in this page's project, ready for you to type. A click on the agent button does it too"], ["A", "On the cards: a new agent that picks up this page, told your notes on it. Drag the agent button onto any card, or onto the page, to do it for that one. Esc puts it back"],
     ["", ""],
     ["Ctrl F", "Find words on this page"], ["Ctrl Shift H", "Keep the window where it is now, this size. It opens there, and Super H brings it back there"], ["Ctrl +  –  0", "The page bigger, smaller, as made. Ctrl and the wheel over the page do the same"], ["Alt +  –  0", "The frame round the page bigger, smaller, as made. Ctrl and the wheel over the frame do the same"], ["Ctrl R", "Load the page again"], ["Ctrl Shift C", "Copy your new notes"], ["Ctrl B", "Open the page in your web browser"], ["F2", "Fold the cards"], ["F11", "Only the page"], ["Ctrl ,", "Settings: how long the strike plays, the frame and the page sizes, where the window opens. Type to find one"], ["F1", "Every key, on one card. Type to find one, Esc to clear"],
     ["", ""],
