@@ -66,7 +66,7 @@ def wait(s, page):
         time.sleep(0.7)
 
 
-def entry(icon_at=None):
+def entry():
     """Write the launcher entry. Only ever over one this wrote."""
     f = data_home() / "applications" / ENTRY
     if f.exists() and "X-Artifactory-Managed=true" not in f.read_text(errors="replace"):
@@ -153,7 +153,7 @@ def main(argv):
     sub.add_parser("news"); sub.add_parser("show")
     sub.add_parser("list").add_argument("words", nargs="*")
     g = sub.add_parser("gather"); g.add_argument("folder"); g.add_argument("--days", type=int, default=60)
-    u = sub.add_parser("setup"); u.add_argument("--html", action="store_true"); u.add_argument("--undo", action="store_true")
+    u = sub.add_parser("setup"); u.add_argument("--html", action="store_true"); u.add_argument("--undo", action="store_true"); u.add_argument("--quiet", action="store_true")
     a = p.parse_args(argv)
     try:
         s = Store()
@@ -169,12 +169,10 @@ def main(argv):
         elif a.do == "wait":
             return wait(s, known(s, a.page))
         elif a.do == "news":
-            here, found = Path.cwd(), False
+            here, me = Path.cwd(), whoami()["session"]
             for row in s.db.execute("select distinct p.* from pages p join sends x on x.page=p.id where x.state='held'").fetchall():
-                if here == Path(row["folder"]) or here in Path(row["folder"]).parents or row["session"] and row["session"] == whoami()["session"]:
+                if here == Path(row["folder"]) or here in Path(row["folder"]).parents or me and row["session"] == me:
                     tell(row, s.take(row["id"], "news"))
-                    found = True
-            return 0 if found else 0
         elif a.do == "notes":
             page = known(s, a.page)
             s.update(page["id"], sent_notes="[]")
@@ -189,6 +187,9 @@ def main(argv):
                 print(f"{r['status']:<5} {r['title'][:70]}\n      {r['path']}" + (f"\n      {r['ask']}" if r["ask"] else ""))
         elif a.do == "gather":
             return gather(s, a.folder, a.days)
+        elif a.do == "setup" and a.quiet:  # the shell, each time it starts
+            entry()
+            s.tell_bar()
         elif a.do == "setup":
             return setup(s, a.html, a.undo)
         else:

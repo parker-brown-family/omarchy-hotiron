@@ -1,0 +1,14 @@
+# Artifactory
+
+What it does: `README.md`. What agents are told: `skill/SKILL.md`.
+
+- **Their notes come first.** Nothing is written into a page except its notes blocks, a backup is kept before each write, and a note that can't be saved is kept and said so. `tests/test_pages.py` compares bytes.
+- **A page is not trusted.** It can show files and save its own notes. It can't read a file, send anything, or reach the window. `lib/artifactory/serve.py` holds the rule, `tests/test_serve.py` and the trap page in `tests/test_window.py` hold it to that. Never turn on the engine's `localContentCanAccessFileUrls`: it lets a page read every file the person owns.
+- **Only a person sends.** Enter and the send button lead there, through the window's own address. No command sends.
+- **An answer is handed over once**, and never reported as delivered unless an agent took it.
+- **Nothing about one person goes in this repository.** Tests and pictures use invented pages.
+- The look and the keys follow the Do Everything Strap. A key that works is listed in `window/Help.qml`.
+- A change to what `bin/artifactory` accepts changes `skill/SKILL.md` in the same commit.
+- `lib/artifactory/brief_format.py` and `reading.py` are made by `tools/vendor-briefing.py` from the briefing skill. Change them there.
+- No symbolic links: Omarchy refuses to install a plugin that holds one.
+- Never open the window on someone's desktop to check work. `python3 -m unittest discover -s tests` drives the real one on a private display. Start Xvfb with a number, never with `-displayfd`, which takes `:0` from the desktop.

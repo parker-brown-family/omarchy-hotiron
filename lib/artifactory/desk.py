@@ -47,13 +47,6 @@ def theme():
         t.update({k: v for k, v in got.items() if isinstance(v, str) and (k == "mode" or re.fullmatch(r"#[0-9a-fA-F]{6}", v))})
     except (OSError, tomllib.TOMLDecodeError):
         pass
-    if f:
-        here = f.parent.parent
-        if (here / "theme.name").is_file():
-            t["name"] = (here / "theme.name").read_text().strip()[:60]
-        ground = (here / "background").resolve()
-        if ground.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and ground.is_file():
-            t["ground"] = ground.as_uri()
     return t
 
 
@@ -64,7 +57,7 @@ class Desk:
     def __init__(self):
         self.store, self.lock = Store(), threading.RLock()
         self.news = threading.Condition()
-        self.v, self.tab, self.query = 1, "new", ""
+        self.v = 1
         self.ui = secrets.token_urlsafe(32)
         self.docs = {}                       # page id -> what the open page was given
         self.wanted = None                   # a page to bring up: [serial, id]
@@ -111,11 +104,8 @@ class Desk:
 
     def model(self):
         with self.lock:
-            stack = self.store.listing("new")
-            return {"v": self.v, "theme": theme(), "tab": self.tab, "query": self.query, "counts": self.store.counts(), "stack": stack,
-                    "list": self.pictured(self.store.listing(self.tab, self.query) if self.query or self.tab != "new" else stack),
-                    "wanted": self.wanted, "changed": [i for i, c in self.changed.items() if c],
-                    "now": time.time()}
+            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("done", 60))},
+                    "wanted": self.wanted, "changed": [i for i, c in self.changed.items() if c], "now": time.time()}
 
     def wait(self, since):
         end = time.time() + 25
@@ -257,14 +247,13 @@ class Desk:
     def act(self, a):
         do, id = a.get("do"), a.get("id")
         if do == "find":
-            self.tab = a["tab"] if a.get("tab") in ("new", "sent", "done") else self.tab
-            self.query = str(a.get("q", ""))[:200]
+            q = str(a.get("q", ""))[:200]
+            with self.lock:
+                return {"rows": self.pictured(self.store.listing(query=q, most=60) if q.strip() else [r for k in ("new", "sent", "done") for r in self.store.listing(k, most=40)])}
         elif do == "open":
             got = self.open(id)
             self.bump()
             return got
-        elif do == "shot":
-            pass  # a new picture is on the disk; say so below
         elif do == "pull":
             self.pull(id, a.get("state"))
             return {}
@@ -299,7 +288,7 @@ class Desk:
     def tick(self):
         with self.lock:
             f = theme_file()
-            now = (self.store.version(), f.stat().st_mtime if f else 0.0, theme().get("ground"))
+            now = (self.store.version(), f.stat().st_mtime if f else 0.0)
             fresh = now != self.seen
             self.seen = now
             for id in list(self.docs):
@@ -320,17 +309,18 @@ class Desk:
                     return
 
     def place(self):
-        """Open on the upright monitor when there is one: that is where a page is read."""
-        if config().get("screen", "tall") != "tall" or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        """No title bar, as on the Strap, and on the upright monitor when there is one: that is where a page is read."""
+        if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
             return
+        lua = 'if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ match = { title = "^Artifactory$" }, ["hyprbars:no_bar"] = true }) end '
         try:
             mons = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout)
             tall = next((m["name"] for m in mons if (m["width"] > m["height"]) == bool(m.get("transform", 0) % 2)), None)
-            if tall and len(mons) > 1:
-                lua = ("if artifactory_rule then artifactory_rule:set_enabled(false) end "
-                       f'artifactory_rule = hl.window_rule({{ match = {{ title = "^Artifactory$" }}, monitor = {json.dumps(tall)} }}) '
-                       'hl.timer(function() artifactory_rule:set_enabled(false) end, { timeout = 10000, type = "oneshot" })')
-                subprocess.run(["hyprctl", "eval", lua], capture_output=True, timeout=3)
+            if tall and len(mons) > 1 and config().get("screen", "tall") == "tall":
+                lua += ("if artifactory_rule then artifactory_rule:set_enabled(false) end "
+                        f'artifactory_rule = hl.window_rule({{ match = {{ title = "^Artifactory$" }}, monitor = {json.dumps(tall)} }}) '
+                        'hl.timer(function() artifactory_rule:set_enabled(false) end, { timeout = 10000, type = "oneshot" })')
+            subprocess.run(["hyprctl", "eval", lua], capture_output=True, timeout=3)
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
             pass
 
@@ -360,7 +350,7 @@ class Desk:
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         threading.Thread(target=self.control, args=(sock,), daemon=True).start()
         self.place()
-        env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_LOGGING_RULES": "qt.webenginecontext=false"}
+        env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1", "QT_LOGGING_RULES": "qt.webenginecontext=false"}
         log = open(self.store.home / "window.log", "w")
         self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ui}", str(self.store.home)],
                                       env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
@@ -383,6 +373,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *_a):
         pass  # the addresses are secrets
+
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            pass  # a page closed while it was loading something
 
     def reply(self, status, value):
         body = json.dumps(value, ensure_ascii=False).encode()

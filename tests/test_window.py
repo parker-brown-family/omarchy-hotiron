@@ -32,7 +32,7 @@ class Window(unittest.TestCase):
         # the button stands in the margin beside the passage
         left = self.r.js(f"document.querySelector({json.dumps(where)}).getBoundingClientRect().x", page.name)
         top = self.r.js(f"document.querySelector({json.dumps(where)}).getBoundingClientRect().y", page.name)
-        self.r.click(left - 20, top + 70 + 10)
+        self.r.click(left - 18, top + self.r.top(page.name) + 10)
         self.r.type(text); self.r.key("ctrl+Return")
 
     def test_enter_sends_your_notes_to_the_agent_that_is_waiting(self):
@@ -53,7 +53,7 @@ class Window(unittest.TestCase):
         page = self.r.page("brief.html", copy=PAGES / "brief.html")
         agent = self.r.listen("add", page, "--wait", **CLAUDE)
         time.sleep(1); self.r.start("open", page); self.up(page)
-        self.r.click(*[c + d for c, d in zip(self.r.where("#sec-finding .note-btn", page.name), (0, 4))])
+        self.r.click(*self.r.where("#sec-finding .note-btn", page.name))
         self.r.type("What about the east side"); self.r.key("ctrl+Return")
         self.r.until(lambda: words(page) == ["What about the east side"], 8, "the note in the file")
         self.r.key("Escape")
@@ -66,7 +66,7 @@ class Window(unittest.TestCase):
     def test_an_older_page_with_notes_is_saved_into_its_file(self):
         page = self.r.page("kit.html", copy=PAGES / "kit.html")
         self.r.cli("add", page, **CLAUDE); self.r.start("open", page); self.up(page)
-        self.r.click(*[c + d for c, d in zip(self.r.where("#colour .note-btn", page.name), (0, 4))])
+        self.r.click(*self.r.where("#colour .note-btn", page.name))
         self.r.type("Grey please"); self.r.key("ctrl+Return")
         self.r.until(lambda: words(page) == ["Grey please"], 5, "the note in the file")
         self.r.key("Escape"); time.sleep(0.5); self.r.key("Return")
@@ -82,7 +82,7 @@ class Window(unittest.TestCase):
         self.assertEqual(self.r.js("document.title", "beds.md"), "Beds")
         x, y = self.r.where("main p", "beds.md"); self.r.click(x, y)
         left, top = self.r.js("(()=>{const r=document.querySelector('main p').getBoundingClientRect();return [r.x,r.y]})()", "beds.md")
-        self.r.click(left - 20, top + 80); self.r.type("Both beds"); self.r.key("ctrl+Return"); time.sleep(0.6); self.r.key("Return")
+        self.r.click(left - 18, top + self.r.top("beds.md") + 10); self.r.type("Both beds"); self.r.key("ctrl+Return"); time.sleep(0.6); self.r.key("Return")
         self.r.until(lambda: "wl-copy" in self.r.actions(), 6, "the clipboard")
         self.assertIn("[L6] Dig the long bed.", (self.r.dir / "clip").read_text())
         self.assertEqual(page.read_text(), text)
@@ -107,16 +107,16 @@ class Window(unittest.TestCase):
         time.sleep(1.2)
         self.assertIsNone(agent.poll(), "a page sent the notes by itself")
         self.assertEqual(self.r.js("window.seen", page.name), ["undefined", "undefined"]); self.assertEqual(self.r.js("window.read", page.name), "refused")
-        self.r.click(*[c + d for c, d in zip(self.r.where("#run", page.name), (0, 4))]); time.sleep(0.8)
+        self.r.click(*self.r.where("#run", page.name)); time.sleep(0.8)
         self.assertEqual(self.r.actions().strip(), "")
 
     def test_links_open_where_they_belong(self):
         two = self.r.page("two.html", "<title>Second page</title><p>two")
         page = self.r.page("one.html", PLAIN + f"<p><a id=web href='https://example.org/a?b=1'>w</a></p><p><a id=near href='two.html'>n</a></p>")
         self.r.start("open", page); self.up(page)
-        self.r.click(*[c + d for c, d in zip(self.r.where("#web", page.name), (0, 4))])
+        self.r.click(*self.r.where("#web", page.name))
         self.r.until(lambda: "https://example.org/a?b=1" in self.r.actions(), 5, "the browser")
-        self.r.click(*[c + d for c, d in zip(self.r.where("#near", page.name), (0, 4))])
+        self.r.click(*self.r.where("#near", page.name))
         self.up(two); self.assertEqual(self.r.js("document.title", "two.html"), "Second page")
 
     def test_sound_video_and_motion_play(self):
@@ -138,7 +138,7 @@ class Window(unittest.TestCase):
     def test_done_undo_and_the_keys_of_the_stack(self):
         a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Alpha")), self.r.page("b.html", PLAIN.replace("Seeds", "Beta"))
         self.r.cli("add", a); self.r.cli("add", b); self.r.start()
-        self.r.type("alpha"); time.sleep(0.6); self.r.key("Return"); self.up(a)
+        self.up(b); self.r.key("slash"); self.r.type("alpha"); time.sleep(0.6); self.r.key("Return"); self.up(a)
         self.r.key("ctrl+d"); self.r.until(lambda: "Alpha" not in self.r.cli("list"), 5, "done"); self.up(b)
         self.r.key("ctrl+z"); self.r.until(lambda: "Alpha" in self.r.cli("list"), 5, "undone")
 

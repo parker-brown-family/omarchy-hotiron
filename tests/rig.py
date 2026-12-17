@@ -139,9 +139,13 @@ class Rig:
         return json.loads(r.stdout or "null")
 
     def where(self, selector, match=""):
-        """The middle of an element, in screen pixels: the page starts under the belt."""
+        """The middle of an element, in screen pixels."""
         got = self.js(f"(()=>{{const e=document.querySelector({json.dumps(selector)});e.scrollIntoView({{block:'center'}});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()", match)
-        return got[0], got[1] + 66
+        return got[0] + 3, got[1] + self.top(match)
+
+    def top(self, match=""):
+        """Where the page begins: under the belt, above the foot."""
+        return int(self.size.split("x")[1]) - 42 - self.js("innerHeight", match)
 
     def stop(self):
         for p in (self.app, self.x):
