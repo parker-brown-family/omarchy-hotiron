@@ -18,6 +18,11 @@ def words(path):
     return [n["text"] for v in island(path).values() for n in v]
 
 
+def label(path):
+    m = re.search(r'<script[^>]*id="report-notes"[^>]*\sdata-label="([^"]*)"', path.read_text())
+    return m[1] if m else None
+
+
 class Window(unittest.TestCase):
     def setUp(self):
         self.r = Rig(); self.addCleanup(self.r.stop)
@@ -217,7 +222,9 @@ class Window(unittest.TestCase):
         self.r.cli("add", a); self.r.cli("add", b); self.r.start()
         self.up(b); self.r.key("slash"); self.r.type("alpha"); time.sleep(0.6); self.r.key("Return"); self.up(a)
         self.r.key("ctrl+d"); self.r.until(lambda: "Alpha" not in self.r.cli("list"), 5, "done"); self.up(b)
+        self.assertRegex(label(a) or "", r"^done, \d{4}-\d\d-\d\d \d\d:\d\d UTC$", "the page says it is done")
         self.r.key("ctrl+z"); self.r.until(lambda: "Alpha" in self.r.cli("list"), 5, "undone")
+        self.r.until(lambda: label(a) is None, 5, "the label taken off again")
 
     def test_a_note_survives_a_rewrite_and_the_window_closing(self):
         page = self.r.page("seeds.html", PLAIN)
@@ -478,6 +485,87 @@ class Window(unittest.TestCase):
         self.r.js("document.querySelector('#a').play()", page.name); self.assertFalse(self.r.js("document.querySelector('#a').paused", page.name))
         self.r.key("ctrl+Tab"); self.up(other); time.sleep(.6); self.r.key("alt+Left"); time.sleep(1)
         self.assertTrue(self.r.js("document.querySelector('#a').paused", page.name))
+
+
+class Strike(unittest.TestCase):
+    """A send an agent took closes the page and opens the next one that needs you, after a strike as long as the settings say."""
+    def setUp(self):
+        self.r = Rig(); self.addCleanup(self.r.stop)
+
+    def up(self, page):
+        Window.up(self, page)
+
+    def ready(self, strike, listen=True):
+        home = self.r.dir / "state/hotiron"; home.mkdir(parents=True, exist_ok=True)
+        (home / "window.ini").write_text(f"[General]\nstrike={strike}\n")
+        older, page = self.r.page("older.html", PLAIN.replace("Seeds", "Older")), self.r.page("seeds.html", PLAIN)
+        self.r.cli("add", older); time.sleep(1.1)
+        agent = self.r.listen("add", page, "--wait", **CLAUDE) if listen else None
+        if agent: self.addCleanup(agent.wait); self.addCleanup(agent.kill)
+        else: self.r.cli("add", page)
+        time.sleep(1); self.r.start("open", page); self.up(page)
+        Window.note(self, page, "p", "Peas first"); self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file")
+        return older, page, agent
+
+    def on(self, page):
+        return self.r.js("document.visibilityState", page.name) == "visible"
+
+    def test_a_send_an_agent_took_closes_the_page_labels_it_and_opens_the_next(self):
+        older, page, agent = self.ready(2000)
+        self.r.key("ctrl+shift+Return"); sent = time.time()
+        out, _ = agent.communicate(timeout=10); self.assertIn("Peas first", out)
+        time.sleep(.8)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "strike.png")
+        self.assertTrue(self.on(page), "the strike plays over the page it sent")
+        self.r.until(lambda: self.on(older), 6, "the next page that needs you"); took = time.time() - sent
+        self.assertGreater(took, 1.8); self.assertLess(took, 5)
+        if os.environ.get("SHOTS"): time.sleep(.6); self.r.shot(Path(os.environ["SHOTS"]) / "next.png")
+        self.assertRegex(label(page) or "", r"^sent to Claude, 1 note, \d{4}-\d\d-\d\d \d\d:\d\d UTC$")
+        self.assertRegex(self.r.cli("list"), r"sent +.*\n +.*seeds\.html")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_with_no_strike_the_next_page_opens_at_once(self):
+        older, page, agent = self.ready(0)
+        self.r.key("ctrl+shift+Return"); sent = time.time()
+        self.r.until(lambda: self.on(older), 4, "the next page"); self.assertLess(time.time() - sent, 2.5)
+        self.assertIsNotNone(label(page)); self.assertEqual(self.r.complaints(), [])
+
+    def test_esc_during_the_strike_stays_on_the_page(self):
+        older, page, agent = self.ready(5000)
+        self.r.key("ctrl+shift+Return"); agent.communicate(timeout=10); time.sleep(.5); self.r.key("Escape")
+        time.sleep(6); self.assertTrue(self.on(page), "Esc keeps the page"); self.assertFalse(self.on(older))
+        self.assertIsNotNone(label(page), "it was sent all the same")
+
+    def test_a_send_nobody_took_stays_until_you_go(self):
+        older, page, _ = self.ready(700, listen=False)
+        self.r.key("ctrl+shift+Return"); self.r.until(lambda: "wl-copy" in self.r.actions(), 5, "the clipboard")
+        time.sleep(2.5)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "not-delivered.png")
+        self.assertTrue(self.on(page), "never said delivered, never closed"); self.assertIsNone(label(page), "never labelled sent")
+        self.r.key("Escape"); time.sleep(.6); self.assertTrue(self.on(page))
+        self.assertEqual(self.r.complaints(), [])
+
+
+class SettingsCard(unittest.TestCase):
+    def setUp(self):
+        self.r = Rig(); self.addCleanup(self.r.stop)
+
+    def test_the_settings_card_changes_the_strike_and_the_screen_and_says_where_each_is_kept(self):
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page); self.r.start("open", page); Window.up(self, page)
+        conf = self.r.dir / "config/hotiron/config.toml"; conf.parent.mkdir(parents=True); conf.write_text("# mine\n[later]\nx = 1\n")
+        ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
+        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the card"); time.sleep(.5)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "settings.png")
+        self.r.key("Left", "Left"); self.r.until(lambda: "strike=2000" in ini(), 6, "a shorter strike kept in window.ini")
+        self.r.key("Down", "Right"); self.r.until(lambda: re.search(r"\bui=1\.1\b", ini()), 6, "a bigger frame")
+        self.r.key("0"); self.r.until(lambda: re.search(r"\bui=1\b", ini()), 6, "the frame as made")
+        self.r.key("Down", "Down", "Down", "Right")
+        self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the screen in config.toml")
+        self.assertEqual(conf.read_text(), 'screen = "here"\n# mine\n[later]\nx = 1\n', "nothing else in the file moves")
+        self.r.key("Left"); self.r.until(lambda: conf.read_text().startswith('screen = "tall"\n# mine'), 5, "and back")
+        self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the card closed")
+        self.assertEqual(self.r.complaints(), [])
 
 
 if __name__ == "__main__":

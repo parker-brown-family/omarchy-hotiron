@@ -26,7 +26,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 
 | | |
 |---|---|
-| **Ctrl+Shift+Enter** | Send your notes to the agent, with the one you are writing |
+| **Ctrl+Shift+Enter** | Send your notes to the agent, with the one you are writing. Once it has them, the page goes to *With the agent* and the next page that needs you opens |
 | **Tab** | The passage on screen, then the next one |
 | **Enter** | Write a note on that passage |
 | **Ctrl+Enter** | Add the note. With none open, start one on what is on screen |
@@ -42,6 +42,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Ctrl +** **–** **0**, or Ctrl and the wheel over the page | The page bigger, smaller, as made |
 | **Alt +** **–** **0**, or Ctrl and the wheel over the frame | The frame round the page bigger, smaller, as made. The page stays sharp |
 | **Ctrl+Shift+H** | Keep the window where it is now, this size |
+| **Ctrl+,** | Settings |
 | **F1** | All of them |
 
 ## Hands
@@ -96,6 +97,18 @@ Hotiron tries these in order, and says which one it was:
 
 Send once, write another note, and send again: only the new one goes, with a line saying so.
 
+Once the agent has your notes, the strike plays and the page goes to *With the agent*, and the page that needs you most opens in its place. Press **Esc** during the strike to stay on the page. Notes that went nowhere are on your clipboard, and the page stays open until you leave it.
+
+## The page keeps the record
+
+When you send a page or call it done, Hotiron writes that into the page file itself, on its notes block:
+
+```html
+<script type="application/json" id="report-notes" data-format="1" data-label="sent to Claude, 3 notes, 2026-12-17 14:02 UTC">
+```
+
+`done, 2026-12-17 14:05 UTC` when you finished with it. Nothing else in the file changes, the notes stay as they were, and **Ctrl+Z** after *done* puts back what it said before. A Markdown page's label is kept beside its notes, in Hotiron's own folder.
+
 ## Pages that need more than a look
 
 Some pages are a quick yes or no. Some need an hour. Press **Ctrl+P** and the page leaves the line for a pile of its own, **Pinned**, and the count on the bar goes down. Its agent can't put it back in the line. It stays until you send notes from it, finish it or unpin it.
@@ -116,7 +129,17 @@ Hotiron itself sends nothing anywhere. Turning hands on for the first time downl
 
 ## Settings
 
-On a wide window the cards stand down the left, and you can drag the edge.
+**Ctrl+,** opens them on a card, or the *settings* button at the foot of the window. Each is kept where it was before:
+
+| Setting | What it does | Kept in |
+|---|---|---|
+| Strike | How long the strike plays after a send the agent took: off, quick, 2, 3 or 5 seconds (5 to begin with) | `~/.local/state/hotiron/window.ini` |
+| Frame | The frame round the page, bigger or smaller (**Alt +** **–** **0**) | `window.ini` |
+| Page | The page itself, bigger or smaller (**Ctrl +** **–** **0**) | `window.ini` |
+| Place | Where the window opens, and **Keep it here** (**Ctrl+Shift+H**) | `~/.local/state/hotiron/place.json` |
+| Opens on | While no place is kept: the upright screen, or wherever you are | `~/.config/hotiron/config.toml`, as `screen` |
+
+On a wide window the cards stand down the left, and you can drag the edge. That and folding the cards (**F2**) are kept in `window.ini` too.
 
 Put the window where you want it among your tiles, at the size you want, and press **Ctrl+Shift+H**. From then on it opens there, and `hotiron` brings it back there and gives it the keyboard, with the other windows making room. Hotiron keeps its screen, its workspace, the side of the screen it stands on and its height or width. To call it up with a key, add this to `~/.config/hypr/bindings.lua`:
 

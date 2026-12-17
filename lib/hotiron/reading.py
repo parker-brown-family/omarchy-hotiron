@@ -180,6 +180,17 @@ def checked_file(path):
     return info
 
 
+ISLAND_TAG = re.compile(r'''<script\b(?:[^>"']|"[^"]*"|'[^']*')*>''', re.I)
+
+
+def set_attribute(tag, name, value):
+    """As the browser's setAttribute writes it: an existing value replaced in place, double-quoted; a new one last."""
+    found = re.compile(r'''(\s%s\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'>]+)''' % re.escape(name), re.I)
+    if found.search(tag):
+        return found.sub(lambda m: m[1] + '"' + value + '"', tag, count=1)
+    return re.sub(r'\s*>$', lambda _m: ' ' + name + '="' + value + '">', tag)
+
+
 def plan_note_edits(text, edits, api):
     """Apply exact add/delete operations to fresh islands; preserve concurrent entries."""
     if not isinstance(edits, list) or len(edits) > MAX_TARGETS:
@@ -229,7 +240,11 @@ def plan_note_edits(text, edits, api):
     from datetime import datetime, timezone
     rev = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
     for name, old, value in (('report-notes', notes_block, notes), ('report-concurs', concurs_block, concurs)):
-        block = '<script type="application/json" id="' + name + '" data-format="1" data-rev="' + rev + '">' + api.encode(value) + '</script>'
+        # The island's own tag is kept, as setAttribute keeps it: a label or any other attribute on it rides along.
+        tag = ISLAND_TAG.match(old)[0]
+        for key, given in (('type', 'application/json'), ('data-format', '1'), ('data-rev', rev)):
+            tag = set_attribute(tag, key, given)
+        block = tag + api.encode(value) + '</script>'
         text = text.replace(old, block, 1)
     _, meta = api.island(text, 'brief-meta')
     lines = ['NOTES — ' + meta['id'] + '-' + meta['revision'][7:19],

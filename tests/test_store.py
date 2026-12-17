@@ -108,5 +108,56 @@ class Stack(unittest.TestCase):
         with self.assertRaises(ValueError): self.s.add(self.write("run.sh", "rm"))
 
 
+
+class Labels(unittest.TestCase):
+    """Done writes the word into the page; undoing it puts back what the page said before."""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        os.environ["XDG_STATE_HOME"] = d.name + "/state"; os.environ["XDG_CONFIG_HOME"] = d.name + "/config"
+        from hotiron.desk import Desk
+        self.dir, self.desk = Path(d.name), Desk(); self.addCleanup(self.desk.http.server_close)
+
+    def test_done_and_undone_on_html_and_markdown(self):
+        html, md = self.dir / "a.html", self.dir / "b.md"
+        html.write_text("<title>A</title><p>one</p></body>"); md.write_text("# B\n\ntext\n")
+        for f in (html, md):
+            page = self.desk.store.add(f); id = page["id"]
+            self.desk.relabel(id, "sent to Claude, 2 notes, 2026-12-17 14:00 UTC")
+            before = f.read_bytes()
+            self.desk.act({"do": "done", "id": id})
+            self.assertRegex(self.desk.store.label_of(self.desk.store.get(id)), r"^done, ")
+            self.desk.act({"do": "back", "id": id})
+            self.assertEqual(self.desk.store.label_of(self.desk.store.get(id)), "sent to Claude, 2 notes, 2026-12-17 14:00 UTC", f.name)
+            self.assertEqual(f.read_bytes(), before, f.name)
+        self.assertEqual(md.read_text(), "# B\n\ntext\n", "a Markdown file is never written")
+        self.assertIn("sent to Claude", self.desk.store.markdown_file(md.resolve()).read_text())
+
+    def test_notes_held_for_the_agent_and_taken_later_turn_queued_into_sent(self):
+        f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
+        id = self.desk.store.add(f)["id"]
+        self.desk.relabel(id, "queued for Codex, 1 note, 2026-12-17 14:00 UTC")
+        n = self.desk.store.send(id, "words", ["k"]); self.desk.store.move(n, "waiting", "held")
+        self.assertEqual(self.desk.store.take(id, "news", lambda texts: None), 1)
+        self.assertEqual(self.desk.store.label_of(self.desk.store.get(id)), "sent to Codex, 1 note, 2026-12-17 14:00 UTC")
+
+    def test_unpinning_leaves_the_label_alone(self):
+        f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
+        id = self.desk.store.add(f)["id"]; self.desk.act({"do": "done", "id": id}); self.desk.act({"do": "back", "id": id})
+        self.assertIsNone(self.desk.store.label_of(self.desk.store.get(id)))
+        self.desk.act({"do": "pin", "id": id}); self.desk.act({"do": "back", "id": id})
+        self.assertIsNone(self.desk.store.label_of(self.desk.store.get(id)))
+
+    def test_the_screen_setting_changes_one_line(self):
+        from hotiron import desk
+        f = self.dir / "config/hotiron/config.toml"
+        desk.set_screen("here"); self.assertEqual(f.read_text(), 'screen = "here"\n')
+        f.write_text('# keep\nscreen = "tall"  # upright\n[x]\ny = 2\n'); desk.set_screen("here")
+        self.assertEqual(f.read_text(), '# keep\nscreen = "here"\n[x]\ny = 2\n')
+        with self.assertRaises(ValueError): desk.set_screen("left")
+        f.write_text("not = = toml"); 
+        with self.assertRaises(ValueError): desk.set_screen("tall")
+        self.assertEqual(f.read_text(), "not = = toml")
+        self.assertEqual(self.desk.act({"do": "settings"})["screen"], "tall")
+
 if __name__ == "__main__":
     unittest.main()
