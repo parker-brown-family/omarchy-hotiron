@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><title>The strike, workshopped</title><!-- briefing: {"id": "workshop", "purpose": "decision"} --><!--BRIEF:head-->
+<style>
+/* This brief's own figures and notes. The house look arrives through BRIEF:head. */
+.small{font-size:13px;color:var(--dim)}
+.duo{display:grid;grid-template-columns:1fr;gap:18px}
+.stagebox{position:relative;width:100%;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:#0b0a0b;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.stagebox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+figure video{width:100%;aspect-ratio:16/10;border-radius:12px;display:block;background:#0b0a0b}
+.beats{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.beats figure{margin:0}
+.beats img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;display:block}
+.beats figcaption{font-size:14px}
+.beats .when{font-family:var(--mono,ui-monospace,monospace);font-size:12px;color:var(--acc)}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.calls figure{margin:0}
+.calls h4{margin:.2em 0 .4em}
+.calls p{margin:.3em 0;font-size:15px}
+.calls .else{color:var(--dim);font-size:14px}
+.read{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.read .tile b{display:block;font-size:28px;color:var(--fgb)}
+</style></head><body>
+<!--brief-content-->
+<header class="top"><div class="wrap"><div class="eyebrow">Hotiron · strike · workshop · 2026-12-17</div><div class="opening" id="top" data-brief-anchor="top"><h1>The strike, workshopped</h1> <p class="lede">Pressing send drops a 3D anvil on the window, strikes the iron three times, shatters the glass into the wallpaper and welds the window back up as your next page. It runs 3.8 seconds. Play it below, stop on any beat, and note which beats should be bigger, smaller or gone.</p></div><nav class="sections"></nav></div></header>
+<main class="wrap">
+
+<section class="pane"><h2 id="sec-play" data-brief-anchor="sec-play"><span class="n">01</span> Play it</h2>
+<p>First is the strike itself, drawn live in this page with three.js over a real picture of the Hotiron window and an Omarchy wallpaper. Replay starts it again, the speed slider runs it at a quarter speed and up, and the scrubber stops it on any frame. Any key or click inside it skips to the end, which is what a send will do. Below it is the same strike filmed frame by frame in headless Chrome.</p>
+<div class="duo">
+<figure id="fig-live" data-brief-anchor="fig-live"><span class="lbl">01 · the strike, live</span>
+<div class="stagebox"><iframe src="strike.html" title="The strike, playing live" loading="eager"></iframe></div>
+<figcaption><b>Every frame is worked out from the time alone, so the scrubber, the film and a port to the window show the same picture.</b></figcaption>
+<p class="small">Drawn in the browser from <a href="strike.html">strike.html</a>. The window and the glow wear faded-relay's amber and the wallpaper is Deep Quiet's "brush and quiet": your desktop switched between the two while I worked. Tick "reduced motion" to see what a person who asked for less motion gets: a half-second flash while the page changes.</p></figure>
+<figure id="fig-film" data-brief-anchor="fig-film"><span class="lbl">02 · the strike, filmed</span>
+<video src="media/strike.mp4" controls loop muted playsinline preload="auto"></video>
+<figcaption><b>The film is 4.0 seconds: the 3.8-second strike and a moment of the next page.</b></figcaption>
+<p class="small">Recorded at 60 frames a second, 1280 × 800, by <a href="record.mjs">record.mjs</a> and ffmpeg. The <a href="media/strike-quarter-speed.mp4">quarter-speed film</a> is the same frames at 15 a second.</p></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-beats" data-brief-anchor="sec-beats"><span class="n">02</span> Beats</h2>
+<p>Twelve stills, one for each beat, in order. Each takes a note of its own: say bigger, smaller or gone, and why.</p>
+<div class="beats">
+<figure id="beat-press" data-brief-anchor="beat-press"><span class="lbl">03 · press</span><img src="media/beats/t0.02.jpg" alt="The window at the moment of sending, with a ring around the send button"><figcaption><span class="when">0.00 s · press</span><br>A ring runs out from the send button, the window buzzes and a warm flash lights it.</figcaption></figure>
+<figure id="beat-lie" data-brief-anchor="beat-lie"><span class="lbl">04 · the pane lies down</span><img src="media/beats/t0.20.jpg" alt="The window tipped back into a glass workbench over the wallpaper"><figcaption><span class="when">0.03 s · the pane lies down</span><br>The window tips back into a glass workbench, and the wallpaper appears behind it.</figcaption></figure>
+<figure id="beat-clunk" data-brief-anchor="beat-clunk"><span class="lbl">05 · clunk ×4</span><img src="media/beats/t0.41.jpg" alt="The anvil landing on the glass"><figcaption><span class="when">0.40 s · clunk ×4</span><br>The anvil lands and bounces three more times, each with a jolt. The first cracks of light spread from under it and a shockwave bends the page.</figcaption></figure>
+<figure id="beat-iron" data-brief-anchor="beat-iron"><span class="lbl">06 · the iron</span><img src="media/beats/t0.95.jpg" alt="Tongs laying a white-hot bar on the anvil"><figcaption><span class="when">0.72 s · the iron</span><br>Tongs swing in and lay a white-hot bar on the anvil's face.</figcaption></figure>
+<figure id="beat-strike" data-brief-anchor="beat-strike"><span class="lbl">07 · strike</span><img src="media/beats/t1.27.jpg" alt="The hammer striking the iron, with sparks and cracks"><figcaption><span class="when">1.26 s · strike</span><br>The hammer comes over and strikes. Flash, sparks, the cracks run outward, the anvil cracks, and pieces beside it drop out so the wallpaper shows through.</figcaption></figure>
+<figure id="beat-again" data-brief-anchor="beat-again"><span class="lbl">08 · strike again</span><img src="media/beats/t1.64.jpg" alt="Cracks reaching every edge of the window"><figcaption><span class="when">1.62 s · strike again</span><br>Every crack reaches the window's edges, and the plates of glass part on glowing seams.</figcaption></figure>
+<figure id="beat-smash" data-brief-anchor="beat-smash"><span class="lbl">09 · smash</span><img src="media/beats/t2.00.jpg" alt="White-out at the third blow"><figcaption><span class="when">1.98 s · smash</span><br>White-out. The glass bursts into 103 pieces lit along their broken edges, and the anvil splits in two.</figcaption></figure>
+<figure id="beat-away" data-brief-anchor="beat-away"><span class="lbl">10 · away with the iron</span><img src="media/beats/t2.35.jpg" alt="Glass pieces falling into the wallpaper, with STRUCK in the middle"><figcaption><span class="when">2.0 s · away with the iron</span><br>The tongs whip the iron out of the frame, the anvil falls away into the wallpaper, and "STRUCK · 3 notes handed to Claude" stands in the empty space for half a second.</figcaption></figure>
+<figure id="beat-stitch" data-brief-anchor="beat-stitch"><span class="lbl">11 · stitching back</span><img src="media/beats/t2.75.jpg" alt="Pieces of glass flying back into place"><figcaption><span class="when">2.45 s · stitching back</span><br>The pieces fly home in a clockwise sweep round where the anvil stood, each snapping into place. They now carry your next page.</figcaption></figure>
+<figure id="beat-weld" data-brief-anchor="beat-weld"><span class="lbl">12 · the weld</span><img src="media/beats/t3.25.jpg" alt="Bright points running out along the cracks, sealing them"><figcaption><span class="when">3.02 s · the weld</span><br>A bright point runs out along every crack from the middle, sealing it, and each seam cools from white to gone.</figcaption></figure>
+<figure id="beat-stand" data-brief-anchor="beat-stand"><span class="lbl">13 · the pane stands up</span><img src="media/beats/t3.50.jpg" alt="The window tipping back up to face the viewer"><figcaption><span class="when">3.18 s · the pane stands up</span><br>The window tips back up to face you, overshoots a little, and settles with one last tick.</figcaption></figure>
+<figure id="beat-done" data-brief-anchor="beat-done"><span class="lbl">14 · done</span><img src="media/beats/t3.80.jpg" alt="The next page, whole"><figcaption><span class="when">3.80 s · done</span><br>The next page, exactly as the window draws it.</figcaption></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-choices" data-brief-anchor="sec-choices"><span class="n">03</span> Choices you can overturn</h2>
+<p>Seven calls I made that your words did not settle. Each takes a note: keep it, or say which way to go.</p>
+<div class="calls">
+<figure id="call-length" data-brief-anchor="call-length"><span class="lbl">call · 3.8 seconds</span><p>The top of the 3 to 4 you gave. The strikes land 0.36 s apart, so the three blows read as a rhythm.</p><p class="else">Shorter: drop the four clunks to two and the stitch to half a second, for about 3.1 s.</p></figure>
+<figure id="call-lie" data-brief-anchor="call-lie"><span class="lbl">call · The window lies down</span><p>The pane tips back 56° to become the work surface, so the anvil stands on it the right way up. That shows the wallpaper round the window from 0.2 s, before any crack does.</p><p class="else">Instead: keep the window flat to you and drop the anvil onto it from the camera's side.</p></figure>
+<figure id="call-next" data-brief-anchor="call-next"><span class="lbl">call · It stitches back as the next page</span><p>Sending already closes the page and shows the next one, so the pieces come home carrying it.</p><p class="else">Instead: stitch back the page you sent from, then change pages.</p></figure>
+<figure id="call-word" data-brief-anchor="call-word"><span class="lbl">call · One line of words</span><p>"STRUCK" and "3 notes handed to Claude" appear in the void for about half a second. It is the only place the strike says who has your notes.</p><p class="else">Instead: no words at all, and the agent's name on the iron's streak.</p></figure>
+<figure id="call-three" data-brief-anchor="call-three"><span class="lbl">call · Three blows</span><p>Strike, strike again, then smash, so the pane cracks, then breaks apart, then shatters.</p><p class="else">Instead: two blows, the second one the smash.</p></figure>
+<figure id="call-stitch" data-brief-anchor="call-stitch"><span class="lbl">call · A sweep, then a weld</span><p>The pieces return clockwise round the anvil's spot, then a weld runs out along every crack and cools.</p><p class="else">Instead: the pieces rewind along the paths they fell on.</p></figure>
+<figure id="call-buttons" data-brief-anchor="call-buttons"><span class="lbl">call · No buttons, no fuse</span><p>"Go to the agent" and "Stay here" go with the card. Ctrl+G still goes to the agent. Notes that were not delivered get no strike: they keep a quiet card, as <a href="port.md">port.md</a> says.</p><p class="else">Instead: a small "Go to the agent" chip on the next page for a few seconds.</p></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-weight" data-brief-anchor="sec-weight"><span class="n">04</span> Weight</h2>
+<p>Measured headless in Chrome on this laptop's GPU, a GeForce RTX 3080, while other work kept it 9 to 39% busy. Each frame of the strike was drawn three times over, five runs in all, and every frame waited for the GPU to finish before the clock stopped, so these are upper bounds.</p>
+<figure id="fig-weight" data-brief-anchor="fig-weight"><span class="lbl">15 · frame time</span>
+<div class="read">
+<div class="tile"><b>3.4–8.5 ms</b>median frame, across the five runs</div>
+<div class="tile"><b>7.7–27 ms</b>slowest 5% of frames, which moved with the GPU's other load</div>
+<div class="tile"><b>0.6 ms</b>median time in the page's own script</div>
+<div class="tile"><b>107–125</b>draw calls, about 2,000 triangles</div>
+</div>
+<figcaption><b>Almost all the time is the GPU, and the busier it already is, the longer the slowest frames take.</b></figcaption>
+<p class="small">Measured with <a href="record.mjs">record.mjs</a> (<code>node record.mjs perf gpu</code>). Nothing draws once the strike ends. On the CPU-only renderer the same frames take 143 ms on average, so the film was recorded on the GPU.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-port" data-brief-anchor="sec-port"><span class="n">05</span> Into the window</h2>
+<p>The beats are built to carry into Hotiron's own window. Most of it moves across as it is: one time value drives everything, the glass is a set of flat pieces with their own shader, and the anvil, tongs and hammer are simple shapes. The anvil would be better as a modelled mesh there. What would not carry is in <a href="port.md">port.md</a>, in a few lines.</p>
+</section>
+
+<footer><p>Primary artifact: this brief. The player, the recorder and the window pictures sit beside it in docs/plans/strike.</p></footer></main>
+<script type="application/json" id="brief-names">[]</script>
+<!--/brief-content-->
+<!--BRIEF:notes--></body></html>
