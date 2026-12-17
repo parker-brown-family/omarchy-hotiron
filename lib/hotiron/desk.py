@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import doors, hands, home, links, pages, reading, serve
+from . import agent, doors, hands, home, links, pages, reading, serve
 from .store import PILES, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -447,6 +447,15 @@ class Desk:
                 page = self.store.get(id)
             went, why = doors.go(page)
             return {} if went and not why else {"said": why, "good": went}
+        elif do == "agent":  # the agent button, pressed or dropped: only the window's own address reaches this
+            with self.lock:
+                page = self.store.get(id) if id else None
+                if id and not page:
+                    return {"said": "That page has gone from the list, so no agent was opened", "good": False}
+                notes = self.store.compose(id, every=True) if page and a.get("pickup") and not a.get("dry") else None
+            if a.get("dry"):
+                return agent.where(page)
+            return agent.open_agent(page, notes and notes["text"], bool(a.get("pickup") and page))
         elif do == "picture":
             return self.picture(id, a["data"])
         elif do == "file":
