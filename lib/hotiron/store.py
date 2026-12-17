@@ -20,7 +20,8 @@ create table if not exists pages (
   seat text not null default '', pid integer not null default 0, pid_started text not null default '');
 create table if not exists sends (
   id integer primary key, page integer not null, text text not null, made real not null,
-  state text not null default 'waiting', via text not null default '', at real);  -- waiting, queued at a door, held for the agent's next look, delivered
+  state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered
+  dest text not null default '');  -- who it is for, as the page said when it was sent
 create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
 create table if not exists attention (page integer not null, part text not null, title text not null default '', words integer not null default 0,
   seen integer not null default 0, wrote integer not null default 0, at real not null, primary key (page, part));
@@ -89,6 +90,12 @@ class Store:
                 self.db.execute("insert into sends select id,page,text,made,state,via,at from sends_before")
                 self.db.execute("drop table sends_before")
             self.db.execute("commit")
+        if "dest" not in {r[1] for r in self.db.execute("pragma table_info(sends)")}:
+            try:
+                self.db.execute("alter table sends add column dest text not null default ''")
+            except sqlite3.OperationalError as e:
+                if "duplicate" not in str(e):
+                    raise
 
     def version(self):
         return self.db.execute("pragma data_version").fetchone()[0]
@@ -278,7 +285,8 @@ class Store:
 
     def send(self, id, text, keys):
         page = self.get(id)
-        cur = self.db.execute("insert into sends(page,text,made) values(?,?,?)", (id, text, time.time()))
+        dest = json.dumps({k: page[k] for k in ("title", "path", "agent", "session", "window", "pane", "seat", "pid", "pid_started")})
+        cur = self.db.execute("insert into sends(page,text,made,dest) values(?,?,?,?)", (id, text, time.time(), dest))
         self.update(id, status="sent", sent=time.time(), done=None,
                     sent_notes=json.dumps(sorted(set(json.loads(page["sent_notes"])) | set(keys))), unsent=0)
         return cur.lastrowid
@@ -298,9 +306,9 @@ class Store:
             return 0  # asked every moment by every waiting agent, so it must not write
         self.db.execute("begin immediate")
         try:
-            rows = [dict(r) for r in self.db.execute("select id,text from sends where page=? and state in ('waiting','held') order by id", (id,))]
+            rows = [dict(r) for r in self.db.execute("select id,text,state,via from sends where page=? and state in ('waiting','held') order by id", (id,))]
             if rows:
-                hand([r["text"] for r in rows])
+                hand([("(These may have reached you once already.)\n" if r["state"] == "held" and r["via"] == "unsure" else "") + r["text"] for r in rows])
             for r in rows:
                 self.db.execute("update sends set state='delivered',via=?,at=? where id=?", (via, time.time(), r["id"]))
             self.db.execute("commit")
@@ -323,7 +331,11 @@ class Store:
         return self.move(send_id, "waiting", "held")
 
     def queued(self):
-        return [dict(r) for r in self.db.execute("select id,page,text,via,made from sends where state='queued'")]
+        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest from sends where state='queued'")]
+
+    def kept(self, id):
+        """What was sent about this page and never arrived."""
+        return "\n".join(r["text"] for r in self.db.execute("select text from sends where page=? and state='held' order by id", (id,)))
 
     # ---- where the person's time went ----
     def attend(self, id, parts):

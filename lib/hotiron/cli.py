@@ -196,6 +196,7 @@ def main(argv):
     sub.add_parser("open").add_argument("page", nargs="?")
     sub.add_parser("news"); sub.add_parser("show")
     sub.add_parser("window").add_argument("page", nargs="?")  # what the shell runs
+    sub.add_parser("settle")  # and this, once the window has closed
     sub.add_parser("time").add_argument("page", nargs="?")
     sub.add_parser("list").add_argument("words", nargs="*")
     g = sub.add_parser("gather"); g.add_argument("folder"); g.add_argument("--days", type=int, default=60)
@@ -233,6 +234,9 @@ def main(argv):
             print(report(s, known(s, a.page) if a.page else None), end="")
         elif a.do == "gather":
             return gather(s, a.folder, a.days)
+        elif a.do == "settle":
+            from .desk import settle
+            return settle()
         elif a.do == "setup" and a.quiet:  # the shell, each time it starts
             entry()
             s.tell_bar()

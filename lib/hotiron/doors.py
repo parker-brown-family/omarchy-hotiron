@@ -24,8 +24,10 @@ def run(argv, text=None, env=None, seconds=20):
     try:
         r = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=seconds, env={**os.environ, **(env or {})})
         return r.returncode, r.stdout.strip(), r.stderr.strip()
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return None, "", str(e)
+    except subprocess.TimeoutExpired:
+        return None, "", "no answer in time"
+    except OSError as e:
+        return 127, "", str(e)
 
 
 def answer(state, why="", code=""):
@@ -73,10 +75,14 @@ def ask_delight(page, verb, **more):
         said = line(at[0], f"{verb} {json.dumps(ask, ensure_ascii=False)}")
     except OSError as e:
         return answer("unknown", f"Terminal Delight didn't answer: {e}")
+    if not said:
+        return answer("unknown", "Terminal Delight closed the line before it answered")
     try:
         got = json.loads(said)
         return answer(str(got["state"]), WHY.get(got.get("code"), str(got.get("why") or "")), str(got.get("code") or ""))
     except (ValueError, KeyError, TypeError):
+        if said.startswith("{"):
+            return answer("unknown", "Terminal Delight's answer was cut short")
         # A window from before it had this door answers in plain words.
         return answer("refused", "this Terminal Delight is too old to take notes in its prompt", "old")
 
@@ -99,24 +105,36 @@ def deliver(page, key, text):
     if "herdr" in at:
         code, out, err = herdr(at["herdr"], "agent", "prompt", at["herdr"]["pane"], text)
         blocked = "agent_blocked" in out + err
-        return answer("delivered") if code == 0 else answer("refused", "the agent is waiting for an answer in Herdr" if blocked else f"Herdr said: {err or out}"[:200])
+        return answer("delivered") if code == 0 else answer("unknown", "Herdr gave no answer in time") if code is None else answer("refused", "the agent is waiting for an answer in Herdr" if blocked else f"Herdr said: {err or out}"[:200])
     if "t3" in at:
         code, out, err = run(["t3", "thread", "send", at["t3"]["thread"], "-"], text, seconds=40)
-        return answer("delivered") if code == 0 else answer("refused", f"T3 Code said: {err or out}"[:200])
+        return answer("delivered") if code == 0 else answer("unknown", "T3 Code gave no answer in time") if code is None else answer("refused", f"T3 Code said: {err or out}"[:200])
     if "tmux" in at:
-        return answer(*into_tmux(at["tmux"], text))
+        return answer(*into_tmux(at["tmux"], text, page))
     return answer("refused", "", "nowhere")
 
 
-def into_tmux(at, text):
+def in_front(page, tty):
+    """Is this page's own agent the program that a key typed at this terminal would reach?"""
+    if not page["pid"] or not started_then(page):
+        return False
+    try:
+        f = Path(f"/proc/{page['pid']}/stat").read_text().rsplit(")", 1)[1].split()
+        dev, its = os.stat(tty).st_rdev, int(f[4])
+    except (OSError, IndexError, ValueError):
+        return False
+    return f[2] == f[5] and (os.major(dev), os.minor(dev)) == (its >> 8 & 0xfff, its & 0xff | its >> 12 & 0xfff00)
+
+
+def into_tmux(at, text, page):
     """tmux can't say what its pane is showing, and Enter on a permission question would answer it. So the words go in and the person presses Enter."""
-    code, out, _ = tmux(at, "display-message", "-p", "-t", at["pane"], "#{pane_current_command} #{pane_in_mode}")
-    program = out.split()
-    if code != 0 or not program:
+    code, out, _ = tmux(at, "display-message", "-p", "-t", at["pane"], "#{pane_tty} #{pane_in_mode}")
+    pane = out.split()
+    if code != 0 or len(pane) != 2:
         return "refused", "its tmux pane is closed"
-    if re.fullmatch(r"-?(ba|z|fi|da|k|nu)?sh|nu", program[0]):
-        return "refused", "its tmux pane is back at a shell"
-    if program[-1] != "0":
+    if not in_front(page, pane[0]):
+        return "refused", "something other than the agent is in its tmux pane"
+    if pane[1] != "0":
         tmux(at, "send-keys", "-t", at["pane"], "-X", "cancel")
     if tmux(at, "load-buffer", "-b", "hotiron", "-", text=text)[0] != 0 or tmux(at, "paste-buffer", "-p", "-d", "-b", "hotiron", "-t", at["pane"])[0] != 0:
         return "refused", "tmux didn't take the words"

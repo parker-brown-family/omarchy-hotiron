@@ -126,15 +126,18 @@ Window {
   property bool finding: false
   property bool helping: false
   property bool searching: false
-  property bool sending: false
+  property int sending: 0             // the page whose notes are on their way
+  Timer { running: win.sending > 0; interval: 90000; onTriggered: { win.sending = 0; win.tell("No word on whether your notes went. Look at the agent before you send them again", false) } }
   readonly property string at: reader && reader.focused ? "page" : "belt"
 
   function pileOf(id) { for (var k of ["new", "sent", "done"]) if (model.piles[k].some(function(p) { return p.id === id })) return k; return pile }
   // `into` puts the keyboard in the page; without it the light stays on the belt.
   function show(id, into) {
     if (live.indexOf(id) < 0) {
-      live.slice(4).forEach(function(old) { act({ do: "shut", id: old }) })
-      live = [id].concat(live).slice(0, 5)
+      // The page being sent stays until it is gone, however many are opened meanwhile.
+      var keep = live.filter(function(p, i) { return i < 4 || p === sending })
+      live.forEach(function(old) { if (keep.indexOf(old) < 0) act({ do: "shut", id: old }) })
+      live = [id].concat(keep)
     }
     if (id !== trail[spot]) { trail = trail.slice(0, spot + 1).concat(id).slice(-60); spot = trail.length - 1 }
     sent.out()
@@ -174,12 +177,12 @@ Window {
   function send() {
     var r = reader, id = now, into = at === "page"
     if (!r || sending) return
-    sending = true
+    sending = id
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
-    r.finish(function() { r.snapshot(function(state) {
+    r.finish(function(whole) { if (!whole) { sending = 0; return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
       act({ do: "send", id: id, state: state }, function(got) {
-        sending = false
+        if (sending === id) sending = 0
         if (got.failed || now !== id) return
         got.title = title; sentInto = into; sent.light(got); keys.forceActiveFocus()
       })
@@ -360,7 +363,7 @@ Window {
       anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
       spacing: 8
       Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"; onClicked: win.done() }
-      Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending; onClicked: win.send() }
+      Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending > 0; onClicked: win.send() }
     }
   }
 

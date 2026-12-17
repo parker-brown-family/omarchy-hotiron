@@ -1,5 +1,5 @@
 """The real window, worked with a real mouse and keyboard on a display of its own."""
-import json, os, re, shutil, socket, subprocess, sys, threading, time, unittest
+import json, os, re, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rig import ROOT, Rig
@@ -252,13 +252,14 @@ class Window(unittest.TestCase):
         self.assertEqual(self.r.complaints(), [])
 
     def test_a_picture_is_pasted_into_a_note(self):
-        page = self.r.page("seeds.html", PLAIN + """<button id=b onclick="const c=document.createElement('canvas');c.width=900;c.height=700;const x=c.getContext('2d'),d=x.createImageData(900,700);for(let i=0;i<d.data.length;i++)d.data[i]=Math.random()*255;x.putImageData(d,0,0);c.toBlob(v=>navigator.clipboard.write([new ClipboardItem({'image/png':v})]).then(()=>window.put=1,e=>window.put=e.message))">c</button>""")
+        page = self.r.page("seeds.html", PLAIN + """<button id=b onclick="const c=document.createElement('canvas');c.width=2000;c.height=1500;const x=c.getContext('2d'),d=x.createImageData(2000,1500);for(let i=0;i<d.data.length;i++)d.data[i]=Math.random()*255;x.putImageData(d,0,0);c.toBlob(v=>navigator.clipboard.write([new ClipboardItem({'image/png':v})]).then(()=>window.put=1,e=>window.put=e.message))">c</button>""")
         self.r.start("open", page); self.up(page); self.r.click(*self.r.where("#b", page.name))
-        self.r.until(lambda: self.r.js("window.put", page.name) == 1, 6, "a picture on the clipboard")
-        self.r.key("Escape"); self.r.key("Return"); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Like this"); self.r.key("ctrl+v"); time.sleep(2); self.r.key("ctrl+Return")
+        self.r.until(lambda: self.r.js("window.put", page.name) == 1, 30, "a picture on the clipboard")
+        self.r.key("Escape"); self.r.key("Return"); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Like this"); self.r.key("ctrl+v"); self.r.key("ctrl+shift+Return")  # sent before the picture is in
         self.r.until(lambda: words(page), 5, "the note")
         m = re.fullmatch(r"Like this \[picture (/.*/pictures/seeds-1\.png)\]", words(page)[0]); self.assertTrue(m, words(page))
-        self.assertIn(b"900 x 700", subprocess.run(["file", m[1]], capture_output=True).stdout)
+        self.assertIn(b"2000 x 1500", subprocess.run(["file", m[1]], capture_output=True).stdout)
+        self.r.until(lambda: "wl-copy" in self.r.actions(), 6, "the notes sent"); self.assertIn(m[1], (self.r.dir / "clip").read_text())
 
     def test_terminal_delight_types_the_notes_into_the_agents_prompt(self):
         """A stand-in for the window's side of the contract: it says waiting, then delivered, and is asked with the same key."""
@@ -304,7 +305,20 @@ class Window(unittest.TestCase):
         import urllib.request, urllib.error
         for what in ("hello", "state"):
             with self.assertRaises((urllib.error.URLError, ConnectionError, OSError)): urllib.request.urlopen(f"{ticket}/{what}", timeout=5)
+        # The window closes with an answer still at Terminal Delight's door: what becomes of it is still heard.
+        d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); says = [{"state": "waiting"}]
+        srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-5.sock")); srv.listen(4); self.addCleanup(srv.close)
+        def serve():
+            while True:
+                try: c, _ = srv.accept()
+                except OSError: return
+                with c: c.sendall(b"ok 5 5\n" if c.makefile().readline().startswith("whoami") else json.dumps(says[0]).encode() + b"\n")
+        threading.Thread(target=serve, daemon=True).start()
+        db = sqlite3.connect(self.r.dir / "state/hotiron/stack.db", timeout=10, isolation_level=None); self.addCleanup(db.close)
+        db.execute("insert into sends(page,text,made,state,via,dest) values(1,'late words',1,'queued','k',?)", (json.dumps({"window": "5", "session": "c", "pane": "", "title": "", "path": "/x", "agent": ""}),))
         self.r.xdo("search", "--name", "^Hotiron$", "windowfocus"); self.r.key("ctrl+q"); self.r.until(lambda: call("started", str(mine[0])) == "no", 10, "the window closing")
+        time.sleep(4); self.assertEqual(db.execute("select state from sends").fetchone()[0], "queued")
+        says[0] = {"state": "refused", "code": "gone"}; self.r.until(lambda: db.execute("select state from sends").fetchone()[0] == "held", 10, "the late refusal")
 
     def test_a_page_left_behind_falls_silent(self):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=60", self.r.dir / "pages/a.wav"], check=True)

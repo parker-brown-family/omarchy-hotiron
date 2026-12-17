@@ -15,6 +15,7 @@ from .store import Store
 ROOT = Path(__file__).resolve().parents[2]
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
 MOST_POST = 8 * 1048576
+MOST_PICTURE = 40 * 1048576  # as a file; a third more on its way here
 
 
 def runtime():
@@ -59,12 +60,13 @@ class Desk:
         self.news = threading.Condition()
         self.v = 1
         # A program's arguments can be read by every other program of yours. So the window is started with a
-        # ticket that works once, and trades it for the address that can send.
+        # ticket that works once, for that process alone, and trades it for the address that can send.
         self.ui, self.ticket = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         self.docs = {}                       # page id -> what the open page was given
         self.wanted = None                   # a page to bring up: [serial, id]
         self.serial, self.changed = 0, {}    # page id -> rewritten since it was drawn
         self.child, self.seen, self.late = None, (), None
+        self.handing = set()                 # answers being handed over right now
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
         self.origin = f"http://127.0.0.1:{self.http.server_port}"
@@ -238,8 +240,14 @@ class Desk:
             text = message["text"] + (f"\n{passed}\n" if passed else "")
             listening = self.store.listening(id)
             number = self.store.send(id, text, message["keys"])
+            self.handing.add(number)
+        try:
+            return self.hand(page, number, text, len(message["keys"]), listening)
+        finally:
+            self.handing.discard(number)
+
+    def hand(self, page, number, text, n, listening):
         self.bump()
-        who, n = page["agent"] or "The agent", len(message["keys"])
         there = {"who": page["agent"] or "the agent", "n": n, "can_go": bool(page["window"] or page["seat"] or page["pid"])}
         if listening:
             end = time.time() + 5
@@ -253,7 +261,7 @@ class Desk:
             if not self.store.move(number, "waiting", "queued", via=key):
                 return {**there, "state": "delivered", "good": True}
         got = doors.deliver(page, key, text)
-        self.stands(number, got)
+        self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
             return {**there, "state": got["state"], "why": got["why"], "good": True}
         self.copy(text)
@@ -261,39 +269,44 @@ class Desk:
             return {**there, "state": "unknown", "why": got["why"], "good": False}
         return {**there, "state": "copied", "why": got["why"], "good": False}
 
-    def stands(self, number, got):
+    def stands(self, number, got, window):
         """Write down what a door said about an answer. Refused ones are kept for the agent's next look."""
         to = {"delivered": "delivered", "refused": "held"}.get(got["state"])
+        if got["state"] == "unknown" and not window:
+            to = "held"  # nobody to ask again: kept, and said to be a possible repeat
         if to:
             with self.lock:
-                self.store.move(number, "queued", to)
+                self.store.move(number, "queued", to, via="unsure" if got["state"] == "unknown" else None)
             self.bump()
 
     def follow(self):
         """Terminal Delight can hold notes for hours while its agent works. Ask how they stand until it says."""
         while True:
             time.sleep(2)
+            self.chase()
+
+    def chase(self):
+        """Ask about every queued answer once. Each goes where it was sent, whoever has the page now."""
+        with self.lock:
+            rows = [r for r in self.store.queued() if r["id"] not in self.handing]
+        for r in rows:
             try:
-                with self.lock:
-                    rows = [(r, self.store.get(r["page"])) for r in self.store.queued() if time.time() - r["made"] > 3]
-                for r, page in rows:
-                    if not page:
-                        continue
-                    if not page["window"]:  # another door answers once; this one was cut off while asking
-                        self.stands(r["id"], doors.answer("refused"))
-                        continue
-                    got = doors.ask_delight(page, "deliver", key=r["via"], text=r["text"])
-                    if got["state"] == "refused":
-                        self.late = {"id": time.time(), "said": f"Your notes on {page['title'] or Path(page['path']).name} didn't reach {page['agent'] or 'the agent'}: {got['why']}. They are kept for its next look, and Ctrl+Shift+C copies them"}
-                    self.stands(r["id"], got)
+                page = json.loads(r["dest"] or "{}")
+                if not (page.get("window") and page["session"]):  # another door answers once; this one was cut off while asking
+                    self.stands(r["id"], doors.answer("unknown"), "")
+                    continue
+                got = doors.ask_delight(page, "deliver", key=r["via"], text=r["text"])
+                if got["state"] == "refused":
+                    self.late = {"id": time.time(), "said": f"Your notes on {page['title'] or Path(page['path']).name} didn't reach {page['agent'] or 'the agent'}: {got['why']}. They are kept for its next look, and Ctrl+Shift+C copies them"}
+                self.stands(r["id"], got, page["window"])
             except Exception as e:  # one bad answer must not end the asking
                 print(f"hotiron: {e}", file=sys.stderr)
 
     def picture(self, id, data):
         """A picture pasted into a note, kept as a file the agent can open."""
         raw = base64.b64decode(data, validate=True)
-        if not raw.startswith((b"\x89PNG", b"\xff\xd8\xff")) or len(raw) > 40 * 1048576:
-            raise ValueError("That isn't a picture this can keep")
+        if not raw.startswith((b"\x89PNG", b"\xff\xd8\xff")) or len(raw) > MOST_PICTURE:
+            raise ValueError("That picture is too big to keep, or isn't a PNG or a JPEG")
         d = self.store.home / "pictures"
         d.mkdir(exist_ok=True, mode=0o700)
         name = re.sub(r"[^a-z0-9]+", "-", Path(self.store.get(id)["path"]).stem.lower()).strip("-")[:40] or "page"
@@ -368,9 +381,10 @@ class Desk:
         elif do == "copy":
             with self.lock:
                 page = self.store.get(id)
-                m = self.store.compose(id)
-            self.copy(m["text"] if m else page["path"])
-            return {"said": "Notes copied" if m else "Path copied", "good": True}
+                m, kept = self.store.compose(id), self.store.kept(id)
+            words = "\n".join(filter(None, (kept, m and m["text"])))
+            self.copy(words or page["path"])
+            return {"said": "Notes copied" if words else "Path copied", "good": True}
         else:
             raise ValueError("unknown request")
         self.bump()
@@ -484,6 +498,20 @@ class Handler(BaseHTTPRequestHandler):
         return (self.headers.get_all("Host") == [desk.origin.removeprefix("http://")] and self.headers.get("Origin") is None
                 and len(part) == 4 and part[1] == "ui" and part[3] == what and secrets.compare_digest(part[2].encode(), (key or desk.ui).encode()))
 
+    def mine(self):
+        """Is the other end of this line the very process this started? Its ticket can be read in its arguments, so the ticket alone proves nothing."""
+        end = "%02X%02X%02X%02X:%04X" % (*reversed([int(n) for n in self.client_address[0].split(".")]), self.client_address[1])
+        for row in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+            f = row.split()
+            if f[1] == end and f[2].endswith(":%04X" % self.server.server_port):
+                for fd in Path(f"/proc/{self.server.desk.child.pid}/fd").iterdir():
+                    try:
+                        if os.readlink(fd) == f"socket:[{f[9]}]":
+                            return True
+                    except OSError:
+                        pass  # closed while looking
+        return False
+
     def saver(self):
         """The page asking to save its own notes, or None."""
         host, desk = self.headers.get_all("Host") or [""], self.server.desk
@@ -495,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         desk = self.server.desk
         try:
-            if desk.ticket and self.window("hello", desk.ticket):
+            if desk.ticket and self.window("hello", desk.ticket) and self.mine():
                 desk.ticket = ""
                 return self.reply(200, {"address": f"{desk.origin}/ui/{desk.ui}"})
             if self.window("state"):
@@ -510,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         id, size = self.saver(), self.headers.get("Content-Length", "")
         desk, page = self.server.desk, id is not None
-        if not (page or self.window("act")) or not size.isdigit() or int(size) > MOST_POST:
+        if not (page or self.window("act")) or not size.isdigit() or int(size) > (MOST_POST if page else MOST_PICTURE * 3 // 2):
             self.close_connection = True
             return self.reply(404, {})
         try:
@@ -533,6 +561,16 @@ def ask(message):
             return b"ok" in c.recv(100)
     except OSError:
         return False
+
+
+def settle():
+    """After the window has closed: stay for as long as an answer waits at Terminal Delight's door, so that one it turns away is kept."""
+    d = Desk.__new__(Desk)
+    d.store, d.lock, d.news, d.v, d.handing, d.late = Store(), threading.RLock(), threading.Condition(), 1, set(), None
+    while d.store.queued() and not ask({}):  # an open window does this itself
+        d.chase()
+        time.sleep(3)
+    return 0
 
 
 def show(id=None):

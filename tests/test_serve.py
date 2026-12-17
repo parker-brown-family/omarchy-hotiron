@@ -79,7 +79,11 @@ class Serve(unittest.TestCase):
         def hello():
             c = http.client.HTTPConnection("127.0.0.1", self.desk.http.server_port, timeout=5); self.addCleanup(c.close)
             c.request("GET", f"/ui/{ticket}/hello", headers={"Host": here}); r = c.getresponse(); return r.status, r.read()
-        ticket = self.desk.ticket; first = hello(); self.assertEqual(first[0], 200); self.assertIn(self.desk.ui.encode(), first[1])
+        import subprocess, types
+        ticket = self.desk.ticket; other = subprocess.Popen(["sleep", "60"]); self.addCleanup(other.wait); self.addCleanup(other.kill)
+        self.desk.child = other; self.assertNotEqual(hello()[0], 200, "another program read the ticket in the window's arguments")
+        self.assertEqual(self.desk.ticket, ticket, "and the window itself can still use it")
+        self.desk.child = types.SimpleNamespace(pid=os.getpid()); first = hello(); self.assertEqual(first[0], 200); self.assertIn(self.desk.ui.encode(), first[1])
         self.assertNotEqual(hello()[0], 200, "the ticket works once")
         self.assertEqual(post(ui, here), 200); self.assertEqual(self.desk.store.get(self.id)["status"], "done")
 

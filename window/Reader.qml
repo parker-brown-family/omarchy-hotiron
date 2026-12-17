@@ -21,8 +21,21 @@ Item {
   property var bits: ({})             // a pasted picture arrives in parts
   function guest(code, then) { if (ready) view.runJavaScript("hotiron." + code, WebEngineScript.ApplicationWorld, then || function() {}); else if (then) then(null) }
   // A note still being written goes in first, and gets a moment to reach the file.
-  function finish(then) { guest("finish()", function() { settle.then = then; settle.restart() }) }
-  Timer { id: settle; property var then: null; interval: 250; onTriggered: { var f = then; then = null; if (f) f() } }
+  // `then` hears false when a pasted picture never got into its note.
+  function finish(then) { settle.then = then; settle.tries = 0; settle.done = false; settle.look() }
+  Timer {
+    id: settle
+    property var then: null
+    property int tries: 0
+    property bool done: false
+    interval: 250
+    function look() { root.guest("finish()", function(ok) { settle.done = ok !== false; settle.restart() }) }
+    onTriggered: {
+      if (!done && ++tries < 40) return look()
+      var f = then; then = null
+      if (f) f(done)
+    }
+  }
 
   function load() {
     ready = false
@@ -124,7 +137,7 @@ Item {
         portrait.restart()
       } else if (i.status === WebEngineView.LoadFailedStatus) win.tell("Couldn't load the page: " + i.errorString, false)
     }
-    onRenderProcessTerminated: function(how) { if (how !== WebEngineView.NormalTerminationStatus) { root.ready = false; win.tell("The page crashed. Ctrl+R loads it again", false) } }
+    onRenderProcessTerminated: function(how) { if (how !== WebEngineView.NormalTerminationStatus) { root.ready = false; if (win.sending === root.pageId) win.sending = 0; win.tell("The page crashed. Ctrl+R loads it again", false) } }
     onJavaScriptConsoleMessage: function(level, text) {
       if (!root.given || text.indexOf(root.given.nonce) !== 0) return
       try { var m = JSON.parse(text.slice(root.given.nonce.length)) } catch (e) { return }
@@ -139,6 +152,7 @@ Item {
         win.act({ do: "picture", id: root.pageId, data: got.join("") }, function(r) {
           root.guest("pasted(" + JSON.stringify(m.key) + "," + JSON.stringify(r.path || "") + ")")
           if (r.path) win.tell("Picture kept with your note", true)
+          else if (!r.said) win.tell("That picture couldn't be kept, so it isn't in your note", false)
         })
         return
       }

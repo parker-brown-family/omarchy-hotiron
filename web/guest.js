@@ -49,16 +49,20 @@ function write() {
   if (layer) layer.open(held); else noteButton(held).click();
 }
 // What the person was still writing goes in as a note before anything is sent.
+// False while a picture is still on its way into the note.
 function finish() {
-  if (layer) return layer.finish();
+  if (pasting.size) return false;
+  if (layer) { layer.finish(); return true; }
   const box = dialog() && dialog().querySelector('textarea');
   if (box && box.value.trim()) box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
   if (dialog()) dialog().close();
+  return true;
 }
 
 addEventListener('keydown', e => {
   if (!e.isTrusted || e.altKey || e.metaKey) return;
   const el = e.composedPath()[0];
+  if (pasting.size && writing() && e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); e.stopImmediatePropagation(); return; }  // its picture isn't in yet
   if (typing(el) || writing() || document.fullscreenElement) return;
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if (e.key === 'Tab' && !e.ctrlKey) { take(); step(e.shiftKey ? -1 : 1); }
@@ -95,6 +99,7 @@ function paste(e, box) {
     const all = read.result.slice(read.result.indexOf(',') + 1), size = 400000, of = Math.ceil(all.length / size);
     for (let n = 0; n < of; n++) tell('picture', { key, n, of, part: all.slice(n * size, (n + 1) * size) });
   };
+  read.onerror = () => pasting.delete(key);
   read.readAsDataURL(item.getAsFile());
 }
 function pasted(key, path) {
@@ -105,6 +110,7 @@ function pasted(key, path) {
   box.dispatchEvent(new Event('input', { bubbles: true }));
   box.focus();
 }
+addEventListener('click', e => { if (pasting.size && writing() && e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 addEventListener('paste', e => { const el = e.composedPath()[0]; if (el.tagName === 'TEXTAREA') paste(e, el); }, true);
 
 // ---- where the time goes ----
