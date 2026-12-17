@@ -23,14 +23,13 @@ create table if not exists sends (
 create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
 create virtual table if not exists words using fts5(title, ask, project, body, path, tokenize='unicode61 remove_diacritics 2');
 """
-LISTENING = 6.0  # seconds since a listener last looked before it counts as gone
 
 
 def started(pid):
     """When this process began, so a reused number is not taken for it."""
     try:
         field = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
-        return "" if field[0] == "Z" else field[19]
+        return "" if field[0] in "ZTt" else field[19]  # ended or stopped: not running either way
     except (OSError, IndexError):
         return ""
 
@@ -62,9 +61,10 @@ class Store:
     def __init__(self, home=None):
         self.home = Path(home or pages.state_home())
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.db = sqlite3.connect(self.home / "stack.db", timeout=10, isolation_level=None, check_same_thread=False)
+        self.db = sqlite3.connect(self.home / "stack.db", timeout=30, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("pragma journal_mode=wal")
+        self.db.execute("pragma synchronous=normal")  # a power cut may take the last moment, never the list
         self.db.executescript(SCHEMA)
 
     def version(self):
@@ -265,10 +265,12 @@ class Store:
 
     def listening(self, id):
         row = self.one("select * from listeners where page=?", id)
-        return bool(row and time.time() - row["beat"] < LISTENING and started(row["pid"]) == row["started"])
+        return bool(row and row["started"] and started(row["pid"]) == row["started"])
 
     def take(self, id, via, hand):
         """Hand over every answer waiting for this page, once. It counts as delivered only when `hand` has written it out."""
+        if not self.one("select 1 from sends where page=? and state in ('waiting','held')", id):
+            return 0  # asked every moment by every waiting agent, so it must not write
         self.db.execute("begin immediate")
         try:
             rows = [dict(r) for r in self.db.execute("select id,text from sends where page=? and state in ('waiting','held') order by id", (id,))]

@@ -14,7 +14,7 @@ For you
   artifactory list [WORDS]    the stack, or the pages with these words in them
   artifactory gather FOLDER   put the pages already in a folder under Done, so search finds them
   artifactory setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
-import argparse, json, os, shutil, subprocess, sys, time
+import argparse, json, os, shutil, sqlite3, subprocess, sys, time
 from pathlib import Path
 
 from . import pages
@@ -63,18 +63,21 @@ def above():
 
 
 def wait(s, page):
-    id, beat, agent = page["id"], 0, above()
+    id, known_as, agent = page["id"], False, above()
     while True:
         if any(started(p) != t for p, t in agent):
             return fail("the program that was waiting has closed, so the answer is kept for: artifactory news")
-        if time.time() - beat > 2:
-            s.listen(id)
-            beat = time.time()
-        if s.take(id, "listener", lambda texts: tell(page, texts)):
-            return 0
-        if s.get(id) is None:
-            print(f"The person took {page['path']} off their list without an answer.")
-            return 0
+        try:
+            if not known_as:
+                s.listen(id)
+                known_as = True
+            if s.take(id, "listener", lambda texts: tell(page, texts)):
+                return 0
+            if s.get(id) is None:
+                print(f"The person took {page['path']} off their list without an answer.")
+                return 0
+        except sqlite3.OperationalError:
+            pass  # the list is busy; the next look is in a moment
         time.sleep(0.7)
 
 
@@ -216,7 +219,7 @@ def main(argv):
                 return 2
             from .desk import show
             return show(id)
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, sqlite3.OperationalError) as e:
         return fail(e)
     except KeyboardInterrupt:
         return 130

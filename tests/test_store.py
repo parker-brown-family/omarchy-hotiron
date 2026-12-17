@@ -78,6 +78,12 @@ class Stack(unittest.TestCase):
         self.s.listen(id); self.assertTrue(self.s.listening(id))
         self.s.db.execute("update listeners set started='0'"); self.assertFalse(self.s.listening(id))
 
+    def test_waiting_goes_on_while_the_list_is_busy(self):
+        id = self.s.add(self.page)["id"]
+        other = Store(); other.db.execute("begin immediate"); self.addCleanup(other.db.close)
+        self.s.db.execute("pragma busy_timeout=50")
+        self.assertEqual(self.s.take(id, "listener", None), 0, "a look with nothing there must not need the lock")
+
     def test_handing_over_again_brings_it_back(self):
         id = self.s.add(self.page, ask="one")["id"]
         self.s.set_status(id, "done")
