@@ -44,6 +44,36 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Ctrl+Shift+H** | Keep the window where it is now, this size |
 | **F1** | All of them |
 
+## Hands
+
+With a camera you can read without touching anything. Press **Ctrl+H** to turn it on. It is off each time the window opens, and a red lamp shows while it is on.
+
+| | |
+|---|---|
+| **Open hand**, held still | It wakes. The nearest passage lights as you move |
+| **Pinch and pull** | Scroll. Let go while moving and the page glides |
+| **Pinch** | Choose the lit passage |
+| **Pinch again** | Open a note on it, to type or to say |
+| **Thumb up** | Keep the note. One you are saying is written down first |
+| **Thumb down** | Drop it |
+| **Lower your hand** | It sleeps |
+| **Ctrl+M** | Let a note open the microphone, or stop that |
+| **Esc** | Camera and microphone off, before anything else Esc does |
+
+No gesture sends your notes. That stays with Ctrl+Shift+Enter and the send button.
+
+The first time, it fetches Google's hand recogniser (17 MB) and checks it. The camera picture is read in a view of its own, which can't reach the network, and is never saved. No page is told that a hand is there. The camera goes off by itself after three minutes without a hand.
+
+Hands work without the microphone: type the note and put your thumb up. Press **Ctrl+M** to say it instead. The microphone then opens when a pinch starts a note, closes when the note ends, and is off again the next time you turn hands on.
+
+[Voxtype](https://voxtype.io), Omarchy's dictation, is what listens, exactly as you have set it up. If you have pointed Voxtype at a server, your voice goes there, and it may go while you are still speaking, so a thumb down drops the note but not what was already sent. Hotiron never hears the sound. It is handed the words in a small file in memory, and deletes it once they are in your note.
+
+To try it from a copy of this repository, beside an installed Hotiron:
+
+```bash
+tools/try-hands
+```
+
 ## Pages
 
 - **HTML** is drawn by Chromium's engine: scripts, animation, WebGL, MP4 (H.264), WebM and AV1 video, MP3, AAC, Opus, Vorbis, FLAC and WAV sound. H.265 is not supported.
@@ -80,9 +110,9 @@ hotiron time
 
 ## What a page can do
 
-A page can show the files beside it and load things from the web, as in a browser. It can't read your files, use your camera, microphone or location, start a program, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
+A page can show the files beside it and load things from the web, as in a browser. It can't read your files, use your camera, microphone or location, see your hand, start a program, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
 
-Hotiron itself sends nothing anywhere. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
+Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 
 ## Settings
 
@@ -114,4 +144,4 @@ Your notes stay in your pages.
 
 ## Credits
 
-MIT. [markdown-it](https://github.com/markdown-it/markdown-it) (MIT) draws Markdown, and [IBM Plex Sans](https://github.com/IBM/plex) (OFL) is its type. The notes format and its tests come from the briefing skill.
+MIT. [markdown-it](https://github.com/markdown-it/markdown-it) (MIT) draws Markdown, and [IBM Plex Sans](https://github.com/IBM/plex) (OFL) is its type. Hands are read by [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache-2.0, fetched, not included). The films its tests play are drawn with [three.js](https://github.com/mrdoob/three.js) (MIT) from the hand in [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (MIT, © 2019 Amazon), and no camera or person is in them. The notes format and its tests come from the briefing skill.

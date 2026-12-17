@@ -189,6 +189,7 @@ Window {
   function send() {
     var r = reader, id = now, into = at === "page"
     if (!r || sending) return
+    if (hands.hearing) return tell("You are still saying a note. Thumb up ends it, then send", false)
     sending = id
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
@@ -295,6 +296,11 @@ Window {
   Shortcut { sequences: ["F2"]; onActivated: kept.belt = win.folded ? "open" : "folded" }
   Shortcut { sequences: ["F11"]; onActivated: zoom1.up ? win.whole = !win.whole : win.bare = !win.bare }
   Shortcut { sequences: ["Ctrl+Q"]; onActivated: win.close() }
+  Shortcut { sequences: ["Ctrl+H"]; enabled: hands.phase !== "off" || win.now > 0; onActivated: hands.toggle() }
+  // Before anything else that Esc means, whatever page is open and whatever it is doing: the camera goes off.
+  Shortcut { sequences: ["Escape"]; enabled: hands.on; onActivated: hands.stop("Camera off") }
+  Shortcut { sequences: ["Ctrl+M"]; enabled: hands.on; onActivated: hands.speak() }
+  readonly property bool over: zoom1.up || sent.visible || finding || helping   // something lies over the page
   property bool bare: false
   readonly property bool film: !!reader && reader.full
   visibility: film || whole ? Window.FullScreen : Window.AutomaticVisibility
@@ -528,7 +534,7 @@ Window {
         color: win.said ? (win.good ? win.hot : win.bad) : win.dim
         readonly property bool toSend: !!win.page && win.page.unsent > 0
         text: win.said || (!win.now ? "Tab  next pile   ·   /  find a page"
-          : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   Esc  cards"
+          : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   " + (hands.on ? "Esc  camera off" : "Esc  cards")
           : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
       }
       Row {
@@ -536,7 +542,8 @@ Window {
         anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
         spacing: 8
         Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; tip: ({ title: "Undo", words: "Takes back what you just did to this page.", keys: "Ctrl Z" }); onClicked: win.bringBack() }
-        Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
+        Item { id: berth; visible: hands.on; width: hands.sill; height: 34 }   // where the camera's lamp sits while no hand is up
+      Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
       }
     }
 
@@ -554,6 +561,9 @@ Window {
     // The mouse's back and forward buttons, over everything that isn't the page itself.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
     Zoom { id: zoom1; win: main }
+    // Over the page, and over whatever covers it: a camera that is on is never out of sight.
+    Hands { id: hands; win: main; x: stage.x; y: stage.y; width: stage.width; height: stage.height
+      foot: foot.visible && !win.bare ? Qt.point(end.x + berth.x - stage.x, foot.y + 4 - stage.y) : null }
     Tip { id: tips; win: main }
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }

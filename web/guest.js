@@ -300,7 +300,7 @@ addEventListener('click', e => {
 let layer = null;
 const up = then => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', then) : then();
 globalThis.hotiron = {
-  pull: () => layer ? JSON.stringify(layer.state()) : '', finish, writing, pasted, lift, back, unzoom, playing, report,
+  pull: () => layer ? JSON.stringify(layer.state()) : '', hand: hand(), finish, writing, pasted, lift, back, unzoom, playing, report,
   rest: () => { report(); document.querySelectorAll('video,audio').forEach(m => m.pause()); },
 };
 
@@ -308,6 +308,90 @@ if (ART.kind === 'plain' || ART.kind === 'markdown') {
   up(() => { layer = notesLayer(); });
 }
 up(() => requestAnimationFrame(() => tell('up')));
+
+// What the window asks for when a hand is pointing. The page can't call this, and is never told where a hand is:
+// it sees itself scroll, and a note being opened, as it does with a mouse.
+function hand() {
+  const boxOf = d => d && d.querySelector('textarea');
+  // Briefs and older pages bring their own notes. The same three moves, worked through the page's own buttons.
+  const kit = {
+    part: el => { const n = el && el.closest('.notable'); return n && noteButton(n) ? n : null; },
+    name: el => ({ nid: el.dataset.nid, title: el.dataset.ntitle || el.innerText.trim().slice(0, 72) }),
+    open: el => { noteButton(el).click(); return !!boxOf(dialog()); },
+    box: () => boxOf(dialog()),
+    keep: () => { const d = dialog(); boxOf(d).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); d.close(); },
+    shut: () => dialog().close(),
+  };
+  const notes = () => layer ? layer.hand : KIT ? kit : null;
+  const known = new Map();   // what has been lit, by name
+  const shown = el => { const r = el.getBoundingClientRect(), a = notes().name(el); known.set(a.nid, el); return { id: a.nid, title: a.title, x: r.x, y: r.y, w: r.width, h: r.height }; };
+  let far = null, sought = 0;
+  let last = null, held = null, want = 0, gone = 0, glide = 0;
+  // The passage under a point, or the nearest one just beside it: between two paragraphs there is always one meant.
+  const near = (x, y) => {
+    for (const dy of [0, 14, -14, 34, -34, 60, -60, 110, -110, 170, -170]) for (const dx of [0, innerWidth / 2 - x, -60, 60]) {
+      const el = notes().part(document.elementFromPoint(x + dx, y + dy));
+      if (el) return el;
+    }
+    // Far from everything, as under a short page: the nearest one in sight, worked out four times a second.
+    if (performance.now() - sought > 250) {
+      sought = performance.now();
+      const off = r => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom) * 2);
+      far = parts().map(el => [el, el.getBoundingClientRect()]).filter(([, r]) => inView(r)).map(([el, r]) => [el, off(r)]).sort((a, b) => a[1] - b[1]).map(([el]) => el)[0] || null;
+    }
+    return far;
+  };
+  const scroller = el => {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement)
+      if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+    return document.scrollingElement || document.documentElement;
+  };
+  const by = px => held.scrollBy({ top: px, behavior: 'instant' });
+  const stop = () => { cancelAnimationFrame(glide); glide = 0; };
+  return {
+    /** The passage there. A little past its edge still counts as on it, so the light doesn't flicker between two. */
+    at(x, y) {
+      if (!notes()) return null;
+      const here = notes().part(document.elementFromPoint(x, y));
+      if (here && last && last !== here && last.contains(here)) { last = here; return shown(here); }
+      if (last && last.isConnected) { const r = last.getBoundingClientRect(); if (r.height < innerHeight / 2 && x > r.x - 40 && x < r.right + 40 && y > r.y - 9 && y < r.bottom + 9) return shown(last); }
+      last = near(x, y);
+      return last && shown(last);
+    },
+    where() {
+      if (!last || !last.isConnected) return null;
+      const b = layer && layer.hand.box(), r = b && b.closest('.card').getBoundingClientRect();
+      return { ...shown(last), box: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
+    },
+    choose(id) { const el = known.get(id); if (el && el.isConnected) last = el; return !!last && last === el; },
+    open() { return !!last && last.isConnected && notes().open(last); },
+    // ---- pulling the page ----
+    grab(x, y) { stop(); held = scroller(document.elementFromPoint(x, y)); want = gone = 0; },
+    pull(px) {
+      want += px;
+      // Thirty looks a second, sixty or more pictures: each step is spread over the pictures until the next look.
+      const step = () => { const d = want - gone; glide = 0; if (Math.abs(d) < .3) return; const n = Math.abs(d) < 1.5 ? d : d * .45; by(-n); gone += n; glide = requestAnimationFrame(step); };
+      if (!glide) step();
+    },
+    let(v) {
+      stop(); if (want !== gone) by(gone - want);
+      let t = performance.now();
+      const step = now => { const dt = Math.min(50, now - t); t = now; v *= Math.exp(-dt / 420); if (Math.abs(v) < 30) { glide = 0; return; } by(-v * dt / 1000); glide = requestAnimationFrame(step); };
+      if (v) glide = requestAnimationFrame(step);
+    },
+    /** The hand wakes: the page stands still, and the passage the keys were on lets go, so one is lit and not two. */
+    wake() { stop(); hold(null); },
+    // ---- the note that is open ----
+    busy: () => !!(notes() && notes().box()),
+    say(words) {
+      const b = notes() && notes().box(); if (!b) return false;
+      b.value = [b.value.trim(), words].filter(Boolean).join(' '); b.dispatchEvent(new Event('input', { bubbles: true })); b.focus({ preventScroll: true });
+      return true;
+    },
+    keep() { const b = notes() && notes().box(); if (!b || !b.value.trim()) return false; notes().keep(); return true; },
+    drop() { const b = notes() && notes().box(); if (!b) return; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); notes().shut(); },
+  };
+}
 
 function notesLayer() {
   const PARTS = [['h1,h2,h3,h4,h5,h6', 'h'], ['figure', 'fig'], ['table', 'table'], ['pre', 'code'], ['blockquote', 'quote'],
@@ -442,6 +526,7 @@ function notesLayer() {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); }
       if (e.key === 'Escape') { e.preventDefault(); shut(); }
     });
+    keep = add;
     row.className = 'row'; go.className = 'go'; go.textContent = 'Add note'; hint.textContent = 'Ctrl+Enter adds · Esc closes'; go.onclick = add;
     row.append(hint, go); card.append(on, list, box, row); root.append(card); box.focus({ preventScroll: true });
   }
@@ -458,6 +543,7 @@ function notesLayer() {
     parts: () => [...named.keys()].filter(el => el.isConnected && partAt(el) === el && !/^(SECTION|ARTICLE|ASIDE)$/.test(el.tagName)),
     onScreen: () => [...named].filter(([el]) => el.isConnected && partAt(el) === el).map(([el, a]) => [a, el.getBoundingClientRect(), el])
       .filter(([, r]) => r.bottom > 0 && r.top < innerHeight && r.height < innerHeight * 2).map(([a, , el]) => { a.words ??= tidy(el.textContent).split(' ').filter(Boolean).length; return a; }),
+    hand: { part: partAt, name, open: el => { open(name(el), ''); return true; }, box: () => card && card.querySelector('textarea'), keep: () => commit(), shut },
     state: () => ({ notes, concurs: {}, label: ART.name, anchors: [...named.values()].map(({ nid, title, line }) => ({ nid, title, ...(line ? { line } : {}) })) }),
   };
 }

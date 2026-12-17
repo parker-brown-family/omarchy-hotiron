@@ -1,0 +1,90 @@
+<!doctype html><meta charset=utf-8><title>hand</title><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type=importmap>{"imports":{"three":"/three/build/three.module.js"}}</script>
+<script type=module>
+// A hand that does as it is told: the rigged model from the WebXR input profiles, posed joint by joint and drawn
+// the way a webcam sees one. Units are metres. The palm faces -X, the fingers point down -Y, the thumb is at -Z.
+import * as T from 'three'
+import { GLTFLoader } from '/three/examples/jsm/loaders/GLTFLoader.js'
+const W = 640, H = 480
+const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement)
+r.toneMapping = T.ACESFilmicToneMapping
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(48, W / H, .05, 5)
+cam.up.set(0, -1, 0); cam.position.set(-.62, 0, 0); cam.lookAt(0, 0, 0)
+
+// A room out of focus: a wall, a window, a shelf, and the shoulder of somebody sitting there.
+const room = document.createElement('canvas'); room.width = W; room.height = H
+const c = room.getContext('2d'); c.filter = 'blur(9px)'
+let g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#8d8577'); g.addColorStop(1, '#4b4640'); c.fillStyle = g; c.fillRect(-20, -20, W + 40, H + 40)
+c.fillStyle = '#dfe6ea'; c.fillRect(30, 30, 130, 210); c.fillStyle = '#5d4632'; c.fillRect(420, 80, 220, 16); c.fillRect(420, 190, 220, 16)
+for (let i = 0; i < 9; i++) { c.fillStyle = ['#7d3b34', '#33586b', '#8a7a3c', '#3f5e45'][i % 4]; c.fillRect(430 + i * 22, 24 + (i * 7) % 16, 16, 60); c.fillRect(436 + i * 22, 130 + (i * 5) % 14, 15, 62) }
+c.fillStyle = '#2c3440'; c.beginPath(); c.ellipse(330, 520, 230, 170, 0, 0, 7); c.fill()
+c.fillStyle = '#a5785c'; c.beginPath(); c.ellipse(330, 250, 72, 98, 0, 0, 7); c.fill(); c.fillStyle = '#2b211b'; c.beginPath(); c.ellipse(330, 180, 80, 52, 0, 0, 7); c.fill()
+scene.background = new T.CanvasTexture(room); scene.background.colorSpace = T.SRGBColorSpace
+scene.add(new T.HemisphereLight(0xfff4e8, 0x70655c, 1.7))
+const key = new T.DirectionalLight(0xfff0dd, 2.6); key.position.set(-1, -1.2, .7); scene.add(key)
+const fill = new T.DirectionalLight(0xcfe0ff, .8); fill.position.set(-.8, .3, -1); scene.add(fill)
+
+const gltf = await new Promise((ok, no) => new GLTFLoader().load('/hand.glb', ok, undefined, no))
+const body = new T.Group(); body.add(gltf.scene); scene.add(body)
+const skin = new T.MeshStandardMaterial({ color: 0xc58e6f, roughness: .62 }); let mesh
+gltf.scene.traverse(o => { if (o.isSkinnedMesh) { mesh = o; o.material = skin; o.frustumCulled = false } })
+const bone = Object.fromEntries(mesh.skeleton.bones.map(b => [b.name, b]))
+gltf.scene.updateMatrixWorld(true)
+const names = Object.keys(bone), rest = {}, at = {}
+for (const n of names) { rest[n] = bone[n].matrixWorld.clone(); at[n] = new T.Vector3().setFromMatrixPosition(rest[n]) }
+const arm = new T.Mesh(new T.CylinderGeometry(.027, .045, .6, 24), skin); arm.position.set(at.wrist.x, at.wrist.y + .292, at.wrist.z); body.add(arm)
+
+const FINGERS = ['index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'], PARTS = ['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip']
+const Z = new T.Vector3(0, 0, 1), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0)
+const turn = (axis, by) => new T.Matrix4().makeRotationAxis(axis, by)
+const about = (p, m) => new T.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(m).multiply(new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z))
+// A pose is twelve finger bends, four spreads and five thumb angles.
+function put(v) {
+  const m = {}
+  m.wrist = new T.Matrix4()
+  FINGERS.forEach((f, i) => {
+    m[f + '-metacarpal'] = m.wrist; let on = m.wrist
+    PARTS.forEach((p, k) => { const n = f + '-' + p; if (k < 3) on = on.clone().multiply(about(at[n], (k ? new T.Matrix4() : turn(X, v[12 + i])).multiply(turn(Z, -v[i * 3 + k])))); m[n] = on })
+  })
+  const t = 'thumb-'
+  let on = m.wrist.clone().multiply(about(at[t + 'metacarpal'], turn(X, v[16]).multiply(turn(Z, v[17])).multiply(turn(Y, v[18])))); m[t + 'metacarpal'] = on
+  const across = new T.Vector3().subVectors(at[t + 'phalanx-distal'], at[t + 'phalanx-proximal']).normalize().cross(new T.Vector3(-1, 0, 0)).normalize()
+  on = on.clone().multiply(about(at[t + 'phalanx-proximal'], turn(across, v[19]))); m[t + 'phalanx-proximal'] = on
+  on = on.clone().multiply(about(at[t + 'phalanx-distal'], turn(across, v[20]))); m[t + 'phalanx-distal'] = on; m[t + 'tip'] = on
+  for (const n of names) if (m[n]) {
+    const w = m[n].clone().multiply(rest[n]); const b = bone[n]
+    b.matrixAutoUpdate = false; b.matrix.copy(new T.Matrix4().copy(b.parent.matrixWorld).invert().multiply(new T.Matrix4().copy(body.matrixWorld)).multiply(w)); b.matrixWorldNeedsUpdate = true
+  }
+  return n => at[n].clone().applyMatrix4(m[n])
+}
+const F = (...f) => f.flat()
+const POSES = {
+  open:    F([.05, .05, .03], [0, .03, .03], [.03, .05, .03], [.05, .05, .03], [.16, .02, -.1, -.22], [.45, .1, 0, 0, 0]),
+  relaxed: F([.35, .35, .2], [.5, .45, .25], [.6, .5, .3], [.65, .5, .3], [.04, 0, -.03, -.08], [.2, .1, 0, .1, .1]),
+  fist:    F([1.45, 1.7, 1], [1.5, 1.7, 1], [1.5, 1.7, 1], [1.5, 1.6, 1], [0, 0, 0, 0], [-.25, .35, 0, .55, .5]),
+  thumb:   F([1.45, 1.75, 1.1], [1.5, 1.75, 1.1], [1.5, 1.75, 1.1], [1.5, 1.7, 1.1], [0, 0, 0, 0], [.75, -.35, 0, -.2, -.2]),
+}
+// A pinch is found, not guessed: the thumb and first finger are bent until their tips are one fingertip apart.
+{
+  const s = POSES.relaxed.slice(); s.splice(3, 9, .25, .25, .15, .2, .25, .15, .2, .2, .15); s.splice(0, 3, .7, .7, .3)
+  const free = [0, 1, 2, 12, 16, 17, 18, 19, 20], cost = v => { const p = put(v), d = p('thumb-tip').distanceTo(p('index-finger-tip')); let c = Math.abs(d - .013) * 100; free.forEach(i => c += .02 * (v[i] - s[i]) ** 2); return c }
+  let best = s.slice(), least = cost(best), seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5
+  for (let n = 0; n < 9000; n++) { const v = best.slice(), w = n < 4000 ? .5 : .06; free.forEach(i => v[i] += rnd() * w); v[2] = Math.max(0, v[2]); const k = cost(v); if (k < least) { least = k; best = v } }
+  POSES.pinch = best; window.pinchCost = least
+}
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
+/** { x, y: where the palm is in the picture, 0..1; pose, to, t; roll, size; gone } -> draws one frame */
+window.draw = s => {
+  body.visible = !s.gone
+  const span = .62 * Math.tan(24 * Math.PI / 180) * 2
+  body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); body.scale.setScalar(1); body.updateMatrixWorld(true)
+  put(s.to ? mix(POSES[s.pose], POSES[s.to], s.t) : POSES[s.pose])
+  body.scale.setScalar(s.size || 1); body.rotation.set(s.roll || 0, s.yaw || 0, s.tilt || 0)
+  const mid = at['middle-finger-phalanx-proximal'].clone().multiplyScalar(s.size || 1).applyEuler(body.rotation)
+  body.position.set(-mid.x, (s.y - .5) * span - mid.y, -(s.x - .5) * span * W / H - mid.z)
+  body.updateMatrixWorld(true); r.render(scene, cam)
+}
+window.grab = () => new Promise(ok => r.domElement.toBlob(b => b.arrayBuffer().then(a => ok(new Uint8Array(a))), 'image/jpeg', .9))
+window.film = async (name, frames) => { for (let i = 0; i < frames.length; i++) { draw(frames[i]); await fetch('/frame/' + name + '/' + i, { method: 'POST', body: await grab() }) } return frames.length }
+draw({ x: .5, y: .5, pose: 'open' }); window.ready = true
+</script>
