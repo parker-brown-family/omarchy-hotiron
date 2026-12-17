@@ -179,8 +179,11 @@ class Store:
         self.update(id, stamp="")
         self.look(id)
         if page is None and known:
-            notes, concurs, _ = self.notes_of(self.get(id))
-            self.update(id, sent_notes=json.dumps(self.keys(notes, concurs)), unsent=0)
+            try:
+                notes, concurs, _ = self.notes_of(self.get(id))
+                self.update(id, sent_notes=json.dumps(self.keys(notes, concurs)), unsent=0)
+            except ValueError:
+                pass  # its notes can't be read, so none are known; the page itself can still be
         if follows:
             old = self.find(follows)
             if old and old["id"] != id:

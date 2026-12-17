@@ -94,6 +94,10 @@ class Stack(unittest.TestCase):
         self.note(); self.page.write_text(self.page.read_text().replace("forty", "fifty"))
         self.assertTrue(self.s.look(id)); self.assertFalse(self.s.look(id))
 
+    def test_a_page_whose_notes_cannot_be_read_still_comes_in(self):
+        p = self.write("odd.html", '<title>Odd</title><script type="application/json" id="report-notes">@@NOTES@@</script></body>')
+        self.assertEqual(self.s.add(p, known=True)["title"], "Odd")
+
     def test_only_pages(self):
         with self.assertRaises(ValueError): self.s.add(self.write("run.sh", "rm"))
 

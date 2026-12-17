@@ -128,7 +128,7 @@ def setup(s, html, undo):
 
 
 def gather(s, folder, days):
-    skip, n, since = {"node_modules", "target", "dist", "build", "site-packages", "coverage"}, 0, time.time() - days * 86400
+    skip, n, since = {"node_modules", "target", "dist", "build", "site-packages", "coverage", "fixtures"}, 0, time.time() - days * 86400
     for d, ds, fs in os.walk(Path(folder).expanduser().resolve()):
         ds[:] = [x for x in ds if x not in skip and not x.startswith(".")]
         for f in fs:
@@ -141,7 +141,8 @@ def gather(s, folder, days):
                 raw = p.read_bytes()
             except OSError:
                 continue
-            if b"report-notes" in raw:  # a page made for a reader, not a template or an export
+            # a page made for a reader, not a template or an export, and not a copy of one that is here
+            if b"report-notes" in raw and not s.one("select 1 from pages where authored=?", pages.authored(raw)):
                 page = s.add(p, status="done", known=True)
                 at = p.stat().st_mtime
                 s.update(page["id"], added=at, changed=at, done=at)

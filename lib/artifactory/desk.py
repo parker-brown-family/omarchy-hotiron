@@ -125,7 +125,10 @@ class Desk:
             self.store.update(id, opened=time.time())
             token = hmac.new(self.key, str(path).encode(), hashlib.sha256).hexdigest()[:32]
             url, nonce = self.sites.open(token, id, path), secrets.token_urlsafe(16)
-            notes, concurs, _ = self.store.notes_of(page)
+            try:
+                notes, concurs, _ = self.store.notes_of(page)
+            except ValueError:
+                notes, concurs = {}, {}  # the page can be read all the same; saving a note into it says what is wrong
             raw, kind, boot = path.read_bytes(), page["kind"], ""
             if kind == "brief":
                 meta = pages.brief_meta(raw.decode("utf-8"))
