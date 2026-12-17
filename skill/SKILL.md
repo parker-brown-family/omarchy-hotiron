@@ -1,12 +1,12 @@
 ---
 name: hotiron
-description: Hand every page you make for a person to Hotiron, the window where they read it, write on it and press Enter to send their notes back to you. Use each time you finish an HTML or Markdown page a person should read (a brief, a report, a review, a plan, a comparison, a mockup), instead of opening a browser or printing a file link and stopping; when they ask what is waiting for them, or for a page from before; when your run starts in a project, to collect answers; and on /hotiron setup. Not for code, data files, or notes you keep for yourself.
+description: Hand every page you make for a person to Hotiron, the window where they read it, write on it and send their notes back to you. Use each time you finish an HTML or Markdown page a person should read (a brief, a report, a review, a plan, a comparison, a mockup), instead of opening a browser or printing a file link and stopping; when they ask what is waiting for them, or for a page from before; when your run starts in a project, to collect answers; and on /hotiron setup. Not for code, data files, or notes you keep for yourself.
 argument-hint: a page, or setup
 ---
 
 # Hotiron
 
-The person reads your pages in one window. Each page you hand over waits there as a card until they answer it or call it done, so the stack is their to-do list with you. They write on the page itself, the notes are saved into the file, and Enter sends the new ones to you.
+The person reads your pages in one window. Each page you hand over waits there as a card until they answer it or call it done, so the stack is their to-do list with you. They write on the page itself, the notes are saved into the file, and Ctrl+Shift+Enter sends the new ones to you.
 
 No `hotiron` command on this machine, or `/hotiron setup`: follow `setup.md` beside this file.
 
@@ -18,7 +18,7 @@ Finish and check the page first. Then:
 hotiron add /abs/path/page.html --ask "Pick one of the two prices" --wait
 ```
 
-**Run it in the background**, the way you run anything that takes long (in Claude Code, `run_in_background: true`), and end your turn as usual. It exits when they press Enter, and its output is their notes. Treat them as a message typed to you: do what they say.
+**Run it in the background**, the way you run anything that takes long (in Claude Code, `run_in_background: true`), and end your turn as usual. It exits when they send, and its output is their notes. Treat them as a message typed to you: do what they say.
 
 If your program can't wake you when a background command ends, leave off `--wait` and run `hotiron news` at the start of your next turn. Never hold your turn open to wait.
 
@@ -32,13 +32,14 @@ If your program can't wake you when a background command ends, leave off `--wait
 
 ```text
 NOTES — /home/you/shop/price.html
-2 new, after 1 you already have. Each [anchor] is an element id in that file.
+2 new. Each [anchor] is an element id in that file.
+Only what was added since the last send. The earlier ones (1) haven't changed, so carry on with them and take this on top.
 
 [sec-price] Price  ✓ concur
   · Too high for the first month
 ```
 
-An anchor is the element the note was written on. On a Markdown page it is the line, as `[L12]`. `✓ concur` means they agreed with that passage. Only new notes are sent, so act on all of them.
+An anchor is the element the note was written on. On a Markdown page it is the line, as `[L12]`. `✓ concur` means they agreed with that passage. Only new notes are sent, so act on all of them. `[picture /path.png]` is a picture they pasted: open it before you answer. The notes can also arrive typed into your prompt, when your background command has ended; treat them the same.
 
 When you have answered on a new page, hand that over with `--follows`. When the notes only needed work, do it, then `hotiron add` the same page if they should look again, or `hotiron done PAGE` if not.
 
@@ -49,6 +50,7 @@ When you have answered on a new page, hand that over with `--follows`. When the 
 | `hotiron news` | Notes nobody picked up, for pages made in this folder or below. Each is given once |
 | `hotiron notes PAGE` | Every note on a page, sent or not |
 | `hotiron wait PAGE` | Wait again, after your listener was stopped |
+| `hotiron time PAGE` | Which passages they had time to read and which they scrolled past. Read it before you write the next page |
 | `hotiron list WORDS` | Pages with these words in them, done ones too |
 | `hotiron done PAGE` | Take a card off their stack, when they said so or the page no longer matters |
 

@@ -1,6 +1,6 @@
 # Hotiron
 
-Your agents make pages: briefs, reports, plans, comparisons. Hotiron is where you read them. Write on a page, press **Enter**, and your notes go back to the agent that made it.
+Your agents make pages: briefs, reports, plans, comparisons. Hotiron is where you read them. Write on a page, press **Ctrl+Shift+Enter**, and your notes land in the prompt of the agent that made it.
 
 ![A page open in Hotiron, with the belt of waiting pages above it](docs/img/page.webp)
 
@@ -26,11 +26,15 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 
 | | |
 |---|---|
-| **Enter** | Send your notes to the agent |
-| **Ctrl+Enter** | Add the note you are writing |
-| **Space** on the belt, **Ctrl+D** anywhere | Done with this page |
-| **Esc**, **↓** | From the page up to the belt, and back down |
-| **←** **→** | Along the belt. With Alt, from the page |
+| **Ctrl+Shift+Enter** | Send your notes to the agent, with the one you are writing |
+| **Tab** | The passage on screen, then the next one |
+| **Enter** | Write a note on that passage |
+| **Ctrl+Enter** | Add the note. With none open, start one on what is on screen |
+| **Ctrl+V** in a note | Paste a picture into it |
+| **Alt+←** **→**, or the mouse's side buttons | The page you were on before, closed or not |
+| **Ctrl+G** | Go to the agent that made this page |
+| **Space** on the cards, **Ctrl+D** anywhere | Done with this page |
+| **Esc**, **Enter** | From the page to the cards, and back in |
 | **/** | Find any page by any word in it |
 | **F1** | All of them |
 
@@ -38,14 +42,31 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 
 - **HTML** is drawn by Chromium's engine: scripts, animation, WebGL, MP4 (H.264), WebM and AV1 video, MP3, AAC, Opus, Vorbis, FLAC and WAV sound. H.265 is not supported.
 - **A brief made with the [briefing skill](https://github.com/parker-brown-family/agent-skills)** keeps its own note buttons and saves straight into its file.
-- **Any other HTML page** takes notes too: point at a passage and press **+**, or select words.
+- **Any other HTML page** takes notes too: point at a passage and press **+**, press Tab, or select words.
 - **Markdown** is drawn in your theme's colours. Notes on it are kept in Hotiron, with line numbers, and your `.md` file is never changed.
 
 ## How your notes reach the agent
 
-The agent hands a page over with `hotiron add PAGE --wait` and leaves that running in the background. When you press Enter the command ends with your notes as its output, which wakes the agent. Claude Code works this way today.
+Hotiron tries these in order, and says which one it was:
 
-When no agent is waiting, the window says so and puts your notes on the clipboard. They are also kept for the agent's next `hotiron news`.
+| Where the agent is | What happens |
+|---|---|
+| It left `hotiron add PAGE --wait` running | The command ends with your notes as its output, which wakes Claude Code |
+| [Terminal Delight](https://github.com/parker-brown-family/terminal-delight) | The notes are typed into its prompt and sent, as soon as it is at rest. Needs a version with *Notes from Hotiron*, switched on under Settings, Sharing & access |
+| [Herdr](https://herdr.dev) | Prompted through Herdr |
+| [T3 Code](https://t3.codes) | Sent to its thread |
+| tmux | The notes are put in its prompt, and you press Enter there. tmux can't tell whether the agent is asking you a question |
+| Anywhere else | The notes go on your clipboard, and are kept for its next `hotiron news` |
+
+Send once, write another note, and send again: only the new one goes, with a line saying so.
+
+## Your time
+
+Hotiron counts the time each passage is in front of you, only while the window is in use, and the time you spend writing on it. A brief made with the briefing skill keeps its reading time inside the file. The rest is in Hotiron's own list on your computer.
+
+```bash
+hotiron time
+```
 
 ## What a page can do
 
@@ -55,7 +76,7 @@ Hotiron itself sends nothing anywhere. The list is in `~/.local/state/hotiron`, 
 
 ## Settings
 
-It opens on the upright monitor when you have one. To open it wherever you are, put this in `~/.config/hotiron/config.toml`:
+On a wide window the cards stand down the left, and you can drag the edge. It opens on the upright monitor when you have one. To open it wherever you are, put this in `~/.config/hotiron/config.toml`:
 
 ```toml
 screen = "here"

@@ -1,5 +1,5 @@
 """The real window, worked with a real mouse and keyboard on a display of its own."""
-import json, os, re, socket, subprocess, sys, threading, time, unittest
+import json, os, re, shutil, socket, subprocess, sys, threading, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rig import ROOT, Rig
@@ -237,6 +237,26 @@ class Window(unittest.TestCase):
         time.sleep(3); self.assertEqual(sum(v == "deliver" for v, _ in got), 2, "asked again after it was delivered")
         self.assertNotIn("wl-copy", self.r.actions()); self.assertEqual(self.r.cli("news", **CLAUDE, CLAUDE_CODE_SESSION_ID="conv-1"), "")
         self.assertEqual(self.r.complaints(), [])
+
+    @unittest.skipUnless(shutil.which("quickshell"), "no quickshell here")
+    def test_the_shell_starts_the_window_and_vouches_for_that_process_only(self):
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page)
+        conf = self.r.dir / "shell"; conf.mkdir(); (conf / "shell.qml").write_text(f'import QtQuick\nimport Quickshell\nShellRoot {{ Loader {{ source: "file://{ROOT}/Service.qml" }} }}\n')
+        qs = subprocess.Popen(["quickshell", "-p", str(conf)], env=self.r.env, stdout=open(self.r.dir / "qs", "w"), stderr=subprocess.STDOUT); self.addCleanup(qs.wait); self.addCleanup(qs.terminate)
+        call = lambda *a: subprocess.run(["quickshell", "ipc", "-p", str(conf), "call", "hotiron", *a], env=self.r.env, capture_output=True, text=True).stdout.strip()
+        self.r.until(lambda: call("started", "1") == "no", 12, "the shell")
+        (self.r.dir / "bin/omarchy-shell").write_text(f'#!/bin/sh\nexec quickshell ipc -p {conf} call "$@"\n')
+        r = subprocess.run([ROOT / "bin/hotiron", "open", page], env=self.r.env, timeout=20); self.assertEqual(r.returncode, 0)
+        self.up(page)
+        kids = [int(p) for p in subprocess.run(["pgrep", "-P", str(qs.pid)], capture_output=True, text=True).stdout.split()]
+        mine = [k for k in kids if call("started", str(k)) == "yes"]; self.assertEqual(len(mine), 1)
+        self.assertIn(b"window", Path(f"/proc/{mine[0]}/cmdline").read_bytes()); self.assertEqual(call("started", str(os.getpid())), "no")
+        child = subprocess.run(["pgrep", "-P", str(mine[0])], capture_output=True, text=True).stdout.split()[0]
+        ticket = Path(f"/proc/{child}/cmdline").read_bytes().decode().split("\0")[-3]; self.assertIn("/ui/", ticket)
+        import urllib.request, urllib.error
+        for what in ("hello", "state"):
+            with self.assertRaises((urllib.error.URLError, ConnectionError, OSError)): urllib.request.urlopen(f"{ticket}/{what}", timeout=5)
+        self.r.xdo("search", "--name", "^Hotiron$", "windowfocus"); self.r.key("ctrl+q"); self.r.until(lambda: call("started", str(mine[0])) == "no", 10, "the window closing")
 
     def test_a_page_left_behind_falls_silent(self):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=60", self.r.dir / "pages/a.wav"], check=True)

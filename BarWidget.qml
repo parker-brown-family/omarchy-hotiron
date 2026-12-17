@@ -19,7 +19,7 @@ Panel {
   Component.onCompleted: resolveService()
   Timer { interval: 1000; repeat: true; running: !root.service; onTriggered: root.resolveService() }
 
-  readonly property string icon: "\u{F0E5C}"  // nf-md-layers_triple
+  readonly property string icon: "\u{F089B}"  // nf-md-anvil
   readonly property int waiting: service ? service.waiting : -1
 
   implicitWidth: button.implicitWidth

@@ -47,7 +47,7 @@ def known(s, arg):
 
 
 def tell(page, texts):
-    print(f"The person read {page['path']} in Hotiron and pressed Enter to send you this. These are their words: answer them as you would a message typed to you.\n")
+    print(f"The person read {page['path']} in Hotiron and sent you this. These are their words: answer them as you would a message typed to you.\n")
     print("\n".join(texts), flush=True)
 
 

@@ -28,4 +28,4 @@ You are doing this for the person. Ask before each step that changes something o
    ```
 8. **What they already have.** Offer `hotiron gather FOLDER`, which files the pages with notes from the last 60 days under Done, where search finds them.
 
-Finish by handing over a small page that says what you set up, with one question on it, so they press Enter once and see it reach you.
+Finish by handing over a small page that says what you set up, with one question on it, so they send once and see it reach you. In Terminal Delight, show them the switch *Notes from Hotiron* (Settings, Sharing & access): with it on, notes reach you even when nothing is waiting.
