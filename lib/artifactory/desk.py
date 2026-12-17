@@ -141,8 +141,10 @@ class Desk:
                              "concurs_kept": kind == "kit" and b"report-concurs" in raw[pages.find_notes_js(raw.decode("latin-1")) or 0:], "error": ""}
             self.changed[id] = False
             own = {"nonce": nonce, "kind": kind, "name": path.name, "theme": theme()}
+            # A page built before its notes could bring a passage forward is given that here. One that has it keeps its own.
+            forward = "\nup(() => {" + (ROOT / "web/forward.js").read_text() + "\n});" if kind in ("brief", "kit") else ""
             return {"id": id, "kind": kind, "url": url, "boot": boot, "nonce": nonce,
-                    "guest": "(function(){const ART=" + serve.script(own) + ";\n" + (ROOT / "web/guest.js").read_text() + "\n})();"}
+                    "guest": "(function(){const ART=" + serve.script(own) + ";\n" + (ROOT / "web/guest.js").read_text() + forward + "\n})();"}
 
     def draw(self, id):
         """The page itself, as bytes to show and any extra headers."""

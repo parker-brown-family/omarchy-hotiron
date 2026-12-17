@@ -6,7 +6,7 @@ Rectangle {
   required property var win
   color: Qt.rgba(win.bg.r * 0.5, win.bg.g * 0.5, win.bg.b * 0.5, 0.82)
   readonly property var rows: [
-    ["Enter", "Send your notes to the agent, from the page or the belt"], ["Ctrl Enter", "Add the note you are writing"], ["Ctrl D", "Done with this page. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
+    ["Enter", "Send your notes to the agent, from the page or the belt"], ["Ctrl Enter", "Add the note you are writing"], ["Alt P I O S", "In a note on sound or video: play, start here, end here, keep this still"], ["Ctrl D", "Done with this page. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
     ["", ""],
     ["Esc", "From the page up to the belt"], ["↓", "From the belt down to the page"], ["←  →", "Along the belt. Alt with them works from the page"], ["1 – 9", "That card"], ["Tab", "The next pile"], ["/", "Find any page. Ctrl K works from the page"],
     ["", ""],

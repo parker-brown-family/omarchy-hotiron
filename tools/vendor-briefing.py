@@ -4,7 +4,7 @@ the briefing skill agree on what a save may touch.
 
   tools/vendor-briefing.py ~/path/to/agent-skills [--check]
 
-reading.py is copied whole. From brief.py only the format is taken: the names in
+reading.py and forward.js (what brings a noted passage forward) are copied whole. From brief.py only the format is taken: the names in
 WANTED, as written there, in the order they stand."""
 import ast, subprocess, sys
 from pathlib import Path
@@ -41,13 +41,14 @@ def build(skills):
             out += "".join(lines[node.lineno - 1:node.end_lineno]) + ("\n\n" if hasattr(node, "name") else "")
     if found != set(WANTED):
         sys.exit("missing from brief.py: " + ", ".join(sorted(set(WANTED) - found)))
-    return {"brief_format.py": out.rstrip() + "\n", "reading.py": (skills / "briefing/scripts/reading.py").read_text()}
+    return {"lib/artifactory/brief_format.py": out.rstrip() + "\n", "lib/artifactory/reading.py": (skills / "briefing/scripts/reading.py").read_text(),
+            "web/forward.js": (skills / "decision-brief/assets/forward.js").read_text()}
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    here = Path(__file__).resolve().parents[1] / "lib/artifactory"
+    here = Path(__file__).resolve().parents[1]
     stale = [n for n, text in build(Path(sys.argv[1]).expanduser()).items()
              if not (here / n).exists() or (here / n).read_text() != text]
     if "--check" in sys.argv:

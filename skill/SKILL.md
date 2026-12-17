@@ -38,7 +38,7 @@ NOTES — /home/you/shop/price.html
   · Too high for the first month
 ```
 
-An anchor is the element the note was written on. On a Markdown page it is the line, as `[L12]`. `✓ concur` means they agreed with that passage. Only new notes are sent, so act on all of them.
+An anchor is the element the note was written on. On a Markdown page it is the line, as `[L12]`. `✓ concur` means they agreed with that passage. Only new notes are sent, so act on all of them. A note on sound or video can open with the part it means, as `[film.mp4 0:14.00–0:21.00; still 0:17.42 box 32%,10% to 58%,40%]`: a range of that file, then single frames of it, each with boxes given as left,top to right,bottom in percent of the frame. Look at that range and those frames before you answer (`ffmpeg -ss 17.42 -i film.mp4 -frames:v 1 still.png`).
 
 When you have answered on a new page, hand that over with `--follows`. When the notes only needed work, do it, then `artifactory add` the same page if they should look again, or `artifactory done PAGE` if not.
 
