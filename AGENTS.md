@@ -9,7 +9,7 @@ What it does: `README.md`. What agents are told: `skill/SKILL.md`.
 - **What is dragged or grown out of a page** is looked up by the window from what was pressed. The page never hears the path (`Desk.media`). Copies of pictures that live inside a page are kept in the state folder's `carried/`.
 - **An answer is handed over once**, and never reported as delivered unless an agent took it.
 - **Nothing about one person goes in this repository.** Tests and pictures use invented pages.
-- The look and the keys follow the Do Everything Strap. A key that works is listed in `window/Help.qml`.
+- The look and the keys follow the Do Everything Strap. A key that works is listed in `window/keys.js`, which the keys card (F1) and the settings book both read.
 - A change to what `bin/hotiron` accepts changes `skill/SKILL.md` in the same commit.
 - `lib/hotiron/brief_format.py`, `reading.py` and `web/forward.js` are made by `tools/vendor-briefing.py` from the briefing skill. Change them there.
 - No symbolic links: Omarchy refuses to install a plugin that holds one.

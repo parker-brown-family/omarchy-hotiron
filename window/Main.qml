@@ -140,7 +140,7 @@ Window {
   readonly property var reader: { pages.count; now; for (var i = 0; i < pages.count; i++) { var it = pages.itemAt(i); if (it && it.pageId === now) return it } return null }
   property bool finding: false
   property bool helping: false
-  property bool setting: false        // the settings card is open
+  property bool setting: false        // the settings book is open
   property bool searching: false
   property int sending: 0             // the page whose notes are on their way
   Timer { running: win.sending > 0; interval: 90000; onTriggered: { win.sending = 0; win.tell("No word on whether your notes went. Look at the agent before you send them again", false) } }
@@ -319,8 +319,6 @@ Window {
     Keys.onPressed: function(e) { tips.hide(null)
       var k = e.key
       if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
-      else if (win.helping) { if (k === Qt.Key_Escape) win.helping = false; else if (k === Qt.Key_Down || k === Qt.Key_Up) help.scroll(k === Qt.Key_Down ? 60 : -60) }
-      else if (win.setting) { if (!choices.press(k)) return }
       else if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
       else if (win.wide && (k === Qt.Key_Down || k === Qt.Key_J)) win.step(1)
       else if (win.wide && (k === Qt.Key_Up || k === Qt.Key_K)) win.step(-1)
@@ -341,8 +339,9 @@ Window {
     }
   }
   onFindingChanged: if (!finding) keys.forceActiveFocus()
-  onHelpingChanged: if (helping) keys.forceActiveFocus()
-  onSettingChanged: if (setting) { keys.forceActiveFocus(); choices.fetch() }
+  // The keys card and the settings book each type into their own search box, and give the keys back when they close.
+  onHelpingChanged: helping ? help.focusBox() : keys.forceActiveFocus()
+  onSettingChanged: if (setting) { choices.fetch(); choices.focusBox() } else keys.forceActiveFocus()
 
   // Notes typed a moment ago go into the file before the window goes.
   property bool leaving: false
@@ -573,6 +572,6 @@ Window {
     Tip { id: tips; win: main }
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
-    SettingsCard { id: choices; win: main; visible: win.setting; anchors.fill: parent }
+    Book { id: choices; win: main; visible: win.setting; anchors.fill: parent }
   }
 }

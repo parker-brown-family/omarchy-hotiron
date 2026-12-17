@@ -1,45 +1,77 @@
 import QtQuick
+import QtQuick.Controls
+import "keys.js" as KeyList
+import "fuzzy.js" as Fuzzy
 
-// F1: every key there is.
+// F1: every key there is, found as you type. Each word typed is found in a key or its words, as written or as its
+// letters in order, and what matched is lit. Esc clears what was typed, then closes the card.
 Rectangle {
   id: root
   required property var win
   color: Qt.rgba(win.bg.r * 0.5, win.bg.g * 0.5, win.bg.b * 0.5, 0.82)
-  readonly property var rows: [
-    ["Ctrl Shift Enter", "Send your notes to the agent, with the one you are writing. Once it has them, the page goes to With the agent, carries the word sent in its file, and the next page that needs you opens"], ["Alt P I O S", "In a note on sound or video: play, start here, end here, keep this still"], ["Ctrl G", "Go to the agent that made this page"], ["Ctrl P", "Pin this page for your full attention, out of the line. On the cards, P does it too"], ["Ctrl D", "Done with this page, and the page says so in its file. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
-    ["", ""],
-    ["Tab", "The passage on screen, then the next. Shift Tab goes back"], ["Enter", "Write a note on that passage. Ctrl Enter starts on the one on screen"], ["Ctrl Enter", "Add the note you are writing"], ["Ctrl V", "Paste a picture into a note"],
-    ["Click, or Z", "A picture fills the window. Again, and it goes back"], ["Drag", "A picture, film or sound, out of the page into any program. The small button on it does it too"],
-    ["↑  ↓  Space", "Move down the page"], ["Alt ←  →", "The page you were on before, closed or not, and forward again. The mouse's side buttons too"],
-    ["", ""],
-    ["Esc", "From the page to the cards. Enter goes back in"], ["Arrows", "Along the cards. From the page, Ctrl Tab"], ["1 – 9", "That card"], ["Tab", "On the cards: the next pile"], ["/", "Find any page"],
-    ["", ""],
-    ["Ctrl F", "Find words on this page"], ["Ctrl Shift H", "Keep the window where it is now, this size. It opens there, and Super H brings it back there"], ["Ctrl +  –  0", "The page bigger, smaller, as made. Ctrl and the wheel over the page do the same"], ["Alt +  –  0", "The frame round the page bigger, smaller, as made. Ctrl and the wheel over the frame do the same"], ["Ctrl R", "Load the page again"], ["Ctrl Shift C", "Copy your new notes"], ["Ctrl B", "Open the page in your web browser"], ["F2", "Fold the cards"], ["F11", "Only the page"], ["Ctrl ,", "Settings: how long the strike plays, the frame and the page sizes, where the window opens"]]
-  MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: win.helping = false; onWheel: function(w) { root.scroll(-w.angleDelta.y) } }
+  readonly property bool searching: box.text.trim() !== ""
+  // what the card lists: every key with its groups, or only what was found, best first
+  readonly property var shown: searching
+    ? Fuzzy.find(box.text, KeyList.rows).map(function(h) { return { row: KeyList.rows[h.index], marks: h.marks } })
+    : KeyList.rows.map(function(r) { return { row: r, marks: [[], []] } })
+  readonly property int count: KeyList.rows.filter(function(r) { return r[0] !== "" }).length
+
+  function focusBox() { box.forceActiveFocus() }
   function scroll(by) { view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + by)) }
-  onVisibleChanged: view.contentY = 0
+  onVisibleChanged: if (visible) { box.text = ""; view.contentY = 0; box.forceActiveFocus() }
+  MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: win.helping = false; onWheel: function(w) { root.scroll(-w.angleDelta.y) } }
+
   Rectangle {
+    id: card
     anchors.horizontalCenter: parent.horizontalCenter
-    y: 16; width: Math.min(parent.width - 32, 700); height: Math.min(col.height + 44, parent.height - 32); radius: 10; color: win.paneFill; border { width: 1; color: win.tint(win.hot, 0.6) }
+    y: 16; width: Math.min(parent.width - 32, 700); height: Math.min(head.height + col.height + 58, parent.height - 32)
+    radius: 10; color: win.paneFill; border { width: 1; color: win.tint(win.hot, 0.6) }
+    MouseArea { anchors.fill: parent; onClicked: box.forceActiveFocus() }  // a click on the card stays on the card
+    Item {
+      id: head
+      anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 }
+      height: 40
+      Text { id: title; anchors.verticalCenter: parent.verticalCenter; text: "KEYS"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.5; bold: true } }
+      TextField {
+        id: box
+        anchors { left: title.right; leftMargin: 18; right: parent.right; verticalCenter: parent.verticalCenter }
+        height: 38; leftPadding: 12; rightPadding: found.width + 16
+        font { family: win.family; pixelSize: 14 }
+        color: win.ink; placeholderText: "Type to find a key, or what it does"; placeholderTextColor: win.dim
+        background: Rectangle { radius: 6; color: win.trayFill; border { width: 1; color: root.searching ? win.hot : win.tint(win.ink, 0.12) } }
+        onTextChanged: view.contentY = 0
+        Keys.onPressed: function(e) {
+          var k = e.key
+          if (k === Qt.Key_Down || k === Qt.Key_Up) root.scroll(k === Qt.Key_Down ? 60 : -60)
+          else if (k === Qt.Key_PageDown || k === Qt.Key_PageUp) root.scroll((k === Qt.Key_PageDown ? 1 : -1) * view.height * 0.9)
+          else if (k === Qt.Key_Escape) { if (text) text = ""; else win.helping = false }
+          else return
+          e.accepted = true
+        }
+        Text { id: found; visible: root.searching; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+          text: root.shown.length + " of " + root.count; color: win.dim; font { family: win.family; pixelSize: 12 } }
+      }
+    }
     Flickable {
      id: view
-     anchors { fill: parent; margins: 22 }
+     anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: 22; topMargin: 14 }
      clip: true; contentHeight: col.height; boundsBehavior: Flickable.StopAtBounds
      Column {
       id: col
       width: view.width; spacing: 8
-      Text { text: "KEYS"; color: win.ink; bottomPadding: 6; font { family: win.family; pixelSize: 16; letterSpacing: 2.5; bold: true } }
+      Text { visible: root.searching && !root.shown.length; text: "No key matches"; color: win.dim; font { family: win.family; pixelSize: 13 } }
       Repeater {
-        model: root.rows
+        model: root.shown
         Row {
           required property var modelData
-          spacing: 16; height: modelData[0] ? Math.max(24, says.implicitHeight) : 6
+          readonly property var row: modelData.row
+          spacing: 16; height: row[0] ? Math.max(24, says.implicitHeight) : 6
           Item {
             width: 150; height: 24
-            Rectangle { visible: !!modelData[0]; width: cap.implicitWidth + 14; height: 24; radius: 4; color: win.cardFill; border { width: 1; color: win.tint(win.ink, 0.3) }
-              Text { id: cap; anchors.centerIn: parent; text: modelData[0]; color: win.ink; font { family: win.family; pixelSize: 12; bold: true } } }
+            Rectangle { visible: !!row[0]; width: cap.implicitWidth + 14; height: 24; radius: 4; color: win.cardFill; border { width: 1; color: win.tint(win.ink, 0.3) }
+              Text { id: cap; anchors.centerIn: parent; textFormat: Text.StyledText; text: Fuzzy.lit(row[0], modelData.marks[0], win.hot); color: win.ink; font { family: win.family; pixelSize: 12; bold: true } } }
           }
-          Text { id: says; width: col.width - 166; anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: win.ink; wrapMode: Text.Wrap; font { family: win.family; pixelSize: 13 } }
+          Text { id: says; width: col.width - 166; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.StyledText; text: Fuzzy.lit(row[1], modelData.marks[1], win.hot); color: win.ink; wrapMode: Text.Wrap; font { family: win.family; pixelSize: 13 } }
         }
       }
      }

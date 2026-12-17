@@ -508,25 +508,40 @@ class Strike(unittest.TestCase):
         self.assertEqual(self.r.complaints(), [])
 
 
-class SettingsCard(unittest.TestCase):
+class Settings(unittest.TestCase):
     def setUp(self):
         self.r = Rig(); self.addCleanup(self.r.stop)
+        self.page = self.r.page("seeds.html", PLAIN); self.r.cli("add", self.page); self.r.start("open", self.page); Window.up(self, self.page)
 
-    def test_the_settings_card_changes_the_strike_and_the_screen_and_says_where_each_is_kept(self):
-        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page); self.r.start("open", page); Window.up(self, page)
+    def test_f1_finds_a_key_as_you_type_and_esc_clears_then_closes(self):
+        low = lambda: self.r.pixel(540, 700)  # far down the card while it lists every key; under it once the list is short
+        plain = low()
+        self.r.key("F1"); self.r.until(lambda: low() != plain, 4, "the keys card"); full = low()
+        self.r.type("cpy nts"); self.r.until(lambda: low() != full, 4, "the list narrowed to what was typed")
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "keys-search.png")
+        self.r.key("Escape"); self.r.until(lambda: low() == full, 4, "every key again, the card still open")
+        self.r.key("Escape"); self.r.until(lambda: low() == plain, 4, "the card closed")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_the_settings_book_turns_its_pages_finds_a_setting_and_keeps_each_where_it_was_kept(self):
         conf = self.r.dir / "config/hotiron/config.toml"; conf.parent.mkdir(parents=True); conf.write_text("# mine\n[later]\nx = 1\n")
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
         spot = lambda: self.r.pixel(540, 300); plain = spot()
-        self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the card"); time.sleep(.5)
+        self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
         if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "settings.png")
+        # it opens on Sending, at the strike
         self.r.key("Left", "Left"); self.r.until(lambda: "strike=2000" in ini(), 6, "a shorter strike kept in window.ini")
-        self.r.key("Down", "Right"); self.r.until(lambda: re.search(r"\bui=1\.1\b", ini()), 6, "a bigger frame")
-        self.r.key("0"); self.r.until(lambda: re.search(r"\bui=1\b", ini()), 6, "the frame as made")
-        self.r.key("Down", "Down", "Down", "Right")
+        # the next page is Reading: the page size, then the frame
+        self.r.key("Tab", "Down", "Right"); self.r.until(lambda: re.search(r"\bui=1\.1\b", ini()), 6, "a bigger frame")
+        self.r.key("Return"); self.r.until(lambda: re.search(r"\bui=1\b", ini()), 6, "the frame as made")
+        # a search goes to the row it found, on its own page
+        self.r.type("opns on"); time.sleep(.4); self.r.key("Return"); time.sleep(.4); self.r.key("Right")
         self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the screen in config.toml")
         self.assertEqual(conf.read_text(), 'screen = "here"\n# mine\n[later]\nx = 1\n', "nothing else in the file moves")
         self.r.key("Left"); self.r.until(lambda: conf.read_text().startswith('screen = "tall"\n# mine'), 5, "and back")
-        self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the card closed")
+        # a click on the spine turns to that page; the strike is on the first
+        self.r.click(95, 117); self.r.key("Right"); self.r.until(lambda: "strike=3000" in ini(), 6, "the strike, on the page the spine turned to")
+        self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
         self.assertEqual(self.r.complaints(), [])
 
 
