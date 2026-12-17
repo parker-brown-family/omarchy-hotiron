@@ -1,0 +1,281 @@
+"""The stack: which pages agents have handed over, and where each one stands.
+
+One SQLite file that the window, the bar's count and every agent's command share.
+A page is `new` until you answer it, `sent` while its agent has your notes, and
+`done` when you say so. Nothing leaves the list by itself."""
+import hashlib, json, os, re, sqlite3, subprocess, time
+from pathlib import Path
+
+from . import pages
+
+SCHEMA = """
+create table if not exists pages (
+  id integer primary key, path text unique not null, title text not null default '', kind text not null default '',
+  ask text not null default '', agent text not null default '', session text not null default '',
+  pane text not null default '', window text not null default '', project text not null default '',
+  folder text not null default '', status text not null default 'new' check (status in ('new','sent','done')),
+  added real not null, changed real not null, opened real, sent real, done real,
+  authored text not null default '', stamp text not null default '', sent_notes text not null default '[]',
+  notes integer not null default 0, unsent integer not null default 0);
+create table if not exists sends (
+  id integer primary key, page integer not null, text text not null, made real not null,
+  state text not null default 'waiting' check (state in ('waiting','delivered','held')), via text not null default '', at real);
+create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
+create virtual table if not exists words using fts5(title, ask, project, body, path, tokenize='unicode61 remove_diacritics 2');
+"""
+LISTENING = 6.0  # seconds since a listener last looked before it counts as gone
+
+
+def started(pid):
+    """When this process began, so a reused number is not taken for it."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+def project_of(path):
+    try:
+        top = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3)
+        if top.returncode == 0 and top.stdout.strip():
+            return Path(top.stdout.strip()).name
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return path.parent.name
+
+
+def whoami(env=os.environ):
+    """The agent running this command, as far as its own environment says."""
+    agent = env.get("ARTIFACTORY_AGENT") or ("Claude" if env.get("CLAUDECODE") else
+            "Codex" if any(k.startswith("CODEX_") for k in env) else "Gemini" if env.get("GEMINI_CLI") else
+            "OpenCode" if env.get("OPENCODE") else "")
+    return {"agent": agent, "session": env.get("CLAUDE_CODE_SESSION_ID") or env.get("CODEX_THREAD_ID") or "",
+            "pane": env.get("TD_PANE_ID") or "", "window": env.get("TD_SESSION") or ""}
+
+
+def note_key(nid, n):
+    return hashlib.sha256(f"{nid}\n{n.get('ts') or ''}\n{n['text']}".encode()).hexdigest()[:16]
+
+
+class Store:
+    def __init__(self, home=None):
+        self.home = Path(home or pages.state_home())
+        self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.db = sqlite3.connect(self.home / "stack.db", timeout=10, isolation_level=None, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("pragma journal_mode=wal")
+        self.db.executescript(SCHEMA)
+
+    def version(self):
+        return self.db.execute("pragma data_version").fetchone()[0]
+
+    def one(self, sql, *args):
+        row = self.db.execute(sql, args).fetchone()
+        return dict(row) if row else None
+
+    def get(self, id):
+        return self.one("select * from pages where id=?", id)
+
+    def find(self, path):
+        return self.one("select * from pages where path=?", str(Path(path).resolve()))
+
+    def update(self, id, **kv):
+        self.db.execute(f"update pages set {','.join(k + '=?' for k in kv)} where id=?", (*kv.values(), id))
+
+    # ---- notes, wherever this kind of page keeps them ----
+    def markdown_file(self, path):
+        return self.home / "markdown" / (hashlib.sha256(str(path).encode()).hexdigest()[:24] + ".json")
+
+    def notes_of(self, page):
+        """(notes, concurs, anchors) as saved. Raises when the page can't be read."""
+        path = Path(page["path"])
+        if page["kind"] == "markdown":
+            f = self.markdown_file(path)
+            d = json.loads(f.read_text()) if f.exists() else {}
+            return d.get("notes") or {}, {}, d.get("anchors") or []
+        notes, concurs = pages.read_notes(path.read_bytes())
+        return notes or {}, concurs, []
+
+    def save_markdown(self, path, edits, anchors):
+        f = self.markdown_file(path)
+        f.parent.mkdir(exist_ok=True, mode=0o700)
+        d = json.loads(f.read_text()) if f.exists() else {"path": str(path), "notes": {}}
+        notes = d["notes"]
+        for e in edits:
+            if e["op"] == "add":
+                notes.setdefault(e["nid"], []).append({k: e[k] for k in ("text", "title", "ts") if k in e})
+            elif e["op"] == "delete":
+                notes[e["nid"]] = [n for n in notes.get(e["nid"], []) if (n["text"], n.get("ts")) != (e["text"], e.get("ts"))]
+                if not notes[e["nid"]]:
+                    del notes[e["nid"]]
+        # Where each noted passage stood, so a note still names its line when the window is shut.
+        was = {a["nid"]: a for a in d.get("anchors") or []}
+        was.update({a["nid"]: a for a in anchors})
+        d["anchors"] = [a for n, a in was.items() if n in notes]
+        tmp = f.with_suffix(f".{os.getpid()}")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+        os.replace(tmp, f)
+
+    @staticmethod
+    def keys(notes, concurs):
+        return [note_key(k, n) for k, v in notes.items() for n in v] + [note_key(k, {"text": "concur", "ts": v}) for k, v in concurs.items()]
+
+    def recount(self, id):
+        page = self.get(id)
+        notes, concurs, _ = self.notes_of(page)
+        seen = set(json.loads(page["sent_notes"]))
+        keys = self.keys(notes, concurs)
+        self.update(id, notes=len(keys), unsent=sum(k not in seen for k in keys))
+
+    # ---- pages coming in ----
+    def look(self, id):
+        """Read the file again if it changed. True when the page itself is different."""
+        page = self.get(id)
+        path = Path(page["path"])
+        try:
+            st = path.stat()
+            stamp = f"{st.st_ino} {st.st_size} {st.st_mtime_ns}"
+            if stamp == page["stamp"]:
+                return False
+            if st.st_size > pages.MOST_BYTES:
+                raise ValueError("over 64 MB")
+            raw = path.read_bytes()
+        except (OSError, ValueError):
+            return False
+        title, words = pages.title_and_words(path, raw)
+        mark = pages.authored(raw)
+        self.update(id, title=title, kind=pages.kind_of(path, raw), stamp=stamp, authored=mark)
+        self.db.execute("delete from words where rowid=?", (id,))
+        self.db.execute("insert into words(rowid,title,ask,project,body,path) values(?,?,?,?,?,?)",
+                        (id, title, page["ask"], page["project"], words, str(path)))
+        try:
+            self.recount(id)
+        except ValueError:
+            pass
+        return bool(page["authored"]) and mark != page["authored"]
+
+    def add(self, path, ask=None, who=None, follows=None, status="new", known=False):
+        """Put a page in the stack. `known`: its agent has the notes already on it, so only later ones are news."""
+        path = Path(path).expanduser().resolve()
+        if not path.is_file():
+            raise ValueError(f"{path}: no such file")
+        if path.suffix.lower() not in pages.HTML | pages.MARKDOWN:
+            raise ValueError(f"{path.name}: Artifactory takes HTML and Markdown pages")
+        now, page = time.time(), self.find(path)
+        who = {k: v for k, v in (who or {}).items() if v}
+        if page is None:
+            cur = self.db.execute("insert into pages(path,project,folder,added,changed,status,done) values(?,?,?,?,?,?,?)",
+                                  (str(path), project_of(path), str(path.parent), now, now, status, now if status == "done" else None))
+            id = cur.lastrowid
+        else:
+            id = page["id"]
+            if status == "new":
+                self.update(id, status="new", changed=now, done=None)
+        if ask is not None:
+            who["ask"] = " ".join(ask.split())[:400]
+        if who:
+            self.update(id, **who)
+        self.update(id, stamp="")
+        self.look(id)
+        if page is None and known:
+            notes, concurs, _ = self.notes_of(self.get(id))
+            self.update(id, sent_notes=json.dumps(self.keys(notes, concurs)), unsent=0)
+        if follows:
+            old = self.find(follows)
+            if old and old["id"] != id:
+                self.set_status(old["id"], "done")
+        return self.get(id)
+
+    def set_status(self, id, status):
+        now = time.time()
+        self.update(id, status=status, **({"done": now} if status == "done" else {"done": None}))
+
+    def forget(self, id):
+        """Off the list. The file stays where it is."""
+        for sql in ("delete from pages where id=?", "delete from words where rowid=?", "delete from sends where page=?", "delete from listeners where page=?"):
+            self.db.execute(sql, (id,))
+
+    def listing(self, tab="new", query="", most=300):
+        cols = "p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,p.status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent"
+        terms = re.findall(r"\w+", query)
+        if terms:
+            match = " ".join(f'"{t}"*' for t in terms)
+            rows = self.db.execute(f"select {cols}, snippet(words,3,'','','…',14) as found from words w join pages p on p.id=w.rowid "
+                                   "where words match ? order by (p.status='done'), bm25(words,8,4,3,1,2) limit ?", (match, most))
+        else:
+            order = {"new": "p.changed", "sent": "p.sent", "done": "p.done"}[tab]
+            rows = self.db.execute(f"select {cols} from pages p where p.status=? order by {order} desc limit ?", (tab, most))
+        return [dict(r) for r in rows]
+
+    def counts(self):
+        got = {r[0]: r[1] for r in self.db.execute("select status,count(*) from pages group by status")}
+        return {k: got.get(k, 0) for k in ("new", "sent", "done")}
+
+    def tell_bar(self):
+        """The number the bar shows, in a file it can watch without opening the list."""
+        text = json.dumps({"waiting": self.counts()["new"]}) + "\n"
+        f = self.home / "bar.json"
+        if not f.exists() or f.read_text() != text:
+            tmp = f.with_suffix(f".{os.getpid()}")
+            tmp.write_text(text)
+            os.replace(tmp, f)
+
+    # ---- answers going out ----
+    def compose(self, id):
+        """The message for the agent: what you wrote since the last send. None when there is nothing new."""
+        page = self.get(id)
+        notes, concurs, anchors = self.notes_of(page)
+        seen, keys, lines = set(json.loads(page["sent_notes"])), [], []
+        titles = {a["nid"]: a for a in anchors}
+        for nid in dict.fromkeys([*notes, *concurs]):
+            fresh = [n for n in notes.get(nid, []) if note_key(nid, n) not in seen]
+            stamp_key = note_key(nid, {"text": "concur", "ts": concurs[nid]}) if nid in concurs else None
+            agreed = stamp_key is not None and stamp_key not in seen
+            if not fresh and not agreed:
+                continue
+            keys += [note_key(nid, n) for n in fresh] + ([stamp_key] if agreed else [])
+            title = next((n["title"] for n in fresh if n.get("title")), (titles.get(nid) or {}).get("title") or "")
+            line = (titles.get(nid) or {}).get("line")
+            lines.append(f"[{'L' + str(line) if line else nid}] {title}".rstrip() + ("  ✓ concur" if agreed else ""))
+            lines += ["  · " + n["text"].replace("\n", "\n    ") for n in fresh]
+            lines.append("")
+        if not keys:
+            return None
+        older = len(seen & {note_key(k, n) for k, v in notes.items() for n in v})
+        where = "the line in that file where the passage starts" if page["kind"] == "markdown" else "an element id in that file"
+        head = [f"NOTES — {page['path']}",
+                f"{len(keys)} new" + (f", after {older} you already have" if older else "") + f". Each [anchor] is {where}.", ""]
+        return {"text": "\n".join(head + lines).rstrip() + "\n", "keys": keys}
+
+    def send(self, id, text, keys):
+        page = self.get(id)
+        cur = self.db.execute("insert into sends(page,text,made) values(?,?,?)", (id, text, time.time()))
+        self.update(id, status="sent", sent=time.time(), done=None,
+                    sent_notes=json.dumps(sorted(set(json.loads(page["sent_notes"])) | set(keys))), unsent=0)
+        return cur.lastrowid
+
+    def listen(self, id):
+        pid = os.getpid()
+        self.db.execute("insert into listeners values(?,?,?,?) on conflict(page) do update set pid=excluded.pid,started=excluded.started,beat=excluded.beat",
+                        (id, pid, started(pid), time.time()))
+
+    def listening(self, id):
+        row = self.one("select * from listeners where page=?", id)
+        return bool(row and time.time() - row["beat"] < LISTENING and started(row["pid"]) == row["started"])
+
+    def take(self, id, via):
+        """Claim every answer waiting for this page. An answer is only ever handed over once."""
+        self.db.execute("begin immediate")
+        try:
+            rows = [dict(r) for r in self.db.execute("select id,text from sends where page=? and state in ('waiting','held') order by id", (id,))]
+            for r in rows:
+                self.db.execute("update sends set state='delivered',via=?,at=? where id=?", (via, time.time(), r["id"]))
+            self.db.execute("commit")
+        except BaseException:
+            self.db.execute("rollback")
+            raise
+        return [r["text"] for r in rows]
+
+    def hold(self, send_id):
+        """Nobody took it: keep it for the agent's next look. False when it was taken after all."""
+        return self.db.execute("update sends set state='held',at=? where id=? and state='waiting'", (time.time(), send_id)).rowcount == 1

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Artifactory
+GenericName=Page reader
+Comment=Read the pages your agents made, write on them, and send your notes back
+Exec=@ROOT@/bin/artifactory open %f
+Icon=@ROOT@/icon.svg
+Terminal=false
+StartupNotify=false
+Categories=Office;Viewer;
+MimeType=text/html;application/xhtml+xml;text/markdown;
+Keywords=html;brief;artifact;notes;agent;reader;
+X-Artifactory-Managed=true

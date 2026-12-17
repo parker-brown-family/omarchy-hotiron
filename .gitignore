@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+/docs/plans/
+/tests/shots/
+CLAUDE.local.md

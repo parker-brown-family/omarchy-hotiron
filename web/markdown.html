@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>@@TITLE@@</title>
+<style>
+@font-face{font-family:Plex;src:url("/.artifactory/plex.woff2") format("woff2");font-weight:100 700}
+:root{color-scheme:var(--mode)}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 Plex,system-ui,sans-serif}
+main{max-width:46rem;margin:0 auto;padding:3.5rem 2.5rem 8rem 3rem;overflow-wrap:anywhere}
+h1,h2,h3,h4{line-height:1.25;margin:2em 0 .6em;color:var(--strong)}h1{font-size:2rem;margin-top:0}h2{font-size:1.45rem}h3{font-size:1.15rem}
+a{color:var(--ac);text-underline-offset:.18em}img,video{max-width:100%;border-radius:8px}hr{border:0;border-top:1px solid var(--line);margin:2.5em 0}
+code,pre{font-family:monospace;font-size:.9em}code{background:var(--lift);padding:.12em .36em;border-radius:5px}
+pre{background:var(--lift);padding:1rem 1.1rem;border-radius:9px;overflow:auto}pre code{background:none;padding:0}
+blockquote{margin:1.2em 0;padding:.1em 1.2em;border-left:3px solid var(--ac);color:var(--soft)}
+table{border-collapse:collapse;display:block;overflow:auto}th,td{border-bottom:1px solid var(--line);padding:.5em .9em .5em 0;text-align:left;vertical-align:top}
+li{margin:.3em 0}li>input{margin:0 .5em 0 -1.4em}
+details.front{color:var(--soft);font-size:.85em;margin-bottom:2em}
+</style></head><body><main></main>
+<script type="application/json" id="report-notes">@@NOTES@@</script>
+<script type="application/json" id="source">@@SOURCE@@</script>
+<script>@@LIB@@</script>
+<script>
+const t = @@THEME@@, s = document.documentElement.style;
+for (const [k, v] of Object.entries({ mode: t.mode, bg: t.background, fg: t.foreground, strong: t.bright_foreground || t.foreground, soft: t.dark_foreground || t.foreground,
+  ac: t.accent, lift: t.lighter_background || 'color-mix(in srgb,' + t.foreground + ' 9%,' + t.background + ')', line: t.selection || t.muted || t.foreground })) s.setProperty('--' + k, v);
+let text = JSON.parse(document.getElementById('source').textContent), skipped = 0, front = '';
+const top_ = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
+if (top_) { front = top_[1]; skipped = top_[0].split('\n').length - 1; text = text.slice(top_[0].length); }
+const md = (window.markdownit || window.markdownIt)({ html: true, linkify: true, typographer: false });
+// Every block says which line of the file it starts on, so a note can name it.
+md.core.ruler.push('lines', st => st.tokens.forEach(k => { if (k.map && (k.nesting === 1 || /^(fence|code_block|html_block|hr)$/.test(k.type))) k.attrSet('data-line', k.map[0] + 1 + skipped); }));
+const main = document.querySelector('main'), parsed = new DOMParser().parseFromString(md.render(text), 'text/html');
+parsed.querySelectorAll('script,style,iframe,object,embed,base,meta,link,form').forEach(e => e.remove());
+parsed.querySelectorAll('*').forEach(e => [...e.attributes].forEach(a => { if (/^on/i.test(a.name) || (/^(href|src|xlink:href|action|formaction)$/i.test(a.name) && /^\s*(javascript|vbscript):/i.test(a.value))) e.removeAttribute(a.name); }));
+main.append(...parsed.body.childNodes);
+const used = {};
+main.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(h => { if (h.id) return; let i = h.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-'); h.id = i in used ? i + '-' + ++used[i] : (used[i] = 0, i); });
+main.querySelectorAll('li').forEach(li => { const n = (li.querySelector(':scope > p') || li).firstChild, m = n && n.nodeType === 3 && /^\[([ xX])\]\s+/.exec(n.data);
+  if (m) { n.data = n.data.slice(m[0].length); const b = document.createElement('input'); b.type = 'checkbox'; b.disabled = true; b.checked = m[1] !== ' '; n.before(b); li.style.listStyle = 'none'; } });
+if (front) { const d = document.createElement('details'), p = document.createElement('pre'); d.className = 'front'; d.innerHTML = '<summary>Front matter</summary>'; p.textContent = front; d.append(p); main.prepend(d); }
+</script></body></html>

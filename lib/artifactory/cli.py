@@ -1,0 +1,212 @@
+"""artifactory: the pages your agents made, waiting for you in one stack.
+
+For agents
+  artifactory add PAGE [--ask "what I need from you"] [--follows OLDPAGE] [--wait]
+                              hand a page over; --wait stays until the person answers, then prints their notes
+  artifactory wait PAGE       wait for an answer to a page already handed over
+  artifactory news            answers nobody has picked up, for pages made in this folder or below
+  artifactory notes PAGE      every note on a page, sent or not
+  artifactory done PAGE       take a page off the person's list
+
+For you
+  artifactory                 the window
+  artifactory open PAGE       read a page now
+  artifactory list [WORDS]    the stack, or the pages with these words in them
+  artifactory gather FOLDER   put the pages already in a folder under Done, so search finds them
+  artifactory setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
+import argparse, json, os, shutil, subprocess, sys, time
+from pathlib import Path
+
+from . import pages
+from .store import Store, whoami
+
+ENTRY = "artifactory.desktop"
+WEBENGINE = "/usr/lib/qt6/qml/QtWebEngine/qmldir"
+
+
+def data_home():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+
+
+def fail(text):
+    print(f"artifactory: {text}", file=sys.stderr)
+    return 2
+
+
+def local(arg):
+    from .links import local_path
+    return (local_path(arg) if arg.startswith("file:") else None) or Path(arg)
+
+
+def known(s, arg):
+    page = s.find(local(arg))
+    if not page:
+        raise ValueError(f"{arg} is not in the stack. Hand it over with: artifactory add {arg}")
+    return page
+
+
+def tell(page, texts):
+    print(f"The person read {page['path']} in Artifactory and pressed Enter to send you this. These are their words: answer them as you would a message typed to you.\n")
+    print("\n".join(texts))
+
+
+def wait(s, page):
+    id, beat = page["id"], 0
+    while True:
+        if time.time() - beat > 2:
+            s.listen(id)
+            beat = time.time()
+        got = s.take(id, "listener")
+        if got:
+            tell(page, got)
+            return 0
+        if s.get(id) is None:
+            print(f"The person took {page['path']} off their list without an answer.")
+            return 0
+        time.sleep(0.7)
+
+
+def entry(icon_at=None):
+    """Write the launcher entry. Only ever over one this wrote."""
+    f = data_home() / "applications" / ENTRY
+    if f.exists() and "X-Artifactory-Managed=true" not in f.read_text(errors="replace"):
+        raise ValueError(f"{f} belongs to something else, so it was left alone")
+    root = Path(__file__).resolve().parents[2]
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text((root / "artifactory.desktop").read_text().replace("@ROOT@", str(root)))
+    if shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", str(f.parent)], capture_output=True)
+    return f
+
+
+def handler(mime):
+    return subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True, text=True).stdout.strip()
+
+
+def setup(s, html, undo):
+    was = s.home / "html-was.json"
+    if undo:
+        if not was.exists():
+            return fail("it never took over your HTML files, so there is nothing to give back")
+        for mime, app in json.loads(was.read_text()).items():
+            if app and handler(mime) == ENTRY:
+                subprocess.run(["xdg-mime", "default", app, mime], check=True)
+        was.unlink()
+        print("Your HTML files open the way they did before.")
+        return 0
+    print(f"Launcher entry   {entry()}")
+    ready = os.path.exists(WEBENGINE)
+    print("Page engine      " + ("installed" if ready else "missing. Install it with: omarchy pkg add qt6-webengine"))
+    link = Path.home() / ".local/bin/artifactory"
+    here = Path(__file__).resolve().parents[2] / "bin/artifactory"
+    if not link.exists() and not link.is_symlink():
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(here)
+    print(f"Command          {link}" + ("" if link.resolve() == here else "  (belongs to something else)"))
+    if html:
+        if not ready:
+            return fail("install the page engine first, then run this again")
+        before = {m: handler(m) for m in ("text/html", "application/xhtml+xml")}
+        if not was.exists():
+            was.write_text(json.dumps({m: a for m, a in before.items() if a != ENTRY}))
+        for m in before:
+            subprocess.run(["xdg-mime", "default", ENTRY, m], check=True)
+    print("HTML files       open in " + (handler("text/html") or "nothing"))
+    return 0
+
+
+def gather(s, folder, days):
+    skip, n, since = {"node_modules", "target", "dist", "build", "site-packages", "coverage"}, 0, time.time() - days * 86400
+    for d, ds, fs in os.walk(Path(folder).expanduser().resolve()):
+        ds[:] = [x for x in ds if x not in skip and not x.startswith(".")]
+        for f in fs:
+            p = Path(d) / f
+            if p.suffix.lower() not in pages.HTML or f.endswith(".src.html") or f.startswith("_"):
+                continue
+            try:
+                if p.is_symlink() or p.stat().st_mtime < since or p.stat().st_size > pages.MOST_BYTES or s.find(p):
+                    continue
+                raw = p.read_bytes()
+            except OSError:
+                continue
+            if b"report-notes" in raw:  # a page made for a reader, not a template or an export
+                page = s.add(p, status="done", known=True)
+                at = p.stat().st_mtime
+                s.update(page["id"], added=at, changed=at, done=at)
+                n += 1
+    print(f"{n} pages added under Done")
+    return 0
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    if not argv:
+        argv = ["show"]
+    p = argparse.ArgumentParser(prog="artifactory", add_help=False)
+    sub = p.add_subparsers(dest="do", required=True)
+    a = sub.add_parser("add"); a.add_argument("page"); a.add_argument("--ask"); a.add_argument("--follows"); a.add_argument("--agent"); a.add_argument("--wait", action="store_true")
+    for name in ("wait", "notes", "done"):
+        sub.add_parser(name).add_argument("page")
+    sub.add_parser("open").add_argument("page", nargs="?")
+    sub.add_parser("news"); sub.add_parser("show")
+    sub.add_parser("list").add_argument("words", nargs="*")
+    g = sub.add_parser("gather"); g.add_argument("folder"); g.add_argument("--days", type=int, default=60)
+    u = sub.add_parser("setup"); u.add_argument("--html", action="store_true"); u.add_argument("--undo", action="store_true")
+    a = p.parse_args(argv)
+    try:
+        s = Store()
+        if a.do == "add":
+            who = whoami()
+            if a.agent:
+                who["agent"] = a.agent
+            page = s.add(local(a.page), ask=a.ask, who=who, follows=a.follows, known=True)
+            s.tell_bar()
+            if a.wait:
+                return wait(s, page)
+            print(f"On the person's stack: {page['title']}")
+        elif a.do == "wait":
+            return wait(s, known(s, a.page))
+        elif a.do == "news":
+            here, found = Path.cwd(), False
+            for row in s.db.execute("select distinct p.* from pages p join sends x on x.page=p.id where x.state='held'").fetchall():
+                if here == Path(row["folder"]) or here in Path(row["folder"]).parents or row["session"] and row["session"] == whoami()["session"]:
+                    tell(row, s.take(row["id"], "news"))
+                    found = True
+            return 0 if found else 0
+        elif a.do == "notes":
+            page = known(s, a.page)
+            s.update(page["id"], sent_notes="[]")
+            m = s.compose(page["id"])
+            s.update(page["id"], sent_notes=page["sent_notes"])
+            print(m["text"] if m else "No notes on this page.")
+        elif a.do == "done":
+            s.set_status(known(s, a.page)["id"], "done")
+            s.tell_bar()
+        elif a.do == "list":
+            for r in s.listing(query=" ".join(a.words)) if a.words else s.listing("new") + s.listing("sent"):
+                print(f"{r['status']:<5} {r['title'][:70]}\n      {r['path']}" + (f"\n      {r['ask']}" if r["ask"] else ""))
+        elif a.do == "gather":
+            return gather(s, a.folder, a.days)
+        elif a.do == "setup":
+            return setup(s, a.html, a.undo)
+        else:
+            id = None
+            if a.do == "open" and a.page:
+                path = local(a.page)
+                page = s.find(path) or s.add(path)
+                id = page["id"]
+            if not os.path.exists(WEBENGINE):
+                subprocess.run(["notify-send", "-a", "Artifactory", "Artifactory needs the page engine", "Install it with: omarchy pkg add qt6-webengine"])
+                if id:
+                    from .links import browser
+                    browser(Path(page["path"]).as_uri())
+                return 2
+            from .desk import show
+            return show(id)
+    except (ValueError, OSError) as e:
+        return fail(e)
+    except KeyboardInterrupt:
+        return 130
+    return 0

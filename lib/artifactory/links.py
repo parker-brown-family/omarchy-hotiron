@@ -1,0 +1,62 @@
+"""Where a link on a page goes, and how anything outside this window is opened.
+
+A page is written by an agent or comes off the web, so a link on it may only open
+a document. Programs, scripts and launchers are refused, whatever they are named."""
+import mimetypes, os, shutil, subprocess
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from . import pages
+
+DOCUMENTS = {".pdf", ".txt", ".log", ".csv", ".tsv", ".json", ".jsonl", ".toml", ".yaml", ".yml", ".xml", ".css", ".diff", ".patch",
+             ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif", ".mp4", ".webm", ".mkv", ".mov", ".mp3", ".wav", ".flac", ".ogg", ".opus", ".m4a",
+             ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub"}
+SOURCE = {".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".lua", ".qml", ".sh", ".bash", ".sql", ".rb", ".java", ".kt", ".swift"}
+
+
+def local_path(url):
+    u = urlsplit(url)
+    return Path(unquote(u.path)) if u.scheme == "file" and u.netloc in ("", "localhost") else None
+
+
+def detach(argv):
+    if shutil.which("uwsm-app") and os.environ.get("WAYLAND_DISPLAY"):
+        argv = ["uwsm-app", "--", *argv]
+    subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def browser(url):
+    """The person's web browser, never whatever opens HTML files: that may be this window."""
+    entry = subprocess.run(["xdg-mime", "query", "default", "x-scheme-handler/https"], capture_output=True, text=True).stdout.strip()
+    if entry and entry != "artifactory.desktop" and shutil.which("gtk-launch"):
+        detach(["gtk-launch", entry.removesuffix(".desktop"), url])
+    elif urlsplit(url).scheme in ("http", "https"):
+        detach(["xdg-open", url])
+    else:
+        raise ValueError("no web browser is set")
+
+
+def follow(url):
+    """('page', path) to read here, ('sent', where) once handed to the desktop. Raises with the reason it was not."""
+    scheme = urlsplit(url).scheme.lower()
+    if scheme in ("http", "https", "mailto"):
+        browser(url) if scheme != "mailto" else detach(["xdg-open", url])
+        return "sent", "your browser" if scheme != "mailto" else "your mail"
+    path = local_path(url)
+    if path is None:
+        raise ValueError(f"{scheme or 'that'}: links are not opened from a page")
+    if path.is_dir():
+        detach(["xdg-open", str(path)])
+        return "sent", "your files"
+    if not path.is_file():
+        raise ValueError(f"{path} is not there")
+    kind = path.suffix.lower()
+    if kind in pages.HTML | pages.MARKDOWN:
+        return "page", path
+    if kind in DOCUMENTS:
+        detach(["xdg-open", str(path)])
+        return "sent", mimetypes.guess_type(path.name)[0] or "its own program"
+    if kind in SOURCE and shutil.which("omarchy-launch-editor"):
+        detach(["omarchy-launch-editor", str(path)])
+        return "sent", "your editor"
+    raise ValueError(f"{path.name} is not a document, so a page can't open it")
