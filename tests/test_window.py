@@ -359,12 +359,30 @@ class Window(unittest.TestCase):
         c = self.r.page("c.html", PLAIN.replace("Seeds", "Ccc")); self.r.cli("add", c); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("half a"); self.r.cli(); time.sleep(1.2); self.r.type(" note"); self.r.key("ctrl+Return")
         self.r.until(lambda: words(b) == ["half a note"], 6, "the note, not interrupted"); self.r.cli(); self.up(c)
 
-    def test_each_look_keeps_the_page_and_the_choice(self):
-        a = self.r.page("a.html", PLAIN); self.r.cli("add", a); self.r.start(); self.up(a)
-        wide = [self.r.js("innerWidth", a.name)]
-        for _ in range(4): self.r.key("ctrl+shift+l"); time.sleep(.5); wide.append(self.r.js("innerWidth", a.name))
-        self.assertEqual(wide[0], wide[4]); self.assertGreater(wide[0], wide[1]); self.assertGreater(wide[3], wide[0])
-        self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("still works"); self.r.key("ctrl+Return"); self.r.until(lambda: words(a) == ["still works"], 6, "the note")
+    def test_tab_starts_from_what_is_on_screen(self):
+        long = "<!doctype html><title>Long</title>" + "".join(f'<p style="height:260px" id=p{i}>Passage {i}</p>' for i in range(30))
+        a = self.r.page("long.html", long); self.r.cli("add", a); self.r.start(); self.up(a)
+        seen = "(()=>{const on=[...document.querySelectorAll('p')].filter(p=>p.getAnimations().length)[0];if(!on)return null;const r=on.getBoundingClientRect();return [+on.id.slice(1),r.top>=-1&&r.bottom<=innerHeight+1]})()"
+        marked = lambda: self.r.js(seen, a.name)
+        self.r.key("Tab"); time.sleep(.5); first = marked(); self.assertTrue(first[1], first)
+        self.r.key("Tab"); time.sleep(.5); self.assertEqual(marked()[0], first[0] + 1, "the next one")
+        # scrolled until the marked one only peeks in at the top, then until it is far away
+        for to in (f"document.querySelector('#p{first[0] + 1}').offsetTop+200", "5200"):
+            self.r.js(f"scrollTo({{top:{to},behavior:'instant'}})", a.name); time.sleep(.3)
+            here = self.r.js("+document.elementsFromPoint(200,innerHeight*.36).find(e=>e.tagName==='P').id.slice(1)", a.name)
+            self.r.key("Tab"); time.sleep(.6); self.assertEqual(marked(), [here, True], "what is on screen, not what was marked before")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_card_wears_its_own_colour_and_the_open_one_lends_it_to_the_line(self):
+        a, b = self.r.page("a.html", PLAIN), self.r.page("b.html", PLAIN.replace("Seeds", "Beds")); self.r.cli("add", a); self.r.cli("add", b)
+        db = sqlite3.connect(self.r.dir / "state/hotiron/stack.db"); db.execute("update pages set changed=? where path=?", (time.time() - 9 * 3600, str(a))); db.commit(); db.close()
+        self.r.start("open", b); self.up(b); time.sleep(.6)
+        at = lambda: tuple(int(self.r.pixel(12, 700)[i:i + 2], 16) for i in (0, 2, 4))  # the line, down the left of the page
+        fresh = at(); self.r.cli("open", a); self.up(a); time.sleep(.6); old = at()
+        self.assertGreater(fresh[1], old[1] + 60, f"a fresh page is pale and an old one a deep orange: {fresh} {old}"); self.assertGreater(old[0], 120, "the line is never too dark to see")
+        # the list loads again with the open card where it was: the line stays on that one, the second
+        self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Noted"); self.r.key("ctrl+Return"); self.r.until(lambda: words(a) == ["Noted"], 6, "the note"); time.sleep(1)
+        self.assertEqual([x for x in (120, 354) if int(self.r.pixel(x, 88)[:2], 16) > 100], [354], "the line runs over the open card")
         self.assertEqual(self.r.complaints(), [])
 
     def test_a_page_is_pinned_for_later(self):

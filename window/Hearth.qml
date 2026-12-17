@@ -1,10 +1,8 @@
 import QtQuick
 import QtQuick.Shapes
 
-// What holds the open page, in three looks. Everything is flat: light comes from lines, never from a curved screen.
-// 1 one line: a single lit line runs round the open card and its page as one shape.
-// 2 bezel: the page sits in a dark case, with a lamp for every page that needs you.
-// 3 hot metal: the cards are bars of iron, and the page is lit by the heat of the one that is open.
+// What holds the open page: one lit line round the card and its page, as a single shape, in that card's own colour.
+// Everything is flat: light comes from lines, never from a curved screen.
 Item {
   id: root
   required property var win
@@ -12,9 +10,8 @@ Item {
   property rect pane
   readonly property bool joined: card.width > 0 && card.height > 0
   readonly property bool side: win.wide
-  readonly property real r: win.look === 2 ? 5 : 12
-  readonly property real heat: win.page ? win.heat(win.page) : 0
-  readonly property color glow: win.page && win.page.status === "new" ? win.look === 3 ? win.hotness(heat) : win.phosphor : win.mix(win.bg, win.hot, 0.45)
+  readonly property real r: 12
+  readonly property color glow: win.page ? win.colourOf(win.page, true) : win.phosphor
   anchors.fill: parent
 
   // The page has square corners of its own. These cover them with the window's colour.
@@ -29,6 +26,9 @@ Item {
   Corner { turn: 2; x: root.pane.right - root.r; y: root.pane.bottom - root.r }
   Corner { turn: 3; x: root.pane.x; y: root.pane.bottom - root.r }
 
+  // On the spine the open card runs on into its page.
+  Rectangle { visible: root.joined && root.side; x: root.card.right - 15; y: root.card.y; width: 15; height: root.card.height; color: win.paneFill }
+
   // The outline: the pane, with the card growing out of its top or its side.
   readonly property var line: {
     var p = pane, c = card, r = root.r, k = Math.PI / 2, out = []
@@ -38,6 +38,7 @@ Item {
       var l = Math.max(p.x, c.x), q = Math.min(p.right, c.right), flushL = l < p.x + 2 * r, flushR = q > p.right - 2 * r
       if (flushL) out.push(Qt.point(p.x, p.y)); else { arc(p.x + r, p.y + r, Math.PI, 1); arc(l - r, p.y - r, k, -1) }
       if (flushL) l = p.x
+      if (flushR) q = p.right
       if (q - l > 2 * r) { arc(l + r, c.y + r, Math.PI, 1); arc(q - r, c.y + r, -k, 1) }
       if (flushR) out.push(Qt.point(p.right, p.y)); else { arc(q + r, p.y - r, Math.PI, -1); arc(p.right - r, p.y + r, -k, 1) }
       arc(p.right - r, p.bottom - r, 0, 1); arc(p.x + r, p.bottom - r, k, 1)
@@ -57,28 +58,10 @@ Item {
   readonly property real lift: win.at === "belt" ? 1 : 0.55
   component Line: ShapePath { fillColor: "transparent"; joinStyle: ShapePath.RoundJoin; PathPolyline { path: root.line } }
   Shape {
-    anchors.fill: parent; visible: win.look !== 2; preferredRendererType: Shape.CurveRenderer
+    anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
     Line { strokeWidth: 16; strokeColor: win.tint(root.glow, 0.05 * root.lift) }
     Line { strokeWidth: 10; strokeColor: win.tint(root.glow, 0.09 * root.lift) }
     Line { strokeWidth: 5; strokeColor: win.tint(root.glow, 0.2 * root.lift) }
     Line { strokeWidth: 2; strokeColor: root.glow }
-  }
-
-  // ---- the case ----
-  Item {
-    visible: win.look === 2; anchors.fill: parent
-    Rectangle { x: root.pane.x - 1; y: root.pane.y - 1; width: root.pane.width + 2; height: root.pane.height + 2; radius: root.r; color: "transparent"; border { width: 1; color: Qt.rgba(0, 0, 0, 0.9) } }
-    Rectangle { x: root.pane.x - 4; y: root.pane.y - 4; width: root.pane.width + 8; height: root.pane.height + 8; radius: root.r + 3; color: "transparent"; border { width: 1; color: win.tint(win.ink, 0.28) } }
-    Rectangle { x: root.pane.x - 8; y: root.pane.y - 8; width: root.pane.width + 16; height: root.pane.height + 16; radius: root.r + 6; color: "transparent"; border { width: 1; color: win.tint(win.ink, 0.08) } }
-    Repeater { // a lit bracket at each corner
-      model: 4
-      Item {
-        required property int index
-        readonly property bool far: index % 2 === 1
-        readonly property bool low: index > 1
-        x: far ? root.pane.right + 4 - 26 : root.pane.x - 4; y: low ? root.pane.bottom + 4 - 26 : root.pane.y - 4; width: 26; height: 26; clip: true
-        Rectangle { x: parent.far ? -30 : 0; y: parent.low ? -30 : 0; width: 56; height: 56; radius: root.r + 3; color: "transparent"; border { width: 2; color: root.glow } }
-      }
-    }
   }
 }

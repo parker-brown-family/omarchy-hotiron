@@ -22,6 +22,8 @@ function hold(el) {
   const look = { outline: `3px solid ${ART.theme.accent}`, outlineOffset: '5px', boxShadow: `0 0 34px 2px ${ART.theme.accent}66` };
   ring = el.animate([look, look], { duration: 1e9 });
 }
+// Still what you are looking at: most of it shows, or it fills most of the screen. One that only peeks in after a scroll isn't.
+const inSight = r => { const seen = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); return seen > r.height * .6 || seen > innerHeight * .5; };
 const inView = r => r.bottom > 40 && r.top < innerHeight - 40;
 const parts = () => (layer ? layer.parts() : [...document.querySelectorAll('.notable')].filter(el => noteButton(el)))
   .filter(el => { const r = el.getBoundingClientRect(); return r.width > 8 && r.height > 8; });
@@ -36,7 +38,7 @@ function onScreen(all) {
 function step(by) {
   const all = parts();
   if (!all.length) return;
-  const at = all.indexOf(held), here = at >= 0 && inView(held.getBoundingClientRect());
+  const at = all.indexOf(held), here = at >= 0 && inSight(held.getBoundingClientRect());
   const next = here ? all[(at + by + all.length) % all.length] : onScreen(all) || all[0];
   hold(next);
   const r = next.getBoundingClientRect();
@@ -44,7 +46,7 @@ function step(by) {
     scrollTo({ top: scrollY + r.top - (r.height > innerHeight * .7 ? 70 : (innerHeight - r.height) / 2), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 function write() {
-  if (!held || !held.isConnected || !inView(held.getBoundingClientRect())) hold(onScreen(parts()));
+  if (!held || !held.isConnected || !inSight(held.getBoundingClientRect())) hold(onScreen(parts()));
   if (!held) return;
   if (layer) layer.open(held); else noteButton(held).click();
 }

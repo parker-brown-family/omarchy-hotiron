@@ -36,7 +36,6 @@ Window {
   readonly property string family: "monospace"
   function tint(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
   function mix(a, b, t) { return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1) }
-  readonly property color bandFill: mix(bg, ink, 0.05)
   readonly property color cardFill: mix(bg, Qt.color("black"), model.theme.mode === "light" ? 0.04 : 0.22)
   readonly property color paneFill: mix(bg, ink, 0.09)
   readonly property color trayFill: mix(bg, Qt.color("black"), model.theme.mode === "light" ? 0.05 : 0.18)
@@ -47,17 +46,18 @@ Window {
   readonly property int glowRoom: 26
 
   property alias zoom: kept.zoom
-  readonly property int look: kept.look
-  readonly property int rim: look && !bare && !film ? look === 2 ? 18 : 12 : 0  // the room the frame takes round the page
+  readonly property int rim: bare || film ? 0 : 12  // the room the frame takes round the page
   // A page is hottest when it has just come from its agent, and cools while it waits: half gone after two hours.
   function heat(p) { return p.status === "new" ? Math.pow(0.5, Math.max(0, model.now - p.changed) / 7200) : 0 }
   function hotness(h) {
-    var white = Qt.color("#fff3d6"), coal = mix(cardFill, Qt.hsva(0.03, 0.8, 0.55, 1), 0.55)
+    var white = model.theme.mode === "light" ? mix(phosphor, ink, 0.6) : Qt.color("#fff3d6"), coal = mix(cardFill, Qt.hsva(0.03, 0.8, 0.55, 1), 0.55)
     return h > 0.6 ? mix(phosphor, white, (h - 0.6) * 1.9) : h > 0.25 ? mix(Qt.hsva(0.045, 0.9, 0.85, 1), phosphor, (h - 0.25) / 0.35) : mix(coal, Qt.hsva(0.045, 0.9, 0.85, 1), h / 0.25)
   }
+  // The colour a page goes by: its card's edge, and the line round it when it is open. That line never goes as dark as the coldest cards.
+  function colourOf(p, open) { return p.status === "new" ? hotness(open ? Math.max(0.25, heat(p)) : heat(p)) : open ? mix(bg, hot, 0.45) : mix(bg, ink, 0.2) }
   readonly property bool wide: width > height * 1.15 && width >= 1000   // then the stack is a spine down the left
   readonly property bool folded: kept.belt === "folded" || kept.belt === "" && !wide && height < 900
-  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property string belt: ""; property real spine: 366; property int look: 1 }
+  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property string belt: ""; property real spine: 366 }
   WebEngineProfilePrototype {
     id: storage
     storageName: "pages"
@@ -285,7 +285,6 @@ Window {
   Shortcut { sequences: ["Ctrl+Shift+C"]; enabled: win.now > 0; onActivated: win.act({ do: "copy", id: win.now }) }
   Shortcut { sequences: ["Ctrl+B"]; enabled: win.now > 0; onActivated: win.act({ do: "browser", id: win.now }) }
   Shortcut { sequences: ["F2"]; onActivated: kept.belt = win.folded ? "open" : "folded" }
-  Shortcut { sequences: ["Ctrl+Shift+L"]; onActivated: { kept.look = (kept.look + 1) % 4; win.tell("Look: " + ["plain", "one line", "bezel", "hot metal"][kept.look], true) } }
   Shortcut { sequences: ["F11"]; onActivated: zoom1.up ? win.whole = !win.whole : win.bare = !win.bare }
   Shortcut { sequences: ["Ctrl+Q"]; onActivated: win.close() }
   property bool bare: false
@@ -339,9 +338,7 @@ Window {
     width: win.wide ? (visible ? Math.max(260, Math.min(win.width * 0.45, kept.spine)) : 0) : parent.width
     visible: !win.bare && !win.film
     height: !visible ? 0 : win.wide ? parent.height - foot.height : belt.y + belt.height
-    color: win.look ? win.bg : win.bandFill
-    Rectangle { anchors.bottom: parent.bottom; visible: !win.wide && !win.look; width: parent.width; height: 1; color: win.line }
-    Rectangle { anchors.right: parent.right; visible: win.wide && !win.look; width: 1; height: parent.height; color: win.line }
+    color: win.bg
     MouseArea { // drag the spine's edge
       visible: win.wide; z: 5; anchors.right: parent.right; width: 7; height: parent.height; cursorShape: Qt.SizeHorCursor
       onPositionChanged: function(e) { kept.spine = Math.max(260, Math.min(win.width * 0.45, mapToItem(win.contentItem, e.x, 0).x)) }
@@ -387,6 +384,14 @@ Window {
       orientation: win.wide ? ListView.Vertical : ListView.Horizontal; spacing: 8; clip: true
       model: win.cards
       currentIndex: win.index
+      // A new list puts it back on the first card, so it is told again which one is open, and that one is brought fully into view.
+      onModelChanged: { currentIndex = Qt.binding(function() { return win.index }); Qt.callLater(seat) }
+      function seat() {
+        var c = currentItem
+        if (!c || moving || win.index < 0) return
+        if (win.wide) contentY = Math.max(c.y + c.height + 20 - height, Math.min(c.y - 8, contentY))
+        else contentX = Math.max(c.x + c.width + 16 - width, Math.min(c.x - 16, contentX))
+      }
       highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: (win.wide ? height : width) - 40; highlightRangeMode: ListView.ApplyRange
       delegate: Card { win: main; width: win.wide ? belt.width : 226; height: win.wide ? (win.folded ? 46 : 116) : belt.height }
       WheelHandler { enabled: !win.wide; orientation: Qt.Vertical; onWheel: function(e) { belt.contentX = Math.max(-16, Math.min(Math.max(-16, belt.contentWidth - belt.width + 16), belt.contentX - e.angleDelta.y)) } }
@@ -396,7 +401,7 @@ Window {
   // ---- the open card: what it asks of you, and the way out ----
   Rectangle {
     id: head
-    x: win.wide ? band.width : win.rim; y: win.wide ? win.rim : band.height + (win.look === 2 ? win.rim : 0)
+    x: win.wide ? band.width : win.rim; y: win.wide ? win.rim : band.height
     width: parent.width - x - win.rim; height: band.visible && win.page ? Math.max(56, ask.implicitHeight + 22) : 0
     visible: height > 0
     color: win.paneFill
@@ -421,7 +426,7 @@ Window {
 
   Item {
     id: stage
-    anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? band.width : win.rim; rightMargin: win.rim; bottomMargin: foot.visible && win.look !== 2 ? Math.min(2, win.rim) : win.rim }
+    anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? band.width : win.rim; rightMargin: win.rim; bottomMargin: foot.visible ? Math.min(2, win.rim) : win.rim }
     Rectangle { anchors.fill: parent; color: win.paneFill }
     Repeater {
       id: pages
@@ -430,7 +435,7 @@ Window {
         required property int key
         pageId: key
         win: main
-        anchors { fill: parent; leftMargin: win.film || win.bare || win.look ? 0 : 3 }
+        anchors.fill: parent
         current: win.now === key
         onAsked: function(what, more) {
           if (!current) return
@@ -444,8 +449,6 @@ Window {
         }
       }
     }
-    // The open card's own mark, down the side of its page.
-    Rectangle { visible: win.now > 0 && !win.film && !win.bare && !win.look; width: 3; height: parent.height; color: win.hot }
     Text {
       visible: !win.now
       anchors.centerIn: parent
@@ -513,13 +516,7 @@ Window {
     win: main; visible: win.rim > 0 && win.now > 0
     readonly property Item on: belt.currentItem
     pane: Qt.rect(head.x, head.y, head.width, head.height + stage.height)
-    card: !on || win.look === 2 || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, Math.max(belt.y, belt.y + on.y - belt.contentY), band.width - belt.x, on.height) : Qt.rect(on.x - belt.contentX, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
-  }
-  // A lamp for every page that needs you, as hot as the page is fresh.
-  Row {
-    visible: win.look === 2 && band.visible && !win.wide; x: win.rim - 4; y: band.height + 3; spacing: 4
-    readonly property var all: win.model.piles.new.slice(0, 24)
-    Repeater { model: parent.all; Rectangle { required property var modelData; width: (win.width - win.rim * 2 + 8 - 4 * (parent.all.length - 1)) / parent.all.length; height: 4; radius: 2; color: win.hotness(win.heat(modelData)); opacity: modelData.id === win.now ? 1 : 0.6 } }
+    card: !on || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, Math.max(belt.y, belt.y + on.y - belt.contentY), band.width - belt.x, on.height) : Qt.rect(on.x - belt.contentX, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
   }
   Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } onGo: win.goToAgent(); onStay: win.stay(); onBurnt: win.closeSent() }
   // The mouse's back and forward buttons, over everything that isn't the page itself.
