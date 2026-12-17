@@ -18,7 +18,7 @@ import argparse, json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 from . import pages
-from .store import Store, whoami
+from .store import Store, started, whoami
 
 ENTRY = "artifactory.desktop"
 WEBENGINE = "/usr/lib/qt6/qml/QtWebEngine/qmldir"
@@ -47,18 +47,30 @@ def known(s, arg):
 
 def tell(page, texts):
     print(f"The person read {page['path']} in Artifactory and pressed Enter to send you this. These are their words: answer them as you would a message typed to you.\n")
-    print("\n".join(texts))
+    print("\n".join(texts), flush=True)
+
+
+def above():
+    """The programs this one runs under, up to the session itself."""
+    got, pid = [], os.getppid()
+    while pid > 1:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        if stat[stat.index("(") + 1:stat.rindex(")")] == "systemd":
+            break
+        got.append((pid, started(pid)))
+        pid = int(stat.rsplit(")", 1)[1].split()[1])
+    return got
 
 
 def wait(s, page):
-    id, beat = page["id"], 0
+    id, beat, agent = page["id"], 0, above()
     while True:
+        if any(started(p) != t for p, t in agent):
+            return fail("the program that was waiting has closed, so the answer is kept for: artifactory news")
         if time.time() - beat > 2:
             s.listen(id)
             beat = time.time()
-        got = s.take(id, "listener")
-        if got:
-            tell(page, got)
+        if s.take(id, "listener", lambda texts: tell(page, texts)):
             return 0
         if s.get(id) is None:
             print(f"The person took {page['path']} off their list without an answer.")
@@ -170,14 +182,11 @@ def main(argv):
             return wait(s, known(s, a.page))
         elif a.do == "news":
             here, me = Path.cwd(), whoami()["session"]
-            for row in s.db.execute("select distinct p.* from pages p join sends x on x.page=p.id where x.state='held'").fetchall():
+            for row in s.untaken():
                 if here == Path(row["folder"]) or here in Path(row["folder"]).parents or me and row["session"] == me:
-                    tell(row, s.take(row["id"], "news"))
+                    s.take(row["id"], "news", lambda texts: tell(row, texts))
         elif a.do == "notes":
-            page = known(s, a.page)
-            s.update(page["id"], sent_notes="[]")
-            m = s.compose(page["id"])
-            s.update(page["id"], sent_notes=page["sent_notes"])
+            m = s.compose(known(s, a.page)["id"], every=True)
             print(m["text"] if m else "No notes on this page.")
         elif a.do == "done":
             s.set_status(known(s, a.page)["id"], "done")

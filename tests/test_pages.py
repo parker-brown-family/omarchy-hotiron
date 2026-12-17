@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, unittest
+import json, os, re, sys, tempfile, unittest
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
@@ -68,6 +68,40 @@ class Plain(unittest.TestCase):
         link = Path(self.dir.name) / "link.html"; link.symlink_to(self.page)
         with self.assertRaises(ValueError):
             pages.save_loose(link, [{"op": "add", "nid": "h-hi", "text": "x"}], self.anchors, "l", False, True)
+
+    def test_what_looks_like_a_notes_block_but_is_not_is_left_alone(self):
+        for start in ('<script type="application/json" id="report-notes-cache">{"a":1}</script>', '<script type="application/json" data-id="report-notes">{"a":1}</script>',
+                      '<!-- <script id="report-notes">{"a":1}</script> -->', """<script>var s='<script id="report-notes">{}';</script>"""):
+            self.page.write_text("<meta charset=utf-8><h1>Hi</h1>" + start + "</body>")
+            self.save([{"op": "add", "nid": "h-hi", "text": "x", "title": "Hi", "ts": "t"}])
+            self.assertIn(start, self.page.read_text()); self.assertEqual(pages.read_notes(self.page.read_bytes())[0]["h-hi"][0]["text"], "x")
+
+    def test_the_end_of_the_body_inside_a_script_is_not_the_end(self):
+        code = '<script>const end = "</body>"; /* <!-- */</script>'
+        self.page.write_text("<h1>Hi</h1>" + code + "<p>after")
+        self.save([{"op": "add", "nid": "h-hi", "text": "x", "title": "Hi", "ts": "t"}])
+        self.assertTrue(self.page.read_text().startswith("<h1>Hi</h1>" + code + "<p>after<script"))
+
+    def test_a_note_reads_the_same_whatever_letters_the_page_uses(self):
+        self.page.write_bytes("<meta charset=windows-1252><h1>Hi</h1>caf\u00e9</body>".encode("cp1252"))
+        self.save([{"op": "add", "nid": "h-hi", "text": "caf\u00e9 \u201cyes\u201d", "title": "Hi", "ts": "t"}])
+        block = re.search(rb'id="report-notes"[^>]*>(.*?)</script', self.page.read_bytes(), re.S)[1]
+        self.assertEqual(json.loads(block.decode("cp1252"))["h-hi"][0]["text"], "caf\u00e9 \u201cyes\u201d")
+        self.page.write_bytes("<h1>Hi</h1>".encode("utf-16"))
+        with self.assertRaises(pages.Refused):
+            self.save([{"op": "add", "nid": "h-hi", "text": "x", "title": "Hi", "ts": "t"}])
+
+    def test_a_rewrite_in_the_last_instant_wins(self):
+        real, theirs = pages.exchange, b"<h1>Hi</h1>rewritten</body>"
+        def late(a, b):
+            if not late.done:
+                late.done = True; self.page.write_bytes(theirs)
+            return real(a, b)
+        late.done = False; pages.exchange = late; self.addCleanup(setattr, pages, "exchange", real)
+        with self.assertRaises(pages.Refused) as e:
+            self.save([{"op": "add", "nid": "h-hi", "text": "x", "title": "Hi", "ts": "t"}])
+        self.assertEqual((e.exception.kind, self.page.read_bytes()), ("Changed", theirs))
+        self.assertEqual(sorted(os.listdir(self.page.parent)), ["page.html", "state"])
 
     def test_title(self):
         self.assertEqual(pages.title_and_words(self.page, self.page.read_bytes())[0], "A & B")

@@ -9,7 +9,7 @@ Four kinds of page:
 Writing follows notes format 1 (agent-skills, decision-brief/fixtures/notes-format):
 at most three regions of the file change, and every other byte is carried over.
 The fixtures in tests/notes-format hold this file to it."""
-import hashlib, json, os, re, time
+import ctypes, errno, functools, hashlib, json, os, re, time
 from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
@@ -32,18 +32,36 @@ class Refused(ValueError):
 # ---- finding the islands -----------------------------------------------------
 # Markers are found in a latin-1 view, where a string offset is a byte offset.
 
-def _open(name):
-    return re.compile(r"""<script\b[^>]*\bid\s*=\s*["']?%s["']?[^>]*>""" % name, re.I)
+MARK = re.compile(r"""<!--|</body\s*>|<(script|style|textarea|title|xmp|iframe|noembed|noframes)\b(?:(?:[^>"']|"[^"]*"|'[^']*')*|[^>]*)>""", re.I)
+MIRROR = "<!--\nREADER NOTES —".encode().decode("latin-1")
+
+
+@functools.lru_cache(maxsize=2)
+def scan(s):
+    """The scripts, the copy of the notes and the end of the body, as a browser finds them: never inside a script's text or a comment."""
+    scripts, mirror, body, at = [], None, None, 0
+    while m := MARK.search(s, at):
+        at = m.end()
+        if m[0] == "<!--":
+            end = s.find("-->", m.start() + 4)
+            at = end + 3 if end >= 0 else len(s)
+            if s.startswith(MIRROR, m.start()):
+                mirror = (m.start(), at if end >= 0 else None)
+        elif not m[1]:
+            body = m.start()
+        else:
+            end = re.compile("</" + m[1] + r"(?=[\s/>])", re.I).search(s, at)
+            close = s.find(">", end.start()) + 1 if end else 0
+            if not close:
+                break
+            if m[1].lower() == "script":
+                scripts.append({"tag": m[0], "at": m.start(), "start": m.end(), "end": end.start(), "close": close})
+            at = close
+    return scripts, mirror, body
 
 
 def find_island(s, name):
-    m = _open(name).search(s)
-    if not m:
-        return None
-    end = re.compile("</script", re.I).search(s, m.end())
-    if not end:
-        return None
-    return {"tag": m[0], "at": m.start(), "start": m.end(), "end": end.start(), "close": s.index(">", end.start()) + 1}
+    return next((i for i in scan(s)[0] if attr(i["tag"], "id") == name), None)
 
 
 def find_notes_js(s):
@@ -70,9 +88,14 @@ def set_attr(tag, name, value):
     return re.sub(r"\s*>$", lambda _m: f' {name}="{value}">', tag)
 
 
-def island_json(value):
+def says_utf8(raw):
+    return raw.startswith(b"\xef\xbb\xbf") or bool(re.search(rb"""<meta\b[^>]*charset\s*=\s*["']?\s*utf-?8""", raw[:8192], re.I))
+
+
+def island_json(value, ascii=False):
     # JSON.stringify(value, null, 1), which writes an empty list or map closed up.
-    return json.dumps(value, ensure_ascii=False, indent=1).replace("</", "<\\/").replace("<!", "\\u003c!")
+    # A page that doesn't say it is UTF-8 may be read as something else, so there every letter is spelled in ASCII.
+    return json.dumps(value, ensure_ascii=ascii, indent=1).replace("</", "<\\/").replace("<!", "\\u003c!")
 
 
 def comment_safe(text):
@@ -126,7 +149,9 @@ def plan(raw, edits, anchors, label, concurs_kept, rev, path=""):
     """The file's new bytes. Refuses rather than guess; changes nothing outside its regions."""
     if re.search(r"(^|/)_[^/]*$", path):
         raise Refused("BuildInput", "a name starting with _ is a part other pages are built from")
-    s = raw.decode("latin-1")
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        raise Refused("Encoding", "the page is in UTF-16, which notes can't be written into")
+    s, plain_letters = raw.decode("latin-1"), not says_utf8(raw)
     isl = find_island(s, "report-notes")
     if not isl:
         raise Refused("NoIsland", "the page has no block for notes")
@@ -166,7 +191,7 @@ def plan(raw, edits, anchors, label, concurs_kept, rev, path=""):
         return set_attr(set_attr(tag, "data-format", "1"), "data-rev", rev).encode("latin-1")
 
     def region(i, value):
-        body = island_json(value).encode()
+        body = island_json(value, plain_letters).encode()
         return (i["at"], i["end"], tagged(i["tag"]) + body) if stamped else (i["start"], i["end"], body)
 
     splices = [region(isl, notes)]
@@ -174,17 +199,15 @@ def plan(raw, edits, anchors, label, concurs_kept, rev, path=""):
         splices.append(region(cis, concurs))
     elif concurs_kept and concurs:
         tag = '<script type="application/json" id="report-concurs">'
-        splices.append((isl["close"], isl["close"], (tagged(tag) if stamped else tag.encode()) + island_json(concurs).encode() + b"</script>"))
+        splices.append((isl["close"], isl["close"], (tagged(tag) if stamped else tag.encode()) + island_json(concurs, plain_letters).encode() + b"</script>"))
     mirror = ("<!--\nREADER NOTES —\n" + comment_safe(build_map(label, notes, anchors, concurs)) + "\n-->").encode()
-    at = raw.rfind("<!--\nREADER NOTES —".encode())
-    if at > isl["close"]:
-        close = raw.find(b"-->", at + 4)
-        if close < 0:
+    _, was, body = scan(s)
+    if was and was[0] > isl["close"]:
+        if was[1] is None:
             raise Refused("UnterminatedMirror", "the page's copy of the notes has no end")
-        splices.append((at, close + 3, mirror))
+        splices.append((*was, mirror))
     else:
-        body = s.lower().rfind("</body>")
-        body = body if body >= 0 else len(raw)
+        body = body if body is not None else len(raw)
         splices.append((body, body, mirror))
     out, o = [], 0
     for start, end, data in sorted(splices, key=lambda x: x[0]):
@@ -205,8 +228,8 @@ def with_islands(raw):
         return raw
     blocks = (b'<script type="application/json" id="report-notes" data-format="1">{}</script>\n'
               b'<script type="application/json" id="report-concurs" data-format="1">{}</script>\n')
-    body = raw.lower().rfind(b"</body>")
-    body = body if body >= 0 else len(raw)
+    body = scan(raw.decode("latin-1"))[2]
+    body = body if body is not None else len(raw)
     return raw[:body] + blocks + raw[body:]
 
 
@@ -242,6 +265,17 @@ def keep_copy(path, raw, most=8):
         old.unlink()
 
 
+def exchange(a, b):
+    """Swap two files in one step. False where the disk can't."""
+    try:
+        done = ctypes.CDLL(None, use_errno=True).renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 2)
+    except AttributeError:
+        return False
+    if done and ctypes.get_errno() not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+        raise OSError(ctypes.get_errno(), "the file could not be replaced", str(b))
+    return not done
+
+
 def replace(path, new, old):
     """Swap the file in one step, unless somebody else wrote it since `old` was read."""
     keep_copy(path, old)
@@ -255,7 +289,14 @@ def replace(path, new, old):
         os.chmod(tmp, path.stat().st_mode & 0o777)
         if path.read_bytes() != old:
             raise Refused("Changed", "the file was rewritten while the note was being saved; trying again")
-        os.replace(tmp, path)
+        if not exchange(tmp, path):
+            os.replace(tmp, path)
+        elif tmp.read_bytes() != old:
+            # Somebody wrote it in the instant between. Theirs goes back, and anything written since is kept.
+            exchange(tmp, path)
+            if (late := tmp.read_bytes()) != new:
+                keep_copy(path, late)
+            raise Refused("Changed", "the file was rewritten while the note was being saved; trying again")
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -269,7 +310,11 @@ def save_loose(path, edits, anchors, label, concurs_kept, plain):
     if not edits:
         return
     reading.checked_file(path)
-    with reading.review_lock(path):
+    lock = path
+    if plain:  # no other program saves notes into such a page, so nothing is left beside it
+        lock = state_home() / "locks" / hashlib.sha256(os.fsencode(path)).hexdigest()[:24]
+        lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with reading.review_lock(lock):
         raw = path.read_bytes()
         base = with_islands(raw) if plain else raw
         new = plan(base, edits, anchors, label, concurs_kept, now_rev(), "" if plain else str(path))
@@ -331,9 +376,9 @@ def authored(raw):
         i = find_island(s, name)
         if i:
             cuts.append((i["at"], i["close"]))
-    at = raw.rfind("<!--\nREADER NOTES —".encode())
-    if at >= 0 and raw.find(b"-->", at) > 0:
-        cuts.append((at, raw.find(b"-->", at) + 3))
+    mirror = scan(s)[1]
+    if mirror and mirror[1]:
+        cuts.append(mirror)
     h, o = hashlib.sha256(), 0
     for a, b in sorted(cuts) + [(len(raw), 0)]:
         if a >= o:

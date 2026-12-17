@@ -134,7 +134,7 @@ class Desk:
             elif kind == "kit":
                 # The file is the record. Anything older the browser holds would hide it.
                 boot = "try{Object.keys(localStorage).forEach(function(k){if(/^(notes|concurs|notes-sync):/.test(k))localStorage.removeItem(k)})}catch(e){}"
-            self.docs[id] = {"kind": kind, "base": {"notes": notes, "concurs": concurs},
+            self.docs[id] = {"kind": kind, "base": {"notes": notes, "concurs": concurs}, "at": [nonce, 0],
                              "concurs_kept": kind == "kit" and b"report-concurs" in raw[pages.find_notes_js(raw.decode("latin-1")) or 0:], "error": ""}
             self.changed[id] = False
             own = {"nonce": nonce, "kind": kind, "name": path.name, "theme": theme()}
@@ -157,7 +157,11 @@ class Desk:
             doc, page = self.docs.get(id), self.store.get(id)
             if not doc or not page or doc["kind"] == "brief" or not isinstance(state, dict):
                 return
+            at = state.get("at")
+            if not isinstance(at, list) or len(at) != 2 or at[0] != doc["at"][0] or at[1] <= doc["at"][1]:
+                return  # an older look at the page, or at the page as it was before it was loaded again
             after = {"notes": state.get("notes") or {}, "concurs": (state.get("concurs") or {}) if doc["concurs_kept"] else {}}
+            doc["at"] = at
             edits = pages.diff({"notes": doc["base"]["notes"], "concurs": doc["base"]["concurs"] if doc["concurs_kept"] else {}}, after)
             if not edits:
                 return

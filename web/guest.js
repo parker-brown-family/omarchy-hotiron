@@ -7,7 +7,7 @@ const tell = (what, more) => console.debug(ART.nonce + JSON.stringify({ what, ..
 const typing = el => !!el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) ||
   (el.tagName === 'INPUT' && !/^(button|checkbox|radio|submit|reset|range|color|file)$/i.test(el.type)));
 // Controls of the notes kit keep the focus after a click; Enter still means send there.
-const KIT = '.note-btn,.concur-zone,.option,.notebar,#notebar,nav.sections,dialog';
+const KIT = !/^(brief|kit)$/.test(ART.kind) ? '' : '.note-btn,.concur-zone,.option,.notebar,#notebar,nav.sections,dialog';
 
 addEventListener('keydown', e => {
   if (!e.isTrusted || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
@@ -15,12 +15,16 @@ addEventListener('keydown', e => {
   if (typing(el) || document.querySelector('dialog[open]') || document.fullscreenElement) return;
   if (layer && layer.busy()) return;
   if (e.key === 'Enter') {
-    const own = el && el.closest && el.closest('a[href],button,summary,[role=button],[tabindex],video,audio,input');
-    if (own && own !== document.body && !own.closest(KIT)) return;
+    // Whatever holds the focus keeps its Enter, an editor sealed inside a custom element too.
+    const own = document.activeElement;
+    if (own && own !== document.body && own !== document.documentElement && !(KIT && own.closest(KIT))) return;
     e.preventDefault(); e.stopImmediatePropagation();
     tell('send');
   } else if (e.key === 'Escape') setTimeout(() => { if (!e.defaultPrevented) tell('escape'); });
 }, true);
+
+// Leaving the page takes a press of the person's, not only a script's.
+for (const what of ['pointerdown', 'keydown']) addEventListener(what, e => { if (e.isTrusted && !e.repeat) tell('touch'); }, { capture: true, passive: true });
 
 // A saved brief stops file: links itself, because a served page can't follow them. Here they work.
 addEventListener('click', e => {

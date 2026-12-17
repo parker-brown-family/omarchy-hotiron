@@ -25,7 +25,7 @@ MORE = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf"
         ".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".vtt": "text/vtt", ".md": "text/plain", ".markdown": "text/plain"}
 MEDIA = re.compile(r"(image|audio|video|model)/|application/(ogg|wasm)$")
 WANTS = {"image": re.compile("image/"), "audio": MEDIA, "video": MEDIA, "track": re.compile("text/vtt"), "style": re.compile("text/css"), "font": re.compile("font/|application/(x-)?font"),
-         "script": re.compile("text/javascript|application/json"), "worker": re.compile("text/javascript"), "empty": MEDIA,
+         "script": re.compile("text/javascript"), "worker": re.compile("text/javascript"), "empty": MEDIA,
          "iframe": re.compile("text/(html|plain)|application/(pdf|xhtml)|image/"), "frame": re.compile("text/html"), "object": re.compile("image/|application/pdf"), "embed": re.compile("image/|application/pdf")}
 FILE_URL = re.compile(rb"""((?:\s(?:src|poster|srcset|data)\s*=\s*["']?|url\(\s*["']?|<link\b[^>]*?\shref\s*=\s*["']?))file://(?:localhost)?/""", re.I)
 CHUNK = 1 << 18
@@ -121,7 +121,7 @@ class Sites:
         h.send_header("Referrer-Policy", "no-referrer")
         h.send_header("X-Content-Type-Options", "nosniff")
         if kind and (kind.startswith("font/") or h.headers.get("Sec-Fetch-Dest") in ("script", "font")):
-            h.send_header("Access-Control-Allow-Origin", "*")  # a font or a module from another folder needs it; neither shows its bytes
+            h.send_header("Access-Control-Allow-Origin", "*")  # a font or a module from another folder needs it; neither shows its bytes (JSON would, and is refused)
         for k, v in more.items():
             h.send_header(k.replace("_", "-"), v)
         h.end_headers()

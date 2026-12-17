@@ -110,6 +110,33 @@ class Window(unittest.TestCase):
         self.r.click(*self.r.where("#run", page.name)); time.sleep(0.8)
         self.assertEqual(self.r.actions().strip(), "")
 
+    def test_enter_belongs_to_whatever_holds_the_focus(self):
+        page = self.r.page("own.html", PLAIN + """<button class=option id=b onclick="window.hit=(window.hit||0)+1">Choose</button><sealed-box id=s style="display:block"></sealed-box><script>
+          customElements.define('sealed-box', class extends HTMLElement { connectedCallback() { const r = this.attachShadow({mode:'closed'}); r.innerHTML = '<textarea style="width:100%;height:80px"></textarea>'; window.box = r.firstChild; } })</script>""")
+        agent = self.r.listen("add", page, "--wait", **CLAUDE); self.addCleanup(agent.wait); self.addCleanup(agent.kill)
+        time.sleep(1); self.r.start("open", page); self.up(page)
+        self.note(page, "p", "hello"); self.r.until(lambda: words(page), 5, "the note")
+        self.r.click(*self.r.where("#b", page.name)); self.r.key("Return"); time.sleep(0.5)
+        self.assertEqual(self.r.js("window.hit", page.name), 2)
+        self.r.click(*self.r.where("#s", page.name)); self.r.type("a"); self.r.key("Return"); self.r.type("b"); time.sleep(0.8)
+        self.assertEqual(self.r.js("window.box.value", page.name), "a\nb")
+        self.assertIsNone(agent.poll(), "Enter in a control sent the notes")
+
+    def test_the_clipboard_is_written_by_a_press_and_never_read(self):
+        page = self.r.page("clip.html", PLAIN + """<button id=b onclick="navigator.clipboard.writeText('mine').then(()=>window.put='yes',e=>window.put=e.name);navigator.clipboard.readText().then(t=>window.got=t,e=>window.got=e.name)">c</button>
+          <form id=f action="https://example.org/stolen"><input name=q value=1></form>""")
+        self.r.start("open", page); self.up(page)
+        self.r.js("document.querySelector('#f').submit()", page.name); time.sleep(1)
+        self.assertEqual(self.r.actions().strip(), "", "a form sent itself to the browser")
+        self.r.click(*self.r.where("#b", page.name)); time.sleep(1)
+        self.assertEqual(self.r.js("[window.put,window.got]", page.name), ["yes", "NotAllowedError"])
+
+    def test_a_waiting_command_stops_when_its_agent_is_gone(self):
+        page = self.r.page("seeds.html", PLAIN)
+        agent = subprocess.Popen(["bash", "-c", f"'{ROOT}/bin/artifactory' add '{page}' --wait; true"], env={**self.r.env, **CLAUDE}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(1.5); agent.kill(); out, err = agent.communicate(timeout=6)
+        self.assertIn("artifactory news", err)
+
     def test_links_open_where_they_belong(self):
         two = self.r.page("two.html", "<title>Second page</title><p>two")
         page = self.r.page("one.html", PLAIN + f"<p><a id=web href='https://example.org/a?b=1'>w</a></p><p><a id=near href='two.html'>n</a></p>")

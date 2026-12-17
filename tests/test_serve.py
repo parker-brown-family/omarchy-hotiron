@@ -35,7 +35,7 @@ class Serve(unittest.TestCase):
         self.assertEqual(self.get("in/a.mp3", "audio", Range="bytes=900-").status, 416)
 
     def test_a_script_reads_nothing_of_yours(self):
-        for path, dest in (("out/key.txt", "empty"), ("in/data.json", "empty"), ("out/b.png", "empty"), ("out/key.txt", "image"), ("out/key.txt", "style"), ("out/key.txt", "script"), ("out/key.txt", "document"), ("out/key.txt", "serviceworker"), ("out/key.txt", None)):
+        for path, dest in (("out/key.txt", "empty"), ("in/data.json", "empty"), ("in/data.json", "script"), ("in/data.json", "json"), ("out/b.png", "empty"), ("out/key.txt", "image"), ("out/key.txt", "style"), ("out/key.txt", "script"), ("out/key.txt", "document"), ("out/key.txt", "serviceworker"), ("out/key.txt", None)):
             self.assertEqual(self.get(path, dest).status, 404, (path, dest))
         self.assertEqual(self.get("in/a.mp3", "empty").status, 200, "its own sounds, for a page that draws them")
 
@@ -56,6 +56,15 @@ class Serve(unittest.TestCase):
         self.assertEqual(self.get("in/page.html", "document", "cross-site").status, 404)
         for host in ("127.0.0.1", "evil.example", self.host.replace(self.host[2:6], "0000"), "x" + self.host):
             self.assertEqual(self.get("in/page.html", "document", "none", host).status, 404, host)
+
+    def test_an_older_look_at_the_page_cannot_undo_a_newer_one(self):
+        nonce = self.desk.docs[self.id]["at"][0]
+        def look(n, *words, nonce=nonce):
+            self.desk.pull(self.id, {"at": [nonce, n], "label": "page.html", "anchors": [{"nid": "h", "title": "H"}],
+                                     "notes": {"h": [{"text": w, "title": "H", "ts": "t"} for w in words]} if words else {}})
+            return [n["text"] for n in self.desk.store.notes_of(self.desk.store.get(self.id))[0].get("h", [])]
+        self.assertEqual(look(2, "a", "b"), ["a", "b"]); self.assertEqual(look(1, "a"), ["a", "b"])
+        self.desk.open(self.id); self.assertEqual(look(9), ["a", "b"], "from before it was loaded again")
 
     def test_only_the_window_can_act(self):
         ui, body = f"/ui/{self.desk.ui}/act", json.dumps({"do": "done", "id": self.id})

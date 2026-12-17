@@ -10,6 +10,8 @@ Item {
   property var given: null            // what the desk said about this page
   property bool ready: false
   property string last: ""
+  property int looks: 0               // so an older look at the page can't undo a newer one
+  property real touched: 0            // when the person last pressed something in the page
   readonly property bool full: view.isFullScreen
   readonly property bool focused: view.activeFocus
   property bool wanted: false         // take the keyboard once it is up
@@ -50,7 +52,8 @@ Item {
   // What the page shows now, as an object, or null when it isn't up.
   function snapshot(then) {
     if (!given || !ready) return then(null)
-    var got = function(s) { var v = null; try { v = JSON.parse(s) } catch (e) {} then(v, s) }
+    var nonce = given.nonce
+    var got = function(s) { var v = null; try { v = JSON.parse(s); if (v) v.at = [nonce, ++root.looks] } catch (e) {} then(v, s) }
     if (ask[given.kind]) view.runJavaScript(ask[given.kind], WebEngineScript.MainWorld, got)
     else view.runJavaScript("artifactory.pull()", WebEngineScript.ApplicationWorld, got)
   }
@@ -89,15 +92,18 @@ Item {
     settings.scrollAnimatorEnabled: true
     settings.pdfViewerEnabled: true
     onFullScreenRequested: function(r) { r.accept() }
-    onPermissionRequested: function(p) { p.permissionType === WebEnginePermission.PermissionType.ClipboardReadWrite ? p.grant() : p.deny() }
+    onPermissionRequested: function(p) { p.deny() }  // a page may put words on the clipboard when pressed, and never read it
     onNavigationRequested: function(r) {
       if (!r.isMainFrame) return
       var bare = function(u) { return u.toString().split("#")[0] }
       if (root.given && bare(r.url) === bare(root.given.url)) return
       if (r.url.toString() === "about:blank") return
       r.reject()
-      if (r.navigationType === WebEngineNavigationRequest.LinkClickedNavigation || r.navigationType === WebEngineNavigationRequest.FormSubmittedNavigation)
+      var asked = r.navigationType === WebEngineNavigationRequest.LinkClickedNavigation || r.navigationType === WebEngineNavigationRequest.FormSubmittedNavigation
+      if (asked && Date.now() - root.touched < 3000) {
+        root.touched = 0
         root.asked("link", { url: r.url.toString() })
+      }
     }
     onNewWindowRequested: function(r) { if (r.userInitiated) root.asked("link", { url: r.requestedUrl.toString() }) }
     onLoadingChanged: function(i) {
@@ -111,6 +117,7 @@ Item {
       if (!root.given || text.indexOf(root.given.nonce) !== 0) return
       try { var m = JSON.parse(text.slice(root.given.nonce.length)) } catch (e) { return }
       if (m.what === "up") { root.ready = true; if (root.current && root.wanted) root.take(); return }
+      if (m.what === "touch") { root.touched = Date.now(); return }
       root.asked(m.what, m)
     }
   }

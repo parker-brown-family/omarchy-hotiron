@@ -42,14 +42,35 @@ class Stack(unittest.TestCase):
     def test_an_answer_is_handed_over_once(self):
         id = self.s.add(self.page)["id"]
         sent = self.s.send(id, "hello", [])
-        self.assertEqual(Store().take(id, "listener"), ["hello"])
-        self.assertEqual(self.s.take(id, "news"), [])
+        got = []
+        self.assertEqual(Store().take(id, "listener", got.extend), 1); self.assertEqual(got, ["hello"])
+        self.assertEqual(self.s.take(id, "news", got.extend), 0); self.assertEqual(got, ["hello"])
         self.assertFalse(self.s.hold(sent), "it was already taken, so it must not be said to be held")
 
     def test_an_unclaimed_answer_waits(self):
         id = self.s.add(self.page)["id"]
         self.assertTrue(self.s.hold(self.s.send(id, "hello", [])))
-        self.assertEqual(self.s.take(id, "news"), ["hello"])
+        self.assertEqual([p["id"] for p in self.s.untaken()], [id])
+        got = []; self.s.take(id, "news", got.extend); self.assertEqual(got, ["hello"])
+        self.assertEqual(self.s.untaken(), [])
+
+    def test_an_answer_that_could_not_be_written_out_is_not_delivered(self):
+        id = self.s.add(self.page)["id"]
+        sent = self.s.send(id, "hello", [])
+        def broken(_): raise BrokenPipeError
+        with self.assertRaises(BrokenPipeError):
+            self.s.take(id, "listener", broken)
+        self.assertEqual(self.s.one("select state from sends where id=?", sent)["state"], "waiting")
+
+    def test_an_answer_left_by_a_window_closed_while_sending_is_found(self):
+        id = self.s.add(self.page)["id"]
+        self.s.send(id, "hello", []); self.assertEqual(self.s.untaken(), [])
+        self.s.db.execute("update sends set made=made-60"); self.assertEqual([p["id"] for p in self.s.untaken()], [id])
+
+    def test_every_note_can_be_read_without_touching_what_was_sent(self):
+        id = self.s.add(self.page)["id"]; self.note()
+        m = self.s.compose(id); self.s.send(id, m["text"], m["keys"])
+        self.assertIn("Too high", self.s.compose(id, every=True)["text"]); self.assertIsNone(self.s.compose(id))
 
     def test_listening_means_a_live_process_that_looked_lately(self):
         id = self.s.add(self.page)["id"]

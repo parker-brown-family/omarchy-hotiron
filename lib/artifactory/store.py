@@ -29,7 +29,8 @@ LISTENING = 6.0  # seconds since a listener last looked before it counts as gone
 def started(pid):
     """When this process began, so a reused number is not taken for it."""
     try:
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        field = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return "" if field[0] == "Z" else field[19]
     except (OSError, IndexError):
         return ""
 
@@ -221,11 +222,11 @@ class Store:
             os.replace(tmp, f)
 
     # ---- answers going out ----
-    def compose(self, id):
-        """The message for the agent: what you wrote since the last send. None when there is nothing new."""
+    def compose(self, id, every=False):
+        """The message for the agent: what you wrote since the last send, or every note. None when there is nothing."""
         page = self.get(id)
         notes, concurs, anchors = self.notes_of(page)
-        seen, keys, lines = set(json.loads(page["sent_notes"])), [], []
+        seen, keys, lines = set() if every else set(json.loads(page["sent_notes"])), [], []
         titles = {a["nid"]: a for a in anchors}
         for nid in dict.fromkeys([*notes, *concurs]):
             fresh = [n for n in notes.get(nid, []) if note_key(nid, n) not in seen]
@@ -244,7 +245,7 @@ class Store:
         older = len(seen & {note_key(k, n) for k, v in notes.items() for n in v})
         where = "the line in that file where the passage starts" if page["kind"] == "markdown" else "an element id in that file"
         head = [f"NOTES — {page['path']}",
-                f"{len(keys)} new" + (f", after {older} you already have" if older else "") + f". Each [anchor] is {where}.", ""]
+                f"{len(keys)} " + ("in all" if every else "new") + (f", after {older} you already have" if older else "") + f". Each [anchor] is {where}.", ""]
         return {"text": "\n".join(head + lines).rstrip() + "\n", "keys": keys}
 
     def send(self, id, text, keys):
@@ -263,18 +264,25 @@ class Store:
         row = self.one("select * from listeners where page=?", id)
         return bool(row and time.time() - row["beat"] < LISTENING and started(row["pid"]) == row["started"])
 
-    def take(self, id, via):
-        """Claim every answer waiting for this page. An answer is only ever handed over once."""
+    def take(self, id, via, hand):
+        """Hand over every answer waiting for this page, once. It counts as delivered only when `hand` has written it out."""
         self.db.execute("begin immediate")
         try:
             rows = [dict(r) for r in self.db.execute("select id,text from sends where page=? and state in ('waiting','held') order by id", (id,))]
+            if rows:
+                hand([r["text"] for r in rows])
             for r in rows:
                 self.db.execute("update sends set state='delivered',via=?,at=? where id=?", (via, time.time(), r["id"]))
             self.db.execute("commit")
         except BaseException:
             self.db.execute("rollback")
             raise
-        return [r["text"] for r in rows]
+        return len(rows)
+
+    def untaken(self):
+        """Pages with an answer nobody took, and the ones left when the window closed while sending."""
+        return [dict(r) for r in self.db.execute("select distinct p.* from pages p join sends x on x.page=p.id "
+                                                 "where x.state='held' or x.state='waiting' and x.made<?", (time.time() - 10,))]
 
     def hold(self, send_id):
         """Nobody took it: keep it for the agent's next look. False when it was taken after all."""
