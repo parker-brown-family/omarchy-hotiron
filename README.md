@@ -39,6 +39,9 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Space** on the cards, **Ctrl+D** anywhere | Done with this page |
 | **Esc**, **Enter** | From the page to the cards, and back in |
 | **/** | Find any page by any word in it |
+| **Ctrl +** **–** **0**, or Ctrl and the wheel over the page | The page bigger, smaller, as made |
+| **Alt +** **–** **0**, or Ctrl and the wheel over the frame | The frame round the page bigger, smaller, as made. The page stays sharp |
+| **Ctrl+Shift+H** | Keep the window where it is now, this size |
 | **F1** | All of them |
 
 ## Pages
@@ -83,7 +86,15 @@ Hotiron itself sends nothing anywhere. The list is in `~/.local/state/hotiron`, 
 
 ## Settings
 
-On a wide window the cards stand down the left, and you can drag the edge. It opens on the upright monitor when you have one. To open it wherever you are, put this in `~/.config/hotiron/config.toml`:
+On a wide window the cards stand down the left, and you can drag the edge.
+
+Put the window where you want it among your tiles, at the size you want, and press **Ctrl+Shift+H**. From then on it opens there, and `hotiron` brings it back there and gives it the keyboard, with the other windows making room. Hotiron keeps its screen, its workspace, the side of the screen it stands on and its height or width. To call it up with a key, add this to `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + H", "Hotiron", "hotiron")
+```
+
+Until you keep a place, it opens on the upright monitor when you have one. To open it wherever you are, put this in `~/.config/hotiron/config.toml`:
 
 ```toml
 screen = "here"

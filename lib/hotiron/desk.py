@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import doors, links, pages, reading, serve
+from . import doors, home, links, pages, reading, serve
 from .store import PILES, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -411,6 +411,11 @@ class Desk:
         elif do == "browser":
             links.browser(Path(self.store.get(id)["path"]).as_uri())
             return {}
+        elif do == "home":
+            if not (self.child and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")):
+                return {"said": "Only Hyprland can keep the window's place", "good": False}
+            said, good = home.remember(self.child.pid, self.store.home / "place.json")
+            return {"said": said, "good": good}
         elif do == "copy":
             with self.lock:
                 page = self.store.get(id)
@@ -440,8 +445,9 @@ class Desk:
             self.bump()
 
     def focus(self):
+        """Called up by the person: back to the place they keep it, with the keyboard."""
         if self.child and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            doors.focus(self.child.pid)
+            home.go_home(self.child.pid, self.store.home / "place.json") or doors.focus(self.child.pid)
 
     def place(self):
         """No title bar, as on the Strap, and on the upright monitor when there is one: that is where a page is read."""
@@ -451,7 +457,10 @@ class Desk:
         try:
             mons = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout)
             tall = next((m["name"] for m in mons if (m["width"] > m["height"]) == bool(m.get("transform", 0) % 2)), None)
-            if tall and len(mons) > 1 and config().get("screen", "tall") == "tall":
+            kept = home.load(self.store.home / "place.json")
+            if kept and any(m["name"] == kept["monitor"] for m in mons):
+                tall = kept["monitor"]  # it opens on the screen the person keeps it on, then goes to its place there
+            if tall and len(mons) > 1 and (kept or config().get("screen", "tall") == "tall"):
                 lua += ("if hotiron_rule then hotiron_rule:set_enabled(false) end "
                         f'hotiron_rule = hl.window_rule({{ match = {{ title = "^Hotiron$" }}, monitor = {json.dumps(tall)} }}) '
                         'hl.timer(function() hotiron_rule:set_enabled(false) end, { timeout = 10000, type = "oneshot" })')
@@ -497,6 +506,8 @@ class Desk:
                                       env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda *_: self.child.terminate())
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # it opens where the person keeps it
+            threading.Thread(target=home.go_home, args=(self.child.pid, self.store.home / "place.json", 10), daemon=True).start()
         self.store.tell_bar()
         while self.child.poll() is None:
             try:

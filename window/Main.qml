@@ -46,6 +46,7 @@ Window {
   readonly property int glowRoom: 26
 
   property alias zoom: kept.zoom
+  property alias ui: kept.ui           // how big the frame is drawn, round the page
   readonly property int rim: bare || film ? 0 : 12  // the room the frame takes round the page
   // A page is hottest when it has just come from its agent, and cools while it waits: half gone after two hours.
   function heat(p) { return p.status === "new" ? Math.pow(0.5, Math.max(0, model.now - p.changed) / 7200) : 0 }
@@ -55,9 +56,9 @@ Window {
   }
   // The colour a page goes by: its card's edge, and the line round it when it is open. That line never goes as dark as the coldest cards.
   function colourOf(p, open) { return p.status === "new" ? hotness(open ? Math.max(0.25, heat(p)) : heat(p)) : open ? mix(bg, hot, 0.45) : mix(bg, ink, 0.2) }
-  readonly property bool wide: width > height * 1.15 && width >= 1000   // then the stack is a spine down the left
-  readonly property bool folded: kept.belt === "folded" || kept.belt === "" && !wide && height < 900
-  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property string belt: ""; property real spine: 366 }
+  readonly property bool wide: roomW > roomH * 1.15 && roomW >= 1000   // then the stack is a spine down the left
+  readonly property bool folded: kept.belt === "folded" || kept.belt === "" && !wide && roomH < 900
+  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property real ui: 1.0; property string belt: ""; property real spine: 366 }
   WebEngineProfilePrototype {
     id: storage
     storageName: "pages"
@@ -212,7 +213,7 @@ Window {
     var r = zoomed
     if (!r || !r.current) return then(null)
     r.guest("back()", function(s) { var b = null; try { b = JSON.parse(s) } catch (e) {} if (!b) return then(null)
-      var z = r.engine.zoomFactor, p = r.engine.mapToItem(null, b.x * z, b.y * z); then({ x: p.x, y: p.y, w: b.w * z, h: b.h * z, seen: b.seen }) })
+      var z = r.engine.zoomFactor, p = r.engine.mapToItem(room, b.x * z, b.y * z); then({ x: p.x, y: p.y, w: b.w * z, h: b.h * z, seen: b.seen }) })
   }
   function landed() { if (zoomed) { zoomed.guest("unzoom()"); zoomed.take() } zoomed = null; whole = false }
   property bool whole: false          // the grown picture on the whole screen
@@ -282,9 +283,13 @@ Window {
   Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: win.step(-1, true) }
   Shortcut { sequences: ["Ctrl+R", "F5"]; onActivated: win.fresh() }
   Shortcut { sequences: ["Ctrl+F"]; enabled: win.now > 0; onActivated: { win.searching = true; field.forceActiveFocus(); field.selectAll() } }
-  Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: win.zoom = Math.min(3, Math.round(win.zoom * 10 + 1) / 10) }
-  Shortcut { sequences: ["Ctrl+-"]; onActivated: win.zoom = Math.max(0.5, Math.round(win.zoom * 10 - 1) / 10) }
+  Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: win.pageBy(1) }
+  Shortcut { sequences: ["Ctrl+-"]; onActivated: win.pageBy(-1) }
+  Shortcut { sequences: ["Alt+=", "Alt++"]; onActivated: win.frameBy(1) }
+  Shortcut { sequences: ["Alt+-"]; onActivated: win.frameBy(-1) }
+  Shortcut { sequences: ["Alt+0"]; onActivated: win.ui = 1 }
   Shortcut { sequences: ["Ctrl+0"]; onActivated: win.zoom = 1 }
+  Shortcut { sequences: ["Ctrl+Shift+H"]; onActivated: win.act({ do: "home" }) }
   Shortcut { sequences: ["Ctrl+Shift+C"]; enabled: win.now > 0; onActivated: win.act({ do: "copy", id: win.now }) }
   Shortcut { sequences: ["Ctrl+B"]; enabled: win.now > 0; onActivated: win.act({ do: "browser", id: win.now }) }
   Shortcut { sequences: ["F2"]; onActivated: kept.belt = win.folded ? "open" : "folded" }
@@ -335,206 +340,222 @@ Window {
   }
   Timer { id: late; interval: 2500; onTriggered: win.close() }
 
-  // ---- the band: what there is ----
-  Rectangle {
-    id: band
-    width: win.wide ? (visible ? Math.max(260, Math.min(win.width * 0.45, kept.spine)) : 0) : parent.width
-    visible: !win.bare && !win.film
-    height: !visible ? 0 : win.wide ? parent.height - foot.height : belt.y + belt.height
-    color: win.bg
-    MouseArea { // drag the spine's edge
-      visible: win.wide; z: 5; anchors.right: parent.right; width: 7; height: parent.height; cursorShape: Qt.SizeHorCursor
-      onPositionChanged: function(e) { kept.spine = Math.max(260, Math.min(win.width * 0.45, mapToItem(win.contentItem, e.x, 0).x)) }
-    }
-
-    Mark { id: mark; x: 16; y: 11; height: 22; body: win.ink; iron: win.hot }
-    Text { id: name; x: mark.x + mark.width + 10; y: 14; text: "HOTIRON"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.6; bold: true } }
-    Text {
-      anchors { left: name.right; leftMargin: 14; right: tools.left; rightMargin: 12; baseline: name.baseline }
-      visible: !win.wide; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 13 }
-      text: [win.model.counts.new + (win.model.counts.new === 1 ? " needs you" : " need you"), win.model.counts.sent ? win.model.counts.sent + " with an agent" : "", win.model.counts.later ? win.model.counts.later + " pinned" : ""].filter(Boolean).join(" · ")
-    }
-    Row {
-      id: tools
-      anchors { right: parent.right; rightMargin: 16 }
-      y: 9; spacing: 8; z: 2
-      Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
-      Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by any word in it.", keys: "/" }); onClicked: win.finding = true }
-    }
-    ListView {
-      id: chips
-      x: 0; y: 48; z: 1
-      width: parent.width; height: win.folded ? 0 : 30; visible: !win.folded
-      leftMargin: 16; rightMargin: 16
-      orientation: ListView.Horizontal; spacing: 6
-      model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "sent", name: win.wide ? "Agent" : "With the agent", n: win.model.counts.sent }, { pile: "later", name: "Pinned", n: win.model.counts.later }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.wide ? [] : win.projects)
-      delegate: Chip { win: main; last: modelData.pile === "done" && win.projects.length > 0 }
-    }
-    ListView {
-      id: tribes
-      x: 0; y: 86; z: 1; width: parent.width; height: visible ? 30 : 0; visible: win.wide && !win.folded && win.projects.length > 0
-      leftMargin: 16; rightMargin: 16; clip: true
-      orientation: ListView.Horizontal; spacing: 6; model: visible ? win.projects : []
-      delegate: Chip { win: main }
-    }
-    // Taller than its row by the reach of the glow, which would otherwise be cut off.
-    ListView {
-      id: belt
-      y: win.wide ? (win.folded ? 48 : tribes.visible ? 126 : 88) : (win.folded ? 48 : 88) - win.glowRoom
-      x: win.wide ? 16 : 0
-      width: win.wide ? parent.width - 30 : parent.width; height: win.wide ? win.height - foot.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
-      leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; topMargin: win.wide ? 8 : 0; bottomMargin: win.wide ? 20 : 0
-      orientation: win.wide ? ListView.Vertical : ListView.Horizontal; spacing: 8; clip: true
-      model: win.cards
-      currentIndex: win.index
-      // A new list puts it back on the first card, so it is told again which one is open, and that one is brought fully into view.
-      onModelChanged: { currentIndex = Qt.binding(function() { return win.index }); Qt.callLater(seat) }
-      onHeightChanged: Qt.callLater(seat)  // and after the window changes shape
-      onWidthChanged: Qt.callLater(seat)
-      function seat() {
-        var c = currentItem
-        if (!c || moving || win.index < 0) return
-        if (win.wide) contentY = Math.max(c.y + c.height + 20 - height, Math.min(c.y - 8, contentY))
-        else contentX = Math.max(c.x + c.width + 16 - width, Math.min(c.x - 16, contentX))
-      }
-      highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: (win.wide ? height : width) - 40; highlightRangeMode: ListView.ApplyRange
-      onMovingChanged: if (moving) tips.hide(null)
-      delegate: Card { win: main; width: win.wide ? belt.width : 226; height: win.wide ? (win.folded ? 46 : 116) : belt.height }
-      WheelHandler { enabled: !win.wide; orientation: Qt.Vertical; onWheel: function(e) { belt.contentX = Math.max(-16, Math.min(Math.max(-16, belt.contentWidth - belt.width + 16), belt.contentX - e.angleDelta.y)) } }
-    }
-  }
-
-  // ---- the open card: what it asks of you, and the way out ----
-  Rectangle {
-    id: head
-    x: win.wide ? band.width : win.rim; y: win.wide ? win.rim : band.height
-    width: parent.width - x - win.rim; height: band.visible && win.page ? Math.max(56, ask.implicitHeight + 22) : 0
-    visible: height > 0
-    color: win.paneFill
-    Text { id: word; visible: !!ask.text; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } text: "FOR YOU"; color: win.hot; font { family: win.family; pixelSize: 11; letterSpacing: 1.4; bold: true } }
-    Text {
-      id: ask
-      anchors { left: word.right; leftMargin: 16; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
-      text: win.page ? win.page.ask : ""; textFormat: Text.PlainText; color: win.ink
-      wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; font { family: win.family; pixelSize: 14 }
-    }
-    Text { visible: !ask.text && !!win.page; anchors { left: parent.left; leftMargin: 18; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; textFormat: Text.PlainText
-      text: win.page ? win.page.path.replace(/^\/home\/[^\/]+/, "~") : ""; color: win.dim; font { family: win.family; pixelSize: 12 } }
-    Row {
-      id: way
-      anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-      spacing: 8
-      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; visible: !!win.page && win.page.status !== "done"; label: win.page && win.page.status === "later" ? "unpin" : "pin"
-        tip: win.page && win.page.status === "later" ? { title: "Unpin", words: "Puts this page back in the line with the ones that need you.", keys: "Ctrl P" } : { title: "Pin", words: "Takes this page out of the line and keeps it under Pinned, for when you can give it your full attention. Its agent can't put it back.", keys: "Ctrl P" }; onClicked: win.pin() }
-      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"
-        tip: win.page && win.page.status === "done" ? { title: "Not done", words: "Puts this page back with the ones that need you.", keys: "Ctrl D" } : { title: "Done", words: "You have finished with this page. It moves to Done and the next one opens. Ctrl Z brings it back.", keys: "Ctrl D" }; onClicked: win.done() }
-      Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending > 0; onClicked: win.send() }
-    }
-  }
-
-  Item {
-    id: stage
-    anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? band.width : win.rim; rightMargin: win.rim; bottomMargin: foot.visible ? Math.min(2, win.rim) : win.rim }
-    Rectangle { anchors.fill: parent; color: win.paneFill }
-    Repeater {
-      id: pages
-      model: Loaded { id: liveModel }
-      Reader {
-        required property int key
-        pageId: key
-        win: main
-        anchors.fill: parent
-        current: win.now === key
-        onAsked: function(what, more) {
-          if (!current) return
-          if (what === "find") win.finding = true
-          else if (what === "keys") win.helping = true
-          else if (what === "back") win.travel(-1)
-          else if (what === "forward") win.travel(1)
-          else if (what === "escape") win.bare ? win.bare = false : win.goUp()
-          else if (what === "pull") pull()
-          else if (what === "link") win.act({ do: "link", url: more.url })
-        }
-      }
-    }
-    Text {
-      visible: !win.now
-      anchors.centerIn: parent
-      text: win.pile === "new" ? "Nothing needs you" : win.pile === "sent" ? "No agent has notes to answer" : win.pile === "later" ? "Nothing pinned for your full attention" : "Nothing done yet"
-      color: win.dim; font { family: win.family; pixelSize: 16 }
-    }
-    WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: function(e) { win.zoom = Math.max(0.5, Math.min(3, Math.round(win.zoom * 10 + (e.angleDelta.y > 0 ? 1 : -1)) / 10)) } }
-
-    Rectangle {
-      visible: win.model.changed.indexOf(win.now) >= 0
-      anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
-      width: newer.implicitWidth + 32; height: 34; radius: 17; color: win.hot
-      Text { id: newer; anchors.centerIn: parent; text: "The agent rewrote this page · show the new one"; color: win.bg; font { family: win.family; pixelSize: 13; bold: true } }
-      HoverHandler { cursorShape: Qt.PointingHandCursor }
-      TapHandler { onTapped: win.fresh() }
-    }
-    Rectangle {
-      visible: win.searching
-      anchors { top: parent.top; right: parent.right; margins: 12 }
-      width: 300; height: 42; radius: 6; color: win.trayFill; border { width: 1; color: win.hot }
-      TextField {
-        id: field
-        anchors { fill: parent; margins: 3 }
-        color: win.ink; font { family: win.family; pixelSize: 14 }
-        placeholderText: "Find on this page"; placeholderTextColor: win.dim; background: null
-        onTextChanged: if (win.reader) win.reader.find(text, false)
-        Keys.onPressed: function(e) {
-          if (!win.reader) return
-          if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) win.reader.find(text, !!(e.modifiers & Qt.ShiftModifier))
-          else if (e.key === Qt.Key_Escape) { win.searching = false; win.reader.find("", false); win.goIn() }
-          else return
-          e.accepted = true
-        }
-      }
-    }
-  }
   onLiveChanged: liveModel.sync(live)
 
-  // ---- the foot: what the keys do where the light is now, or what one just did ----
-  Rectangle {
-    id: foot
-    anchors.bottom: parent.bottom
-    width: parent.width; height: win.film || win.bare && !win.said ? 0 : 42
-    visible: height > 0
-    color: win.bg
-    Text {
-      anchors { left: parent.left; right: end.left; leftMargin: 18; rightMargin: 12; verticalCenter: parent.verticalCenter }
-      elide: Text.ElideRight; textFormat: Text.PlainText; font { family: win.family; pixelSize: 12 }
-      color: win.said ? (win.good ? win.hot : win.bad) : win.dim
-      readonly property bool toSend: !!win.page && win.page.unsent > 0
-      text: win.said || (!win.now ? "Tab  next pile   ·   /  find a page"
-        : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   Esc  cards"
-        : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
-    }
-    Row {
-      id: end
-      anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-      spacing: 8
-      Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; tip: ({ title: "Undo", words: "Takes back what you just did to this page.", keys: "Ctrl Z" }); onClicked: win.bringBack() }
-      Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
-    }
-  }
+  // The frame round the page grows and shrinks as a whole (Alt + and –, or Ctrl and the wheel over the frame); the page
+  // inside keeps its own size (Ctrl + and –, or Ctrl and the wheel over the page) and stays sharp: see Reader.qml.
+  readonly property real roomW: width / ui
+  readonly property real roomH: height / ui
+  readonly property Item roomItem: room
+  function frameBy(step) { ui = Math.max(0.7, Math.min(1.8, Math.round(ui * 10 + step) / 10)) }
+  function pageBy(step) { zoom = Math.max(0.5, Math.min(3, Math.round(zoom * 10 + step) / 10)) }
+  Item {
+    id: room
+    width: win.roomW; height: win.roomH
+    scale: win.ui; transformOrigin: Item.TopLeft
+    // Ctrl and the wheel anywhere on the frame: the page has its own, which takes the wheel first.
+    WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: function(e) { win.frameBy(e.angleDelta.y > 0 ? 1 : -1) } }
 
-  Hearth {
-    win: main; visible: win.rim > 0 && win.now > 0
-    readonly property Item on: belt.currentItem
-    pane: Qt.rect(head.x, head.y, head.width, head.height + stage.height)
-    // Only a card that shows whole in the list is joined to its page. One scrolled out of sight is not.
-    readonly property real cardTop: on ? belt.y + on.y - belt.contentY : 0
-    readonly property real cardLeft: on ? on.x - belt.contentX : 0
-    readonly property bool whole: !!on && (win.wide ? cardTop >= belt.y - 1 && cardTop + on.height <= belt.y + belt.height + 1 : cardLeft >= -1 && cardLeft + on.width <= belt.width + 1)
-    card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
+    // ---- the band: what there is ----
+    Rectangle {
+      id: band
+      width: win.wide ? (visible ? Math.max(260, Math.min(win.roomW * 0.45, kept.spine)) : 0) : parent.width
+      visible: !win.bare && !win.film
+      height: !visible ? 0 : win.wide ? parent.height - foot.height : belt.y + belt.height
+      color: win.bg
+      MouseArea { // drag the spine's edge
+        visible: win.wide; z: 5; anchors.right: parent.right; width: 7; height: parent.height; cursorShape: Qt.SizeHorCursor
+        onPositionChanged: function(e) { kept.spine = Math.max(260, Math.min(win.roomW * 0.45, mapToItem(room, e.x, 0).x)) }
+      }
+
+      Mark { id: mark; x: 16; y: 11; height: 22; body: win.ink; iron: win.hot }
+      Text { id: name; x: mark.x + mark.width + 10; y: 14; text: "HOTIRON"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.6; bold: true } }
+      Text {
+        anchors { left: name.right; leftMargin: 14; right: tools.left; rightMargin: 12; baseline: name.baseline }
+        visible: !win.wide; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 13 }
+        text: [win.model.counts.new + (win.model.counts.new === 1 ? " needs you" : " need you"), win.model.counts.sent ? win.model.counts.sent + " with an agent" : "", win.model.counts.later ? win.model.counts.later + " pinned" : ""].filter(Boolean).join(" · ")
+      }
+      Row {
+        id: tools
+        anchors { right: parent.right; rightMargin: 16 }
+        y: 9; spacing: 8; z: 2
+        Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
+        Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by any word in it.", keys: "/" }); onClicked: win.finding = true }
+      }
+      ListView {
+        id: chips
+        x: 0; y: 48; z: 1
+        width: parent.width; height: win.folded ? 0 : 30; visible: !win.folded
+        leftMargin: 16; rightMargin: 16
+        orientation: ListView.Horizontal; spacing: 6
+        model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "sent", name: win.wide ? "Agent" : "With the agent", n: win.model.counts.sent }, { pile: "later", name: "Pinned", n: win.model.counts.later }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.wide ? [] : win.projects)
+        delegate: Chip { win: main; last: modelData.pile === "done" && win.projects.length > 0 }
+      }
+      ListView {
+        id: tribes
+        x: 0; y: 86; z: 1; width: parent.width; height: visible ? 30 : 0; visible: win.wide && !win.folded && win.projects.length > 0
+        leftMargin: 16; rightMargin: 16; clip: true
+        orientation: ListView.Horizontal; spacing: 6; model: visible ? win.projects : []
+        delegate: Chip { win: main }
+      }
+      // Taller than its row by the reach of the glow, which would otherwise be cut off.
+      ListView {
+        id: belt
+        y: win.wide ? (win.folded ? 48 : tribes.visible ? 126 : 88) : (win.folded ? 48 : 88) - win.glowRoom
+        x: win.wide ? 16 : 0
+        width: win.wide ? parent.width - 30 : parent.width; height: win.wide ? win.roomH - foot.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
+        leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; topMargin: win.wide ? 8 : 0; bottomMargin: win.wide ? 20 : 0
+        orientation: win.wide ? ListView.Vertical : ListView.Horizontal; spacing: 8; clip: true
+        model: win.cards
+        currentIndex: win.index
+        // A new list puts it back on the first card, so it is told again which one is open, and that one is brought fully into view.
+        onModelChanged: { currentIndex = Qt.binding(function() { return win.index }); Qt.callLater(seat) }
+        onHeightChanged: Qt.callLater(seat)  // and after the window changes shape
+        onWidthChanged: Qt.callLater(seat)
+        function seat() {
+          var c = currentItem
+          if (!c || moving || win.index < 0) return
+          if (win.wide) contentY = Math.max(c.y + c.height + 20 - height, Math.min(c.y - 8, contentY))
+          else contentX = Math.max(c.x + c.width + 16 - width, Math.min(c.x - 16, contentX))
+        }
+        highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: (win.wide ? height : width) - 40; highlightRangeMode: ListView.ApplyRange
+        onMovingChanged: if (moving) tips.hide(null)
+        delegate: Card { win: main; width: win.wide ? belt.width : 226; height: win.wide ? (win.folded ? 46 : 116) : belt.height }
+        WheelHandler { enabled: !win.wide; orientation: Qt.Vertical; onWheel: function(e) { belt.contentX = Math.max(-16, Math.min(Math.max(-16, belt.contentWidth - belt.width + 16), belt.contentX - e.angleDelta.y)) } }
+      }
+    }
+
+    // ---- the open card: what it asks of you, and the way out ----
+    Rectangle {
+      id: head
+      x: win.wide ? band.width : win.rim; y: win.wide ? win.rim : band.height
+      width: parent.width - x - win.rim; height: band.visible && win.page ? Math.max(56, ask.implicitHeight + 22) : 0
+      visible: height > 0
+      color: win.paneFill
+      Text { id: word; visible: !!ask.text; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } text: "FOR YOU"; color: win.hot; font { family: win.family; pixelSize: 11; letterSpacing: 1.4; bold: true } }
+      Text {
+        id: ask
+        anchors { left: word.right; leftMargin: 16; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+        text: win.page ? win.page.ask : ""; textFormat: Text.PlainText; color: win.ink
+        wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; font { family: win.family; pixelSize: 14 }
+      }
+      Text { visible: !ask.text && !!win.page; anchors { left: parent.left; leftMargin: 18; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; textFormat: Text.PlainText
+        text: win.page ? win.page.path.replace(/^\/home\/[^\/]+/, "~") : ""; color: win.dim; font { family: win.family; pixelSize: 12 } }
+      Row {
+        id: way
+        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+        spacing: 8
+        Pill { win: main; anchors.verticalCenter: parent.verticalCenter; visible: !!win.page && win.page.status !== "done"; label: win.page && win.page.status === "later" ? "unpin" : "pin"
+          tip: win.page && win.page.status === "later" ? { title: "Unpin", words: "Puts this page back in the line with the ones that need you.", keys: "Ctrl P" } : { title: "Pin", words: "Takes this page out of the line and keeps it under Pinned, for when you can give it your full attention. Its agent can't put it back.", keys: "Ctrl P" }; onClicked: win.pin() }
+        Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"
+          tip: win.page && win.page.status === "done" ? { title: "Not done", words: "Puts this page back with the ones that need you.", keys: "Ctrl D" } : { title: "Done", words: "You have finished with this page. It moves to Done and the next one opens. Ctrl Z brings it back.", keys: "Ctrl D" }; onClicked: win.done() }
+        Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending > 0; onClicked: win.send() }
+      }
+    }
+
+    Item {
+      id: stage
+      anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? band.width : win.rim; rightMargin: win.rim; bottomMargin: foot.visible ? Math.min(2, win.rim) : win.rim }
+      Rectangle { anchors.fill: parent; color: win.paneFill }
+      Repeater {
+        id: pages
+        model: Loaded { id: liveModel }
+        Reader {
+          required property int key
+          pageId: key
+          win: main
+          anchors.fill: parent
+          current: win.now === key
+          onAsked: function(what, more) {
+            if (!current) return
+            if (what === "find") win.finding = true
+            else if (what === "keys") win.helping = true
+            else if (what === "back") win.travel(-1)
+            else if (what === "forward") win.travel(1)
+            else if (what === "escape") win.bare ? win.bare = false : win.goUp()
+            else if (what === "pull") pull()
+            else if (what === "link") win.act({ do: "link", url: more.url })
+          }
+        }
+      }
+      Text {
+        visible: !win.now
+        anchors.centerIn: parent
+        text: win.pile === "new" ? "Nothing needs you" : win.pile === "sent" ? "No agent has notes to answer" : win.pile === "later" ? "Nothing pinned for your full attention" : "Nothing done yet"
+        color: win.dim; font { family: win.family; pixelSize: 16 }
+      }
+      WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: function(e) { win.pageBy(e.angleDelta.y > 0 ? 1 : -1) } }
+
+      Rectangle {
+        visible: win.model.changed.indexOf(win.now) >= 0
+        anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
+        width: newer.implicitWidth + 32; height: 34; radius: 17; color: win.hot
+        Text { id: newer; anchors.centerIn: parent; text: "The agent rewrote this page · show the new one"; color: win.bg; font { family: win.family; pixelSize: 13; bold: true } }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: win.fresh() }
+      }
+      Rectangle {
+        visible: win.searching
+        anchors { top: parent.top; right: parent.right; margins: 12 }
+        width: 300; height: 42; radius: 6; color: win.trayFill; border { width: 1; color: win.hot }
+        TextField {
+          id: field
+          anchors { fill: parent; margins: 3 }
+          color: win.ink; font { family: win.family; pixelSize: 14 }
+          placeholderText: "Find on this page"; placeholderTextColor: win.dim; background: null
+          onTextChanged: if (win.reader) win.reader.find(text, false)
+          Keys.onPressed: function(e) {
+            if (!win.reader) return
+            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) win.reader.find(text, !!(e.modifiers & Qt.ShiftModifier))
+            else if (e.key === Qt.Key_Escape) { win.searching = false; win.reader.find("", false); win.goIn() }
+            else return
+            e.accepted = true
+          }
+        }
+      }
+    }
+
+    // ---- the foot: what the keys do where the light is now, or what one just did ----
+    Rectangle {
+      id: foot
+      anchors.bottom: parent.bottom
+      width: parent.width; height: win.film || win.bare && !win.said ? 0 : 42
+      visible: height > 0
+      color: win.bg
+      Text {
+        anchors { left: parent.left; right: end.left; leftMargin: 18; rightMargin: 12; verticalCenter: parent.verticalCenter }
+        elide: Text.ElideRight; textFormat: Text.PlainText; font { family: win.family; pixelSize: 12 }
+        color: win.said ? (win.good ? win.hot : win.bad) : win.dim
+        readonly property bool toSend: !!win.page && win.page.unsent > 0
+        text: win.said || (!win.now ? "Tab  next pile   ·   /  find a page"
+          : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   Esc  cards"
+          : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
+      }
+      Row {
+        id: end
+        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+        spacing: 8
+        Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; tip: ({ title: "Undo", words: "Takes back what you just did to this page.", keys: "Ctrl Z" }); onClicked: win.bringBack() }
+        Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
+      }
+    }
+
+    Hearth {
+      win: main; visible: win.rim > 0 && win.now > 0
+      readonly property Item on: belt.currentItem
+      pane: Qt.rect(head.x, head.y, head.width, head.height + stage.height)
+      // Only a card that shows whole in the list is joined to its page. One scrolled out of sight is not.
+      readonly property real cardTop: on ? belt.y + on.y - belt.contentY : 0
+      readonly property real cardLeft: on ? on.x - belt.contentX : 0
+      readonly property bool whole: !!on && (win.wide ? cardTop >= belt.y - 1 && cardTop + on.height <= belt.y + belt.height + 1 : cardLeft >= -1 && cardLeft + on.width <= belt.width + 1)
+      card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
+    }
+    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } onGo: win.goToAgent(); onStay: win.stay(); onBurnt: win.closeSent() }
+    // The mouse's back and forward buttons, over everything that isn't the page itself.
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
+    Zoom { id: zoom1; win: main }
+    Tip { id: tips; win: main }
+    Find { win: main; visible: win.finding; anchors.fill: parent }
+    Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
   }
-  Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } onGo: win.goToAgent(); onStay: win.stay(); onBurnt: win.closeSent() }
-  // The mouse's back and forward buttons, over everything that isn't the page itself.
-  MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
-  Zoom { id: zoom1; win: main }
-  Tip { id: tips; win: main }
-  Find { win: main; visible: win.finding; anchors.fill: parent }
-  Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
 }

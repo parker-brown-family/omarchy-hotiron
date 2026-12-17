@@ -34,7 +34,7 @@ Item {
       anchors.centerIn: parent; spacing: 10
       Mark { visible: root.n > 0; height: 18; anchors.verticalCenter: parent.verticalCenter; body: win.bg; iron: win.bg }
       Text { anchors.verticalCenter: parent.verticalCenter; text: root.busy ? "Sending" : root.n ? "Send " + win.notes(root.n) : "No new notes"; color: root.ready ? win.bg : win.dim; font { family: win.family; pixelSize: 14; bold: root.n > 0 } }
-      Rectangle { visible: root.ready && root.win.width > 620; anchors.verticalCenter: parent.verticalCenter; width: cap.implicitWidth + 12; height: 20; radius: 4; color: win.tint(win.bg, 0.2); border { width: 1; color: win.tint(win.bg, 0.45) }
+      Rectangle { visible: root.ready && root.win.roomW > 620; anchors.verticalCenter: parent.verticalCenter; width: cap.implicitWidth + 12; height: 20; radius: 4; color: win.tint(win.bg, 0.2); border { width: 1; color: win.tint(win.bg, 0.45) }
         Text { id: cap; anchors.centerIn: parent; text: "Ctrl ⇧ ⏎"; color: win.bg; font { family: win.family; pixelSize: 11; bold: true } } }
     }
     MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: root.ready ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (root.ready) { win.tipHide(root); root.clicked() }

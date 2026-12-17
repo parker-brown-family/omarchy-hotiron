@@ -32,7 +32,7 @@ Item {
     var m = media[key]
     if (!m || !m.known) return
     if (!m.file && (m.zoom || m.drag)) { win.tell("That one can't be taken out of its page", false); if (m.zoom) guest("unzoom()") }
-    else if (m.zoom) { var z = view.zoomFactor, p = view.mapToItem(null, m.zoom.x * z, m.zoom.y * z); win.grow(root, { x: p.x, y: p.y, w: m.zoom.w * z, h: m.zoom.h * z }, m.file) }
+    else if (m.zoom) { var z = view.zoomFactor, p = view.mapToItem(win.roomItem, m.zoom.x * z, m.zoom.y * z); win.grow(root, { x: p.x, y: p.y, w: m.zoom.w * z, h: m.zoom.h * z }, m.file) }
     else if (m.drag && held) win.carry(m.file)
     else if (!m.drag) return            // only pressed so far
     delete media[key]
@@ -130,8 +130,12 @@ Item {
 
   WebEngineView {
     id: view
-    anchors.fill: parent
+    // Drawn at the screen's own size whatever the frame's size, so the page stays sharp (Main.qml, ui).
+    width: parent.width * win.ui; height: parent.height * win.ui
+    scale: 1 / win.ui; transformOrigin: Item.TopLeft
     zoomFactor: win.zoom
+    // Ctrl and the wheel over the page are the engine's own: take what it chose, so it is kept and shown.
+    onZoomFactorChanged: if (root.current && Math.abs(zoomFactor - win.zoom) > 0.01) win.zoom = Math.round(zoomFactor * 100) / 100
     backgroundColor: root.given && root.given.kind === "markdown" ? win.bg : "white"  // a page that names no colour is on white paper
     opacity: root.ready ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 140 } }

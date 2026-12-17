@@ -399,6 +399,17 @@ class Window(unittest.TestCase):
         self.assertTrue(lit, "the line runs down the open card's edge")
         self.assertEqual(self.r.complaints(), [], "no binding loop as the window changes shape")
 
+    def test_the_frame_grows_and_shrinks_and_the_page_keeps_its_own_size(self):
+        a = self.r.page("a.html", PLAIN); self.r.cli("add", a, "--ask", "Which one?"); self.r.start("open", a); self.up(a)
+        width = int(self.r.size.split("x")[0])
+        row = lambda: [self.r.pixel(x, 24) for x in range(8, width - 8, 12)]  # across the name and the find button
+        before = row()
+        self.r.xdo("key", "alt+minus"); self.r.xdo("key", "alt+minus"); time.sleep(.8)
+        self.assertNotEqual(row(), before, "the frame is drawn smaller")
+        self.r.xdo("key", "alt+0"); time.sleep(.8)
+        self.assertEqual(row(), before, "and back as it was")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_control_explains_itself_on_a_short_rest_and_goes_when_left(self):
         a = self.r.page("a.html", PLAIN); self.r.cli("add", a, "--ask", "Which one?"); self.r.start("open", a); self.up(a)
         width = int(self.r.size.split("x")[0])
