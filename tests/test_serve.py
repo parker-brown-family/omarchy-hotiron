@@ -3,7 +3,7 @@ import http.client, json, os, sys, tempfile, threading, unittest
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from artifactory.desk import Desk
+from hotiron.desk import Desk
 
 
 class Serve(unittest.TestCase):
@@ -75,6 +75,12 @@ class Serve(unittest.TestCase):
         self.assertEqual(post(ui, here, Origin="http://" + self.host), 404)
         self.assertEqual(post(ui, self.host), 404); self.assertEqual(post("/ui/guess/act", here), 404)
         self.assertEqual(self.desk.store.get(self.id)["status"], "new")
+        self.assertEqual(post(f"/ui/{self.desk.ticket}/act", here), 404, "the ticket in the window's arguments can't act")
+        def hello():
+            c = http.client.HTTPConnection("127.0.0.1", self.desk.http.server_port, timeout=5); self.addCleanup(c.close)
+            c.request("GET", f"/ui/{ticket}/hello", headers={"Host": here}); r = c.getresponse(); return r.status, r.read()
+        ticket = self.desk.ticket; first = hello(); self.assertEqual(first[0], 200); self.assertIn(self.desk.ui.encode(), first[1])
+        self.assertNotEqual(hello()[0], 200, "the ticket works once")
         self.assertEqual(post(ui, here), 200); self.assertEqual(self.desk.store.get(self.id)["status"], "done")
 
 

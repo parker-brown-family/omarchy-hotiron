@@ -1,8 +1,8 @@
 import os, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from artifactory import pages
-from artifactory.store import Store
+from hotiron import pages
+from hotiron.store import Store
 
 NOTE = {"op": "add", "nid": "h-price", "text": "Too high", "title": "Price", "ts": "2026-12-17 10:00"}
 
@@ -37,7 +37,7 @@ class Stack(unittest.TestCase):
         self.assertIsNone(self.s.compose(id))
         self.note(text="And add tax", ts="2026-12-17 10:05")
         m = self.s.compose(id)
-        self.assertIn("And add tax", m["text"]); self.assertNotIn("Too high", m["text"]); self.assertIn("after 1 you already have", m["text"])
+        self.assertIn("And add tax", m["text"]); self.assertNotIn("Too high", m["text"]); self.assertIn("Only what was added since the last send", m["text"])
 
     def test_an_answer_is_handed_over_once(self):
         id = self.s.add(self.page)["id"]

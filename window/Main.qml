@@ -11,11 +11,11 @@ Window {
   visible: true
   width: 1080; height: 1500
   minimumWidth: 420; minimumHeight: 320
-  title: "Artifactory"
+  title: "Hotiron"
   readonly property var main: win     // what the parts are given: inside them "win" is their own
   color: bg
 
-  readonly property string address: Qt.application.arguments[Qt.application.arguments.length - 2]
+  property string address: Qt.application.arguments[Qt.application.arguments.length - 2]  // a ticket at first, good for one use
   readonly property string home: Qt.application.arguments[Qt.application.arguments.length - 1]
   property var model: ({ v: 0, piles: { new: [], sent: [], done: [] }, counts: { new: 0, sent: 0, done: 0 }, changed: [], wanted: null, now: 0,
     theme: { background: "#14161c", foreground: "#cdd1d8", muted: "#8a8f99", accent: "#dcb468", red: "#d9636c" } })
@@ -47,8 +47,9 @@ Window {
   readonly property int glowRoom: 26
 
   property alias zoom: kept.zoom
-  readonly property bool folded: kept.belt === "folded" || kept.belt === "" && height < 900
-  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property string belt: "" }
+  readonly property bool wide: width > height * 1.15 && width >= 1000   // then the stack is a spine down the left
+  readonly property bool folded: kept.belt === "folded" || kept.belt === "" && !wide && height < 900
+  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property string belt: ""; property real spine: 330 }
   WebEngineProfilePrototype {
     id: storage
     storageName: "pages"
@@ -75,7 +76,9 @@ Window {
   function watch() {
     request("GET", "state?v=" + model.v, null, function(r) {
       if (!r) return again.start()
+      if (r.same) return Qt.callLater(watch)
       var wanted = r.wanted && (!model.wanted || r.wanted[0] !== model.wanted[0]) ? r.wanted[1] : 0, first = model.v === 0
+      if (r.late && (!model.late || r.late.id !== model.late.id)) tell(r.late.said, false)
       model = r
       if (wanted) { finding = helping = false; show(wanted, true) }
       else if (first && cards.length) show(cards[0].id)
@@ -85,13 +88,23 @@ Window {
   Timer { id: again; interval: 500; onTriggered: win.watch() }
   function act(a, then) {
     request("POST", "act", a, function(r) {
-      r = r || { failed: true, said: "Artifactory stopped answering", good: false }
+      r = r || { failed: true, said: "Hotiron stopped answering", good: false }
       if (r.said) tell(r.said, r.good)
       if (r.show) show(r.show, true)
       if (then) then(r)
     })
   }
-  Component.onCompleted: { profile = storage.instance(); keys.forceActiveFocus(); watch() }
+  Component.onCompleted: {
+    profile = storage.instance(); keys.forceActiveFocus()
+    request("GET", "hello", null, function(r) { if (!r || !r.address) return tell("Something else used this window's ticket first. Close it and open it again", false); address = r.address; watch() })
+  }
+  // The window standing still is written down, with what the machine was doing.
+  Timer {
+    property real due: 0
+    interval: 500; repeat: true; running: win.active
+    onRunningChanged: due = 0
+    onTriggered: { var now = Date.now(); if (due && now - due > 900) win.act({ do: "slow", id: win.now, ms: now - due }); due = now + interval }
+  }
 
   // ---- which pile, which project, which card ----
   property string pile: "new"
@@ -119,7 +132,12 @@ Window {
   function pileOf(id) { for (var k of ["new", "sent", "done"]) if (model.piles[k].some(function(p) { return p.id === id })) return k; return pile }
   // `into` puts the keyboard in the page; without it the light stays on the belt.
   function show(id, into) {
-    if (live.indexOf(id) < 0) live = [id].concat(live).slice(0, 5)
+    if (live.indexOf(id) < 0) {
+      live.slice(4).forEach(function(old) { act({ do: "shut", id: old }) })
+      live = [id].concat(live).slice(0, 5)
+    }
+    if (id !== trail[spot]) { trail = trail.slice(0, spot + 1).concat(id).slice(-60); spot = trail.length - 1 }
+    sent.out()
     var k = pileOf(id)
     if (k !== pile) { pile = k; project = "" }
     if (project && !cards.some(function(p) { return p.id === id })) project = ""
@@ -127,13 +145,26 @@ Window {
     searching = false
     if (into) goIn(); else keys.forceActiveFocus()
   }
+  // The pages you were on, in order. A page that is done or sent is still there to go back to.
+  property var trail: []
+  property int spot: -1
+  function travel(by) {
+    var to = !now && by < 0 ? spot : spot + by  // nothing open: back is the one you just closed
+    while (to >= 0 && to < trail.length && !known(trail[to])) to += by
+    if (to < 0 || to >= trail.length) return tell(by < 0 ? "That is the first page you opened" : "That is the last page you opened", true)
+    spot = to; show(trail[to], true)
+  }
+  function known(id) { return ["new", "sent", "done"].some(function(k) { return model.piles[k].some(function(p) { return p.id === id }) }) }
   function goIn() { if (reader) reader.take() }
+  function stay() { sent.out(); goIn() }
   function goUp() { searching = false; keys.forceActiveFocus() }
   function step(by, into) { var s = cards; if (s.length) show(s[Math.max(0, Math.min(s.length - 1, index + by))].id, into) }
   function pick(k) { pile = k; project = ""; if (cards.length) show(cards[0].id); else { now = 0; keys.forceActiveFocus() } }
   // Answered or done: on to the next one that needs you, the keyboard where it was.
   function onward(from, into) {
-    var i = cards.findIndex(function(p) { return p.id === from }), rest = cards.filter(function(p) { return p.id !== from })
+    var i = cards.findIndex(function(p) { return p.id === from })
+    if (i < 0) i = wasAt
+    var rest = cards.filter(function(p) { return p.id !== from })
     if (rest.length) show(rest[Math.min(Math.max(i, 0), rest.length - 1)].id, into)
     else if (project) { project = ""; onward(from, into) }
     else { now = 0; keys.forceActiveFocus() }
@@ -144,10 +175,20 @@ Window {
     var r = reader, id = now, into = at === "page"
     if (!r || sending) return
     sending = true
-    r.snapshot(function(state) {
-      act({ do: "send", id: id, state: state }, function(got) { sending = false; if (!got.failed && now === id && pile === "new") onward(id, into) })
-    })
+    wasAt = Math.max(0, index)
+    var title = page ? page.title : ""
+    r.finish(function() { r.snapshot(function(state) {
+      act({ do: "send", id: id, state: state }, function(got) {
+        sending = false
+        if (got.failed || now !== id) return
+        got.title = title; sentInto = into; sent.light(got); keys.forceActiveFocus()
+      })
+    }) })
   }
+  property int wasAt: 0
+  property bool sentInto: false
+  function closeSent() { var id = now; sent.out(); onward(id, sentInto) }
+  function goToAgent() { var id = now; act({ do: "go", id: id }, function() {}); closeSent() }
   property int undo: 0
   function done() {
     var id = now, into = at === "page"
@@ -178,8 +219,12 @@ Window {
   Shortcut { sequences: ["Ctrl+Z"]; enabled: win.undo > 0 && win.said !== ""; onActivated: win.bringBack() }
   Shortcut { sequences: ["Ctrl+K"]; onActivated: { win.helping = false; win.finding = !win.finding } }
   Shortcut { sequences: ["F1"]; onActivated: { win.finding = false; win.helping = !win.helping } }
-  Shortcut { sequences: ["Ctrl+Tab", "Alt+Right", "Ctrl+PgDown"]; onActivated: win.step(1, true) }
-  Shortcut { sequences: ["Ctrl+Shift+Tab", "Alt+Left", "Ctrl+PgUp"]; onActivated: win.step(-1, true) }
+  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible; onActivated: win.page && win.page.unsent > 0 || win.reader && win.reader.focused ? win.send() : win.tell("No new notes to send", true) }
+  Shortcut { sequences: ["Alt+Left"]; onActivated: win.travel(-1) }
+  Shortcut { sequences: ["Alt+Right"]; onActivated: win.travel(1) }
+  Shortcut { sequences: ["Ctrl+G"]; enabled: win.now > 0; onActivated: win.act({ do: "go", id: win.now }) }
+  Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: win.step(1, true) }
+  Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: win.step(-1, true) }
   Shortcut { sequences: ["Ctrl+R", "F5"]; onActivated: win.fresh() }
   Shortcut { sequences: ["Ctrl+F"]; enabled: win.now > 0; onActivated: { win.searching = true; field.forceActiveFocus(); field.selectAll() } }
   Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: win.zoom = Math.min(3, Math.round(win.zoom * 10 + 1) / 10) }
@@ -200,12 +245,17 @@ Window {
     focus: true
     Keys.onPressed: function(e) {
       var k = e.key
-      if (win.helping) { if (k === Qt.Key_Escape) win.helping = false; else if (k === Qt.Key_Down || k === Qt.Key_Up) help.scroll(k === Qt.Key_Down ? 60 : -60) }
+      if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
+      else if (win.helping) { if (k === Qt.Key_Escape) win.helping = false; else if (k === Qt.Key_Down || k === Qt.Key_Up) help.scroll(k === Qt.Key_Down ? 60 : -60) }
       else if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
+      else if (win.wide && (k === Qt.Key_Down || k === Qt.Key_J)) win.step(1)
+      else if (win.wide && (k === Qt.Key_Up || k === Qt.Key_K)) win.step(-1)
+      else if (win.wide && (k === Qt.Key_Right || k === Qt.Key_L)) win.goIn()
       else if (k === Qt.Key_Right || k === Qt.Key_L) win.step(1)
       else if (k === Qt.Key_Left || k === Qt.Key_H) win.step(-1)
       else if (k === Qt.Key_Down || k === Qt.Key_J) win.goIn()
-      else if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat) win.page && win.page.unsent ? win.send() : win.goIn() }
+      else if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat) win.goIn() }
+      else if (k === Qt.Key_Question) win.helping = true
       else if (k === Qt.Key_Space) { if (!e.isAutoRepeat) win.done() }
       else if (k === Qt.Key_Tab || k === Qt.Key_Backtab) { var all = ["new", "sent", "done"]; win.pick(all[(all.indexOf(win.pile) + (k === Qt.Key_Tab ? 1 : 2)) % 3]) }
       else if (k === Qt.Key_Slash) win.finding = true
@@ -232,16 +282,22 @@ Window {
   // ---- the band: what there is ----
   Rectangle {
     id: band
-    width: parent.width
+    width: win.wide ? (visible ? Math.max(260, Math.min(win.width * 0.45, kept.spine)) : 0) : parent.width
     visible: !win.bare && !win.film
-    height: visible ? belt.y + belt.height : 0
+    height: !visible ? 0 : win.wide ? parent.height - foot.height : belt.y + belt.height
     color: win.bandFill
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.line }
+    Rectangle { anchors.bottom: parent.bottom; visible: !win.wide; width: parent.width; height: 1; color: win.line }
+    Rectangle { anchors.right: parent.right; visible: win.wide; width: 1; height: parent.height; color: win.line }
+    MouseArea { // drag the spine's edge
+      visible: win.wide; z: 5; anchors.right: parent.right; width: 7; height: parent.height; cursorShape: Qt.SizeHorCursor
+      onPositionChanged: function(e) { kept.spine = Math.max(260, Math.min(win.width * 0.45, mapToItem(win.contentItem, e.x, 0).x)) }
+    }
 
-    Text { id: name; x: 16; y: 14; text: "ARTIFACTORY"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.6; bold: true } }
+    Mark { id: mark; x: 16; y: 11; height: 22; body: win.ink; iron: win.hot }
+    Text { id: name; x: mark.x + mark.width + 10; y: 14; text: "HOTIRON"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.6; bold: true } }
     Text {
       anchors { left: name.right; leftMargin: 14; right: tools.left; rightMargin: 12; baseline: name.baseline }
-      elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 13 }
+      visible: !win.wide; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 13 }
       text: [win.model.counts.new + (win.model.counts.new === 1 ? " needs you" : " need you"), win.model.counts.sent ? win.model.counts.sent + " with an agent" : ""].filter(Boolean).join(" · ")
     }
     Row {
@@ -257,51 +313,37 @@ Window {
       width: parent.width; height: win.folded ? 0 : 30; visible: !win.folded
       leftMargin: 16; rightMargin: 16
       orientation: ListView.Horizontal; spacing: 6
-      model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "sent", name: "With the agent", n: win.model.counts.sent }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.projects)
-      delegate: Item {
-        id: chip
-        required property var modelData
-        required property int index
-        readonly property bool on: modelData.pile ? win.pile === modelData.pile : win.project === modelData.name
-        width: box.width + (modelData.pile === "done" && win.projects.length ? 14 : 0); height: 30
-        Rectangle {
-          id: box
-          width: words.implicitWidth + 24; height: 30; radius: 5
-          color: chip.on ? win.paneFill : over.hovered ? win.rowFill : "transparent"
-          border { width: 1; color: chip.on ? win.phosphorFaint : win.line }
-          opacity: chip.on || over.hovered ? 1 : 0.7
-          Row {
-            id: words
-            anchors.centerIn: parent
-            spacing: 8
-            Text { text: chip.modelData.name; textFormat: Text.PlainText; color: win.ink; font { family: win.family; pixelSize: 12; bold: chip.on } }
-            Text { text: chip.modelData.n; color: chip.modelData.n ? win.hot : win.dim; font { family: win.family; pixelSize: 12 } }
-          }
-          HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-          TapHandler { onTapped: if (chip.modelData.pile) win.pick(chip.modelData.pile); else { win.project = chip.on ? "" : chip.modelData.name; if (win.index < 0 && win.cards.length) win.show(win.cards[0].id) } }
-        }
-      }
+      model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "sent", name: win.wide ? "With agent" : "With the agent", n: win.model.counts.sent }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.wide ? [] : win.projects)
+      delegate: Chip { win: main; last: modelData.pile === "done" && win.projects.length > 0 }
+    }
+    ListView {
+      id: tribes
+      x: 0; y: 86; z: 1; width: parent.width; height: visible ? 30 : 0; visible: win.wide && !win.folded && win.projects.length > 0
+      leftMargin: 16; rightMargin: 16; clip: true
+      orientation: ListView.Horizontal; spacing: 6; model: visible ? win.projects : []
+      delegate: Chip { win: main }
     }
     // Taller than its row by the reach of the glow, which would otherwise be cut off.
     ListView {
       id: belt
-      y: (win.folded ? 48 : 88) - win.glowRoom
-      width: parent.width; height: (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
-      leftMargin: 16; rightMargin: 16
-      orientation: ListView.Horizontal; spacing: 8; clip: true
+      y: win.wide ? (win.folded ? 48 : tribes.visible ? 126 : 88) : (win.folded ? 48 : 88) - win.glowRoom
+      x: win.wide ? 16 : 0
+      width: win.wide ? parent.width - 30 : parent.width; height: win.wide ? parent.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
+      leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; topMargin: win.wide ? 8 : 0; bottomMargin: win.wide ? 20 : 0
+      orientation: win.wide ? ListView.Vertical : ListView.Horizontal; spacing: 8; clip: true
       model: win.cards
       currentIndex: win.index
-      highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: width - 40; highlightRangeMode: ListView.ApplyRange
-      delegate: Card { win: main; height: belt.height }
-      WheelHandler { orientation: Qt.Vertical; onWheel: function(e) { belt.contentX = Math.max(-16, Math.min(Math.max(-16, belt.contentWidth - belt.width + 16), belt.contentX - e.angleDelta.y)) } }
+      highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: (win.wide ? height : width) - 40; highlightRangeMode: ListView.ApplyRange
+      delegate: Card { win: main; width: win.wide ? belt.width : 226; height: win.wide ? (win.folded ? 46 : 116) : belt.height }
+      WheelHandler { enabled: !win.wide; orientation: Qt.Vertical; onWheel: function(e) { belt.contentX = Math.max(-16, Math.min(Math.max(-16, belt.contentWidth - belt.width + 16), belt.contentX - e.angleDelta.y)) } }
     }
   }
 
   // ---- the open card: what it asks of you, and the way out ----
   Rectangle {
     id: head
-    anchors.top: band.bottom
-    width: parent.width; height: band.visible && win.page ? Math.max(48, ask.implicitHeight + 22) : 0
+    x: win.wide ? band.width : 0; y: win.wide ? 0 : band.height
+    width: parent.width - x; height: band.visible && win.page ? Math.max(56, ask.implicitHeight + 22) : 0
     visible: height > 0
     color: win.paneFill
     Text { id: word; visible: !!ask.text; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } text: "FOR YOU"; color: win.hot; font { family: win.family; pixelSize: 11; letterSpacing: 1.4; bold: true } }
@@ -317,19 +359,14 @@ Window {
       id: way
       anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
       spacing: 8
-      Pill { win: main; label: win.page && win.page.status === "done" ? "not done" : "done"; onClicked: win.done() }
-      Pill {
-        readonly property int n: win.page ? win.page.unsent : 0
-        win: main; strong: n > 0; enabled: n > 0 && !win.sending
-        label: win.sending ? "sending" : n ? "⏎  send " + win.notes(n) : "no new notes"
-        onClicked: win.send()
-      }
+      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"; onClicked: win.done() }
+      Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending; onClicked: win.send() }
     }
   }
 
   Item {
     id: stage
-    anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right }
+    anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? band.width : 0 }
     Rectangle { anchors.fill: parent; color: win.paneFill }
     Repeater {
       id: pages
@@ -342,7 +379,10 @@ Window {
         current: win.now === key
         onAsked: function(what, more) {
           if (!current) return
-          if (what === "send") win.send()
+          if (what === "find") win.finding = true
+          else if (what === "keys") win.helping = true
+          else if (what === "back") win.travel(-1)
+          else if (what === "forward") win.travel(1)
           else if (what === "escape") win.bare ? win.bare = false : win.goUp()
           else if (what === "pull") pull()
           else if (what === "link") win.act({ do: "link", url: more.url })
@@ -402,8 +442,8 @@ Window {
       color: win.said ? (win.good ? win.hot : win.bad) : win.dim
       readonly property bool toSend: !!win.page && win.page.unsent > 0
       text: win.said || (!win.now ? "Tab  next pile   ·   /  find a page"
-        : win.at === "page" ? (toSend ? "Enter  send   ·   " : "") + "Esc  belt   ·   Alt ←  →  page   ·   Ctrl D  done   ·   Ctrl F  find words"
-        : "←  →  card   ·   " + (toSend ? "Enter  send   ·   ↓  read" : "Enter  read") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
+        : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   Esc  cards"
+        : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
     }
     Row {
       id: end
@@ -414,6 +454,9 @@ Window {
     }
   }
 
+  Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } onGo: win.goToAgent(); onStay: win.stay(); onBurnt: win.closeSent() }
+  // The mouse's back and forward buttons, over everything that isn't the page itself.
+  MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
   Find { win: main; visible: win.finding; anchors.fill: parent }
   Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
 }

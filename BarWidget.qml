@@ -33,7 +33,7 @@ Panel {
     active: root.waiting > 0
     horizontalMargin: 8.75
     verticalPadding: 8.75
-    tooltipText: "Artifactory"
+    tooltipText: "Hotiron"
     onPressed: function(b) { if (root.service) root.service.open() }
   }
 }

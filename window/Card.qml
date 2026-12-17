@@ -10,12 +10,11 @@ Item {
   readonly property bool lit: on && win.at === "belt"
   readonly property bool small: win.folded
   readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "with " + (modelData.agent || "the agent") : modelData.opened ? "opened" : "new"
-  width: 226
   z: on ? 1 : 0
   Rectangle {
     id: box
-    y: win.glowRoom + (slot.on ? 0 : 4)
-    width: parent.width; height: slot.height - win.glowRoom - (slot.on ? 0 : 8)
+    y: win.wide ? 0 : win.glowRoom + (slot.on ? 0 : 4)
+    width: parent.width; height: win.wide ? slot.height : slot.height - win.glowRoom - (slot.on ? 0 : 8)
     radius: 6
     color: slot.on ? win.paneFill : win.cardFill
     gradient: slot.lit ? warm : null
@@ -25,7 +24,7 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 160 } }
     Glow { win: slot.win; lit: slot.lit; kin: slot.on }
     // Square at the foot, so the open card has no edge against the page's own row.
-    Rectangle { visible: slot.on; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: parent.border.width; rightMargin: parent.border.width } height: 8; color: win.paneFill }
+    Rectangle { visible: slot.on && !win.wide; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: parent.border.width; rightMargin: parent.border.width } height: 8; color: win.paneFill }
     Rectangle { visible: slot.on || !slot.modelData.opened; width: parent.width; height: 3; radius: 2; color: win.hot }
     Text {
       id: where

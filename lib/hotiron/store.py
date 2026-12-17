@@ -6,7 +6,7 @@ A page is `new` until you answer it, `sent` while its agent has your notes, and
 import hashlib, json, os, re, sqlite3, subprocess, time
 from pathlib import Path
 
-from . import pages
+from . import doors, pages
 
 SCHEMA = """
 create table if not exists pages (
@@ -16,11 +16,14 @@ create table if not exists pages (
   folder text not null default '', status text not null default 'new' check (status in ('new','sent','done')),
   added real not null, changed real not null, opened real, sent real, done real,
   authored text not null default '', stamp text not null default '', sent_notes text not null default '[]',
-  notes integer not null default 0, unsent integer not null default 0);
+  notes integer not null default 0, unsent integer not null default 0,
+  seat text not null default '', pid integer not null default 0, pid_started text not null default '');
 create table if not exists sends (
   id integer primary key, page integer not null, text text not null, made real not null,
-  state text not null default 'waiting' check (state in ('waiting','delivered','held')), via text not null default '', at real);
+  state text not null default 'waiting', via text not null default '', at real);  -- waiting, queued at a door, held for the agent's next look, delivered
 create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
+create table if not exists attention (page integer not null, part text not null, title text not null default '', words integer not null default 0,
+  seen integer not null default 0, wrote integer not null default 0, at real not null, primary key (page, part));
 create virtual table if not exists words using fts5(title, ask, project, body, path, tokenize='unicode61 remove_diacritics 2');
 """
 
@@ -46,11 +49,11 @@ def project_of(path):
 
 def whoami(env=os.environ):
     """The agent running this command, as far as its own environment says."""
-    agent = env.get("ARTIFACTORY_AGENT") or ("Claude" if env.get("CLAUDECODE") else
+    agent = env.get("HOTIRON_AGENT") or ("Claude" if env.get("CLAUDECODE") else
             "Codex" if any(k.startswith("CODEX_") for k in env) else "Gemini" if env.get("GEMINI_CLI") else
             "OpenCode" if env.get("OPENCODE") else "")
     return {"agent": agent, "session": env.get("CLAUDE_CODE_SESSION_ID") or env.get("CODEX_THREAD_ID") or "",
-            "pane": env.get("TD_PANE_ID") or "", "window": env.get("TD_SESSION") or ""}
+            "pane": env.get("TD_PANE_ID") or "", "window": env.get("TD_SESSION") or "", "seat": json.dumps(doors.seat(env)) if doors.seat(env) else ""}
 
 
 def note_key(nid, n):
@@ -66,6 +69,26 @@ class Store:
         self.db.execute("pragma journal_mode=wal")
         self.db.execute("pragma synchronous=normal")  # a power cut may take the last moment, never the list
         self.db.executescript(SCHEMA)
+        self.catch_up()
+
+    def catch_up(self):
+        """A list made by an earlier version gets what was added since."""
+        have = {r[1] for r in self.db.execute("pragma table_info(pages)")}
+        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''")):
+            if name not in have:
+                try:
+                    self.db.execute(f"alter table pages add column {name} {kind}")
+                except sqlite3.OperationalError as e:
+                    if "duplicate" not in str(e):
+                        raise  # another command added it in the same instant
+        if "check (state" in self.one("select sql from sqlite_master where name='sends'")["sql"]:
+            self.db.execute("begin immediate")
+            if "check (state" in self.one("select sql from sqlite_master where name='sends'")["sql"]:
+                self.db.execute("alter table sends rename to sends_before")
+                self.db.execute("create table sends (id integer primary key, page integer not null, text text not null, made real not null, state text not null default 'waiting', via text not null default '', at real)")
+                self.db.execute("insert into sends select id,page,text,made,state,via,at from sends_before")
+                self.db.execute("drop table sends_before")
+            self.db.execute("commit")
 
     def version(self):
         return self.db.execute("pragma data_version").fetchone()[0]
@@ -161,7 +184,7 @@ class Store:
         if not path.is_file():
             raise ValueError(f"{path}: no such file")
         if path.suffix.lower() not in pages.HTML | pages.MARKDOWN:
-            raise ValueError(f"{path.name}: Artifactory takes HTML and Markdown pages")
+            raise ValueError(f"{path.name}: Hotiron takes HTML and Markdown pages")
         now, page = time.time(), self.find(path)
         who = {k: v for k, v in (who or {}).items() if v}
         if page is None:
@@ -196,7 +219,7 @@ class Store:
 
     def forget(self, id):
         """Off the list. The file stays where it is."""
-        for sql in ("delete from pages where id=?", "delete from words where rowid=?", "delete from sends where page=?", "delete from listeners where page=?"):
+        for sql in ("delete from pages where id=?", "delete from words where rowid=?", "delete from sends where page=?", "delete from listeners where page=?", "delete from attention where page=?"):
             self.db.execute(sql, (id,))
 
     def listing(self, tab="new", query="", most=300):
@@ -245,10 +268,12 @@ class Store:
             lines.append("")
         if not keys:
             return None
-        older = len(seen & {note_key(k, n) for k, v in notes.items() for n in v})
+        older = 0 if every else len(seen & set(self.keys(notes, concurs)))
         where = "the line in that file where the passage starts" if page["kind"] == "markdown" else "an element id in that file"
-        head = [f"NOTES — {page['path']}",
-                f"{len(keys)} " + ("in all" if every else "new") + (f", after {older} you already have" if older else "") + f". Each [anchor] is {where}.", ""]
+        head = [f"NOTES — {page['path']}", f"{len(keys)} {'in all' if every else 'new'}. Each [anchor] is {where}."]
+        if older:
+            head.append(f"Only what was added since the last send. The earlier ones ({older}) haven't changed, so carry on with them and take this on top.")
+        head.append("")
         return {"text": "\n".join(head + lines).rstrip() + "\n", "keys": keys}
 
     def send(self, id, text, keys):
@@ -289,6 +314,24 @@ class Store:
         return [dict(r) for r in self.db.execute("select distinct p.* from pages p join sends x on x.page=p.id "
                                                  "where x.state='held' or x.state='waiting' and x.made<?", (time.time() - 10,))]
 
+    def move(self, send_id, old, new, via=None):
+        """One step for one answer. False when somebody else moved it first."""
+        return self.db.execute("update sends set state=?,at=?,via=coalesce(?,via) where id=? and state=?", (new, time.time(), via, send_id, old)).rowcount == 1
+
     def hold(self, send_id):
         """Nobody took it: keep it for the agent's next look. False when it was taken after all."""
-        return self.db.execute("update sends set state='held',at=? where id=? and state='waiting'", (time.time(), send_id)).rowcount == 1
+        return self.move(send_id, "waiting", "held")
+
+    def queued(self):
+        return [dict(r) for r in self.db.execute("select id,page,text,via,made from sends where state='queued'")]
+
+    # ---- where the person's time went ----
+    def attend(self, id, parts):
+        """Seconds a passage was on screen while they were there, and seconds they spent writing on it."""
+        for part, p in parts.items():
+            self.db.execute("insert into attention values(?,?,?,?,?,?,?) on conflict(page,part) do update set title=excluded.title, words=excluded.words, "
+                            "seen=seen+excluded.seen, wrote=wrote+excluded.wrote, at=excluded.at",
+                            (id, str(part)[:200], str(p.get("title") or "")[:200], int(p.get("words") or 0), max(0, min(3600, int(p.get("seen") or 0))), max(0, min(3600, int(p.get("wrote") or 0))), time.time()))
+
+    def attention(self, id):
+        return [dict(r) for r in self.db.execute("select * from attention where page=? order by seen desc", (id,))]

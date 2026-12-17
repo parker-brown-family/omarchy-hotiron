@@ -18,6 +18,11 @@ Item {
   visible: current
 
   signal asked(string what, var more)
+  property var bits: ({})             // a pasted picture arrives in parts
+  function guest(code, then) { if (ready) view.runJavaScript("hotiron." + code, WebEngineScript.ApplicationWorld, then || function() {}); else if (then) then(null) }
+  // A note still being written goes in first, and gets a moment to reach the file.
+  function finish(then) { guest("finish()", function() { settle.then = then; settle.restart() }) }
+  Timer { id: settle; property var then: null; interval: 250; onTriggered: { var f = then; then = null; if (f) f() } }
 
   function load() {
     ready = false
@@ -55,7 +60,7 @@ Item {
     var nonce = given.nonce
     var got = function(s) { var v = null; try { v = JSON.parse(s); if (v) v.at = [nonce, ++root.looks] } catch (e) {} then(v, s) }
     if (ask[given.kind]) view.runJavaScript(ask[given.kind], WebEngineScript.MainWorld, got)
-    else view.runJavaScript("artifactory.pull()", WebEngineScript.ApplicationWorld, got)
+    else view.runJavaScript("hotiron.pull()", WebEngineScript.ApplicationWorld, got)
   }
   function pull(then) {
     if (!given || given.kind === "brief") return then ? then() : undefined
@@ -68,13 +73,20 @@ Item {
   Timer { interval: 900; repeat: true; running: root.ready; onTriggered: if (root.current) root.pull() }
   onCurrentChanged: {
     if (current) view.lifecycleState = WebEngineView.LifecycleState.Active
-    else { wanted = false; photograph(); pull() }
+    else { wanted = false; pull(function() { if (!root.current) { root.guest("rest()"); asleep.restart() } }) }
   }
+  // Left behind: its sound and film stop, and then so does the rest of it, until you come back.
+  Timer { id: asleep; interval: 2000; onTriggered: if (!root.current) view.lifecycleState = WebEngineView.LifecycleState.Frozen }
   function take() { wanted = true; if (ready) view.forceActiveFocus() }
   function find(text, back) { view.findText(text, back ? WebEngineView.FindBackward : 0) }
   function photograph() {
-    if (ready && view.width > 0)
+    // Reading pixels back off a busy graphics card stops the window, so once for each version of a page, and never over a film.
+    if (!ready || view.width <= 0 || !given.photograph) return
+    guest("playing()", function(on) {
+      if (on || !root.current) return
+      given.photograph = false
       view.grabToImage(function(shot) { shot.saveToFile(win.home + "/thumbs/" + root.pageId + ".png") }, Qt.size(300, Math.round(300 * view.height / view.width)))
+    })
   }
   Timer { id: portrait; interval: 1800; onTriggered: if (root.current) root.photograph() }
 
@@ -118,6 +130,18 @@ Item {
       try { var m = JSON.parse(text.slice(root.given.nonce.length)) } catch (e) { return }
       if (m.what === "up") { root.ready = true; if (root.current && root.wanted) root.take(); return }
       if (m.what === "touch") { root.touched = Date.now(); return }
+      if (m.what === "attend") { win.act({ do: "attend", id: root.pageId, parts: m.parts }); return }
+      if (m.what === "picture") {
+        var got = root.bits[m.key] = root.bits[m.key] || []
+        got[m.n] = m.part
+        if (got.filter(function(x) { return x !== undefined }).length < m.of) return
+        delete root.bits[m.key]
+        win.act({ do: "picture", id: root.pageId, data: got.join("") }, function(r) {
+          root.guest("pasted(" + JSON.stringify(m.key) + "," + JSON.stringify(r.path || "") + ")")
+          if (r.path) win.tell("Picture kept with your note", true)
+        })
+        return
+      }
       root.asked(m.what, m)
     }
   }

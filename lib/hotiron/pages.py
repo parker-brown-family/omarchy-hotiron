@@ -3,8 +3,8 @@
 Four kinds of page:
   brief     built by the briefing skill; its own script saves through serve.py
   kit       carries the notes kit but no save service of its own; we save for it
-  plain     any other HTML; Artifactory draws the notes layer and adds the islands
-  markdown  notes are kept beside Artifactory's list, never in the file
+  plain     any other HTML; Hotiron draws the notes layer and adds the islands
+  markdown  notes are kept beside Hotiron's list, never in the file
 
 Writing follows notes format 1 (agent-skills, decision-brief/fixtures/notes-format):
 at most three regions of the file change, and every other byte is carried over.
@@ -251,7 +251,7 @@ def diff(before, after):
 
 def state_home():
     home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
-    return (home if home.is_absolute() else Path.home() / ".local/state") / "artifactory"
+    return (home if home.is_absolute() else Path.home() / ".local/state") / "hotiron"
 
 
 def keep_copy(path, raw, most=8):

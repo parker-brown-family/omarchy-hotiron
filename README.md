@@ -1,8 +1,8 @@
-# Artifactory
+# Hotiron
 
-Your agents make pages: briefs, reports, plans, comparisons. Artifactory is where you read them. Write on a page, press **Enter**, and your notes go back to the agent that made it.
+Your agents make pages: briefs, reports, plans, comparisons. Hotiron is where you read them. Write on a page, press **Enter**, and your notes go back to the agent that made it.
 
-![A page open in Artifactory, with the belt of waiting pages above it](docs/img/page.webp)
+![A page open in Hotiron, with the belt of waiting pages above it](docs/img/page.webp)
 
 Every page an agent hands you waits on the belt until you answer it or call it done. Your notes are saved into the HTML file as you write them, so they are there tomorrow, in any browser and for any agent.
 
@@ -11,13 +11,13 @@ It is a plugin for [Omarchy](https://omarchy.org), and it wears the theme you ar
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/parker-brown-family/omarchy-artifactory --enable
+omarchy plugin add https://github.com/parker-brown-family/omarchy-hotiron --enable
 ```
 
 Then paste this to Claude Code, Codex or whichever agent you use:
 
 ```text
-Read ~/.config/omarchy/plugins/brownfamilysports.artifactory/skill/setup.md and set Artifactory up for me.
+Read ~/.config/omarchy/plugins/brownfamilysports.hotiron/skill/setup.md and set Hotiron up for me.
 ```
 
 It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and asks whether HTML files should open here instead of your browser. Websites stay in your browser.
@@ -39,23 +39,23 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 - **HTML** is drawn by Chromium's engine: scripts, animation, WebGL, MP4 (H.264), WebM and AV1 video, MP3, AAC, Opus, Vorbis, FLAC and WAV sound. H.265 is not supported.
 - **A brief made with the [briefing skill](https://github.com/parker-brown-family/agent-skills)** keeps its own note buttons and saves straight into its file.
 - **Any other HTML page** takes notes too: point at a passage and press **+**, or select words.
-- **Markdown** is drawn in your theme's colours. Notes on it are kept in Artifactory, with line numbers, and your `.md` file is never changed.
+- **Markdown** is drawn in your theme's colours. Notes on it are kept in Hotiron, with line numbers, and your `.md` file is never changed.
 
 ## How your notes reach the agent
 
-The agent hands a page over with `artifactory add PAGE --wait` and leaves that running in the background. When you press Enter the command ends with your notes as its output, which wakes the agent. Claude Code works this way today.
+The agent hands a page over with `hotiron add PAGE --wait` and leaves that running in the background. When you press Enter the command ends with your notes as its output, which wakes the agent. Claude Code works this way today.
 
-When no agent is waiting, the window says so and puts your notes on the clipboard. They are also kept for the agent's next `artifactory news`.
+When no agent is waiting, the window says so and puts your notes on the clipboard. They are also kept for the agent's next `hotiron news`.
 
 ## What a page can do
 
 A page can show the files beside it and load things from the web, as in a browser. It can't read your files, use your camera, microphone or location, start a program, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
 
-Artifactory itself sends nothing anywhere. The list is in `~/.local/state/artifactory`, with the last eight versions of each page it wrote notes into.
+Hotiron itself sends nothing anywhere. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 
 ## Settings
 
-It opens on the upright monitor when you have one. To open it wherever you are, put this in `~/.config/artifactory/config.toml`:
+It opens on the upright monitor when you have one. To open it wherever you are, put this in `~/.config/hotiron/config.toml`:
 
 ```toml
 screen = "here"
@@ -64,11 +64,11 @@ screen = "here"
 ## Removing it
 
 ```bash
-artifactory setup --undo
+hotiron setup --undo
 ```
 
 ```bash
-omarchy plugin remove brownfamilysports.artifactory
+omarchy plugin remove brownfamilysports.hotiron
 ```
 
 Your notes stay in your pages.

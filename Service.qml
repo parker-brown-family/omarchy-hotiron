@@ -2,19 +2,25 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Keeps the launcher entry in place and knows how many pages are waiting, from a
-// file the stack writes. The window is a program of its own: nothing else of this
-// runs while it is shut.
+// Starts the window, keeps the launcher entry in place, and knows how many pages are
+// waiting, from a file the stack writes. Nothing else of this runs while the window is shut.
 Item {
   id: root
   property var shell: null
   property var manifest: null
   readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^(file|qs):\/\//, "").replace(/\/$/, ""))
-  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/artifactory"
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/hotiron"
   property int waiting: -1  // not known yet
 
-  function open() { Quickshell.execDetached([pluginDir + "/bin/artifactory"]) }
-  Component.onCompleted: Quickshell.execDetached([pluginDir + "/bin/artifactory", "setup", "--quiet"])
+  // The window's own process, a child of this shell: that is how Terminal Delight knows
+  // the notes came from here and not from some program using the name.
+  Process { id: reader }
+  function open(id) {
+    if (reader.running) { Quickshell.execDetached([pluginDir + "/bin/hotiron"]); return }
+    reader.command = [pluginDir + "/bin/hotiron", "window"].concat(/^\d+$/.test(id || "") ? [id] : [])
+    reader.running = true
+  }
+  Component.onCompleted: Quickshell.execDetached([pluginDir + "/bin/hotiron", "setup", "--quiet"])
 
   FileView {
     id: count
@@ -27,8 +33,10 @@ Item {
   }
   Timer { id: later; interval: 5000; onTriggered: count.reload() }
 
+  // Nothing here may lead to a send: any program can call these.
   IpcHandler {
-    target: "artifactory"
-    function open(): void { root.open() }
+    target: "hotiron"
+    function open(id: string): string { if (!reader.running) root.open(id); return "yes" }
+    function started(pid: string): string { return reader.running && String(reader.processId) === pid ? "yes" : "no" }
   }
 }

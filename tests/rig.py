@@ -5,7 +5,7 @@ import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.req
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FAKES = ("xdg-open", "gtk-launch", "uwsm-app", "wl-copy", "notify-send", "hyprctl", "omarchy-launch-editor", "update-desktop-database")
+FAKES = ("xdg-open", "gtk-launch", "uwsm-app", "wl-copy", "notify-send", "hyprctl", "omarchy-launch-editor", "update-desktop-database", "herdr", "t3", "tmux")
 
 
 DARK = {"mode": "dark", "background": "#0e131b", "dark_background": "#0a0e15", "lighter_background": "#1b212c", "foreground": "#cdd1d8", "dark_foreground": "#9299a6", "bright_foreground": "#eceff4",
@@ -16,12 +16,13 @@ LIGHT = {"mode": "light", "background": "#eff1f5", "dark_background": "#e6e9ef",
 
 class Rig:
     def __init__(self, size="1080x1500", light=False, ground=None):
-        self.dir = Path(tempfile.mkdtemp(prefix="artifactory-rig-"))
+        self.dir = Path(tempfile.mkdtemp(prefix="hotiron-rig-"))
         for d in ("bin", "run", "pages"):
             (self.dir / d).mkdir(mode=0o700)
         for f in FAKES:
             (self.dir / "bin" / f).write_text(f'#!/bin/sh\necho "{f} $*" >>{self.dir}/actions\n' + ("cat >" + str(self.dir) + "/clip\n" if f == "wl-copy" else ""))
             (self.dir / "bin" / f).chmod(0o755)
+        (self.dir / "bin/omarchy-shell").write_text("#!/bin/sh\nexit 1\n"); (self.dir / "bin/omarchy-shell").chmod(0o755)
         theme = self.dir / "state/omarchy/current/theme"
         theme.mkdir(parents=True)
         (theme / "colors.toml").write_text("\n".join(f'{k} = "{v}"' for k, v in (LIGHT if light else DARK).items()))
@@ -29,7 +30,7 @@ class Rig:
         if ground:
             (theme.parent / "background").symlink_to(ground)
         self.port = self.free()
-        self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY") and not k.startswith(("TD_", "CLAUDE", "CODEX"))}
+        self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY") and not k.startswith(("TD_", "CLAUDE", "CODEX", "HERDR", "TMUX", "T3CODE"))}
         self.env.update(PATH=f"{self.dir}/bin:{os.environ['PATH']}", XDG_STATE_HOME=f"{self.dir}/state", XDG_RUNTIME_DIR=f"{self.dir}/run", XDG_CONFIG_HOME=f"{self.dir}/config",
                         XDG_DATA_HOME=f"{self.dir}/data", QT_QPA_PLATFORM="xcb", __GLX_VENDOR_LIBRARY_NAME="mesa", QTWEBENGINE_REMOTE_DEBUGGING=str(self.port),
                         QTWEBENGINE_CHROMIUM_FLAGS="--remote-allow-origins=*")
@@ -62,12 +63,12 @@ class Rig:
             return s.getsockname()[1]
 
     def cli(self, *a, check=True, **env):
-        r = subprocess.run([ROOT / "bin/artifactory", *map(str, a)], env={**self.env, **env}, capture_output=True, text=True, timeout=60)
+        r = subprocess.run([ROOT / "bin/hotiron", *map(str, a)], env={**self.env, **env}, capture_output=True, text=True, timeout=60)
         assert not check or r.returncode == 0, r.stderr
         return r.stdout
 
     def listen(self, *a, **env):
-        return subprocess.Popen([ROOT / "bin/artifactory", *map(str, a)], env={**self.env, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return subprocess.Popen([ROOT / "bin/hotiron", *map(str, a)], env={**self.env, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     def page(self, name, text=None, copy=None):
         p = self.dir / "pages" / name
@@ -76,9 +77,9 @@ class Rig:
         return p
 
     def start(self, *a):
-        self.app = subprocess.Popen([ROOT / "bin/artifactory", *map(str, a)], env=self.env, stdout=open(self.dir / "out", "w"), stderr=subprocess.STDOUT)
-        self.until(lambda: self.xdo("search", "--name", "^Artifactory$").strip(), 20, "the window")
-        w = self.xdo("search", "--name", "^Artifactory$").split()[-1]
+        self.app = subprocess.Popen([ROOT / "bin/hotiron", *map(str, a)], env=self.env, stdout=open(self.dir / "out", "w"), stderr=subprocess.STDOUT)
+        self.until(lambda: self.xdo("search", "--name", "^Hotiron$").strip(), 20, "the window")
+        w = self.xdo("search", "--name", "^Hotiron$").split()[-1]
         width, height = self.size.split("x")
         self.xdo("windowmove", w, "0", "0", "windowsize", w, width, height, "windowfocus", w)
         time.sleep(0.8)
@@ -115,7 +116,7 @@ class Rig:
         raise AssertionError(f"{name} never came; window log: {self.log()[-1500:]}")
 
     def log(self):
-        f = self.dir / "state/artifactory/window.log"
+        f = self.dir / "state/hotiron/window.log"
         return f.read_text(errors="replace") if f.exists() else (self.dir / "out").read_text()
 
     def complaints(self):

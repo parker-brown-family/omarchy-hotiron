@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the brief file format out of agent-skills, unchanged, so Artifactory and
+"""Copy the brief file format out of agent-skills, unchanged, so Hotiron and
 the briefing skill agree on what a save may touch.
 
   tools/vendor-briefing.py ~/path/to/agent-skills [--check]
@@ -47,7 +47,7 @@ def build(skills):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    here = Path(__file__).resolve().parents[1] / "lib/artifactory"
+    here = Path(__file__).resolve().parents[1] / "lib/hotiron"
     stale = [n for n, text in build(Path(sys.argv[1]).expanduser()).items()
              if not (here / n).exists() or (here / n).read_text() != text]
     if "--check" in sys.argv:

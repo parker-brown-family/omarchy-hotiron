@@ -2,7 +2,7 @@ import json, os, re, sys, tempfile, unittest
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
-from artifactory import pages
+from hotiron import pages
 
 
 class NotesFormat(unittest.TestCase):
@@ -61,7 +61,7 @@ class Plain(unittest.TestCase):
     def test_the_file_before_each_write_is_kept(self):
         before = self.page.read_bytes()
         self.save([{"op": "add", "nid": "h-hi", "text": "x", "title": "Hi", "ts": "t"}])
-        kept = list((Path(self.dir.name) / "state/artifactory/backups").rglob("*.html"))
+        kept = list((Path(self.dir.name) / "state/hotiron/backups").rglob("*.html"))
         self.assertEqual([k.read_bytes() for k in kept], [before])
 
     def test_a_link_is_never_written_through(self):

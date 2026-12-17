@@ -1,5 +1,5 @@
 """The real window, worked with a real mouse and keyboard on a display of its own."""
-import json, os, re, subprocess, sys, time, unittest
+import json, os, re, socket, subprocess, sys, threading, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rig import ROOT, Rig
@@ -35,13 +35,15 @@ class Window(unittest.TestCase):
         self.r.click(left - 18, top + self.r.top(page.name) + 10)
         self.r.type(text); self.r.key("ctrl+Return")
 
-    def test_enter_sends_your_notes_to_the_agent_that_is_waiting(self):
+    def test_sending_hands_your_notes_to_the_agent_that_is_waiting(self):
         page = self.r.page("seeds.html", PLAIN)
         agent = self.r.listen("add", page, "--ask", "Right order?", "--wait", **CLAUDE)
         time.sleep(1); self.r.start("open", page); self.up(page)
         self.note(page, "p", "Peas first")
         self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file")
-        self.r.key("Return")
+        self.r.key("Return"); time.sleep(1); self.assertIsNone(agent.poll(), "Enter alone is too easy to send with")
+        self.r.key("Escape"); self.r.key("Escape"); self.r.key("Return"); time.sleep(1); self.assertIsNone(agent.poll(), "Enter on a card opens it")
+        self.r.key("ctrl+shift+Return")
         out, _ = agent.communicate(timeout=10)
         self.assertEqual(agent.returncode, 0, out)
         self.assertIn("Peas first", out); self.assertIn(str(page), out)
@@ -49,7 +51,7 @@ class Window(unittest.TestCase):
         self.assertIn("sent", self.r.cli("list")); self.assertNotIn("wl-copy", self.r.actions())
         self.assertEqual(self.r.complaints(), [])
 
-    def test_a_brief_saves_itself_and_enter_sends_it(self):
+    def test_a_brief_saves_itself_and_is_sent(self):
         page = self.r.page("brief.html", copy=PAGES / "brief.html")
         agent = self.r.listen("add", page, "--wait", **CLAUDE)
         time.sleep(1); self.r.start("open", page); self.up(page)
@@ -58,7 +60,7 @@ class Window(unittest.TestCase):
         self.r.until(lambda: words(page) == ["What about the east side"], 8, "the note in the file")
         self.r.key("Escape")
         self.r.until(lambda: not self.r.js("!!document.querySelector('dialog[open]')", page.name), 4, "the dialog shut")
-        self.r.key("Return")
+        self.r.key("ctrl+shift+Return")
         out, _ = agent.communicate(timeout=12)
         self.assertIn("[sec-finding]", out); self.assertIn("What about the east side", out)
         self.assertEqual(self.r.complaints(), [])
@@ -69,10 +71,10 @@ class Window(unittest.TestCase):
         self.r.click(*self.r.where("#colour .note-btn", page.name))
         self.r.type("Grey please"); self.r.key("ctrl+Return")
         self.r.until(lambda: words(page) == ["Grey please"], 5, "the note in the file")
-        self.r.key("Escape"); time.sleep(0.5); self.r.key("Return")
+        self.r.key("Escape"); time.sleep(0.5); self.r.key("ctrl+shift+Return")
         self.r.until(lambda: "wl-copy" in self.r.actions(), 5, "the clipboard")
         self.assertIn("Grey please", (self.r.dir / "clip").read_text())
-        self.assertIn("Grey please", self.r.cli("news", **CLAUDE) or subprocess.run([ROOT / "bin/artifactory", "news"], cwd=page.parent, env=self.r.env, capture_output=True, text=True).stdout)
+        self.assertIn("Grey please", self.r.cli("news", **CLAUDE) or subprocess.run([ROOT / "bin/hotiron", "news"], cwd=page.parent, env=self.r.env, capture_output=True, text=True).stdout)
 
     def test_markdown_is_drawn_and_its_file_is_never_written(self):
         text = "---\na: 1\n---\n# Beds\n\nDig the *long* bed.\n\n<script>document.title='no'</script>\n<img src=x onerror=\"document.title='no'\">\n\n- [ ] dig\n"
@@ -82,23 +84,23 @@ class Window(unittest.TestCase):
         self.assertEqual(self.r.js("document.title", "beds.md"), "Beds")
         x, y = self.r.where("main p", "beds.md"); self.r.click(x, y)
         left, top = self.r.js("(()=>{const r=document.querySelector('main p').getBoundingClientRect();return [r.x,r.y]})()", "beds.md")
-        self.r.click(left - 18, top + self.r.top("beds.md") + 10); self.r.type("Both beds"); self.r.key("ctrl+Return"); time.sleep(0.6); self.r.key("Return")
+        self.r.click(left - 18, top + self.r.top("beds.md") + 10); self.r.type("Both beds"); self.r.key("ctrl+Return"); time.sleep(0.6); self.r.key("ctrl+shift+Return")
         self.r.until(lambda: "wl-copy" in self.r.actions(), 6, "the clipboard")
         self.assertIn("[L6] Dig the long bed.", (self.r.dir / "clip").read_text())
         self.assertEqual(page.read_text(), text)
 
-    def test_enter_with_nothing_new_sends_nothing(self):
+    def test_nothing_new_sends_nothing(self):
         page = self.r.page("seeds.html", PLAIN)
         agent = self.r.listen("add", page, "--wait", **CLAUDE); self.addCleanup(agent.wait); self.addCleanup(agent.kill)
         time.sleep(1); self.r.start("open", page); self.up(page)
-        self.r.key("Return"); time.sleep(1.5)
+        self.r.key("ctrl+shift+Return"); time.sleep(1.5)
         self.assertIsNone(agent.poll()); self.assertIn("new ", self.r.cli("list"))
 
     def test_a_page_cannot_send_or_reach_the_window(self):
         trap = PLAIN + """<a id=run href=run.desktop>x</a><script>
-          for (const t of [document, window, document.body]) t.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+          for (const t of [document, window, document.body]) t.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, ctrlKey:true, shiftKey:true}));
           console.debug(JSON.stringify({what:'send'})); console.debug('{"what":"link","url":"file:///bin/sh"}');
-          window.seen = [typeof artifactory, typeof qt];
+          window.seen = [typeof hotiron, typeof qt];
           fetch('file:///etc/hostname').then(r => r.text()).then(t => window.read = t, () => window.read = 'refused');</script>"""
         page = self.r.page("trap.html", trap); (page.parent / "run.desktop").write_text("[Desktop Entry]\nExec=xdg-open bad\n")
         agent = self.r.listen("add", page, "--wait", **CLAUDE); self.addCleanup(agent.wait); self.addCleanup(agent.kill)
@@ -133,9 +135,9 @@ class Window(unittest.TestCase):
 
     def test_a_waiting_command_stops_when_its_agent_is_gone(self):
         page = self.r.page("seeds.html", PLAIN)
-        agent = subprocess.Popen(["bash", "-c", f"'{ROOT}/bin/artifactory' add '{page}' --wait; true"], env={**self.r.env, **CLAUDE}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        agent = subprocess.Popen(["bash", "-c", f"'{ROOT}/bin/hotiron' add '{page}' --wait; true"], env={**self.r.env, **CLAUDE}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         time.sleep(1.5); agent.kill(); out, err = agent.communicate(timeout=6)
-        self.assertIn("artifactory news", err)
+        self.assertIn("hotiron news", err)
 
     def test_links_open_where_they_belong(self):
         two = self.r.page("two.html", "<title>Second page</title><p>two")
@@ -179,6 +181,70 @@ class Window(unittest.TestCase):
         self.note(page, "p:nth-of-type(2)", "Last words"); self.r.key("ctrl+q")
         self.r.app.wait(10)
         self.assertEqual(sorted(words(page)), ["Keep me", "Last words"])
+
+    def test_a_page_is_read_and_noted_without_the_mouse(self):
+        page = self.r.page("seeds.html", PLAIN); other = self.r.page("beds.html", PLAIN.replace("Seeds", "Beds") + "<video id=v controls></video>")
+        self.r.cli("add", other); time.sleep(1.1); self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        self.r.key("Tab"); self.r.key("Tab"); self.r.key("Return"); time.sleep(.4); self.r.type("By hand"); self.r.key("ctrl+Return")
+        self.r.until(lambda: words(page) == ["By hand"], 5, "a note from the keyboard")
+        self.assertNotIn("3px solid", self.r.js("document.documentElement.outerHTML", page.name))
+        self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Half said"); self.r.key("ctrl+shift+Return")
+        self.r.until(lambda: "wl-copy" in self.r.actions(), 8, "the notes sent")
+        self.assertIn("Half said", (self.r.dir / "clip").read_text()); self.assertEqual(words(page), ["By hand", "Half said"])
+        # one more after the send: only that one goes
+        self.r.key("Escape"); time.sleep(.5); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("And this"); self.r.key("ctrl+shift+Return")
+        self.r.until(lambda: "And this" in (self.r.dir / "clip").read_text(), 8, "the second send")
+        self.assertNotIn("Half said", (self.r.dir / "clip").read_text()); self.assertIn("Only what was added since the last send", (self.r.dir / "clip").read_text())
+        # a film that holds the focus, the finder, and the way back to a page that is done
+        self.r.key("Escape"); time.sleep(.4); self.r.key("slash"); self.r.type("beds"); time.sleep(.6); self.r.key("Return"); self.up(other)
+        self.r.js("document.querySelector('#v').focus()", other.name); self.r.key("slash"); self.r.type("seeds"); time.sleep(.6); self.r.key("Escape"); self.r.key("Escape")
+        self.r.key("ctrl+d"); time.sleep(.8)
+        on = lambda p: self.r.js("document.visibilityState", p.name) == "visible"
+        self.r.key("alt+Left"); self.r.until(lambda: on(other), 5, "the page just closed"); self.r.key("alt+Left"); self.r.until(lambda: on(page), 5, "the one before it")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_picture_is_pasted_into_a_note(self):
+        page = self.r.page("seeds.html", PLAIN + """<button id=b onclick="const c=document.createElement('canvas');c.width=900;c.height=700;const x=c.getContext('2d'),d=x.createImageData(900,700);for(let i=0;i<d.data.length;i++)d.data[i]=Math.random()*255;x.putImageData(d,0,0);c.toBlob(v=>navigator.clipboard.write([new ClipboardItem({'image/png':v})]).then(()=>window.put=1,e=>window.put=e.message))">c</button>""")
+        self.r.start("open", page); self.up(page); self.r.click(*self.r.where("#b", page.name))
+        self.r.until(lambda: self.r.js("window.put", page.name) == 1, 6, "a picture on the clipboard")
+        self.r.key("Escape"); self.r.key("Return"); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Like this"); self.r.key("ctrl+v"); time.sleep(2); self.r.key("ctrl+Return")
+        self.r.until(lambda: words(page), 5, "the note")
+        m = re.fullmatch(r"Like this \[picture (/.*/pictures/seeds-1\.png)\]", words(page)[0]); self.assertTrue(m, words(page))
+        self.assertIn(b"900 x 700", subprocess.run(["file", m[1]], capture_output=True).stdout)
+
+    def test_terminal_delight_types_the_notes_into_the_agents_prompt(self):
+        """A stand-in for the window's side of the contract: it says waiting, then delivered, and is asked with the same key."""
+        d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); got = []
+        srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(4); self.addCleanup(srv.close)
+        def serve():
+            while True:
+                try: c, _ = srv.accept()
+                except OSError: return
+                with c:
+                    said = c.makefile().readline().strip(); verb, _, rest = said.partition(" ")
+                    if verb == "whoami": c.sendall(b"ok 9 77\n"); continue
+                    got.append((verb, json.loads(rest)))
+                    n = sum(v == "deliver" for v, _ in got)
+                    c.sendall((json.dumps({"state": "shown" if verb == "show-agent" else "waiting" if n < 2 else "delivered"}) + "\n").encode())
+        threading.Thread(target=serve, daemon=True).start()
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page, **CLAUDE, TD_SESSION="9", TD_PANE_ID="4", CLAUDE_CODE_SESSION_ID="conv-1")
+        self.r.start("open", page); self.up(page); self.note(page, "p", "Peas first"); self.r.until(lambda: words(page), 5, "the note")
+        self.r.key("ctrl+shift+Return"); self.r.until(lambda: got, 6, "the notes at the door"); time.sleep(.6); self.r.key("Return")
+        self.r.until(lambda: any(v == "show-agent" for v, _ in got), 5, "going to the agent")
+        self.r.until(lambda: sum(v == "deliver" for v, _ in got) == 2, 8, "asking how it stands")
+        sent = [p for v, p in got if v == "deliver"]
+        self.assertEqual(sent[0], sent[1]); self.assertIn("Peas first", sent[0]["text"]); self.assertEqual((sent[0]["window"], sent[0]["agent"], sent[0]["pane"]), ("9", "conv-1", 4))
+        time.sleep(3); self.assertEqual(sum(v == "deliver" for v, _ in got), 2, "asked again after it was delivered")
+        self.assertNotIn("wl-copy", self.r.actions()); self.assertEqual(self.r.cli("news", **CLAUDE, CLAUDE_CODE_SESSION_ID="conv-1"), "")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_page_left_behind_falls_silent(self):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=60", self.r.dir / "pages/a.wav"], check=True)
+        page = self.r.page("song.html", PLAIN + "<audio id=a src=a.wav controls></audio>"); other = self.r.page("beds.html", PLAIN.replace("Seeds", "Beds"))
+        self.r.cli("add", other); self.r.start("open", page); self.up(page); self.r.click(600, 1200)
+        self.r.js("document.querySelector('#a').play()", page.name); self.assertFalse(self.r.js("document.querySelector('#a').paused", page.name))
+        self.r.key("ctrl+Tab"); self.up(other); time.sleep(.6); self.r.key("alt+Left"); time.sleep(1)
+        self.assertTrue(self.r.js("document.querySelector('#a').paused", page.name))
 
 
 if __name__ == "__main__":

@@ -4,12 +4,12 @@ It serves the window its list and takes what you do there, saves notes into the
 files, and hands your answers to the agents. It listens on 127.0.0.1 only. The
 window's address holds a secret no page is told; a page's own address can show
 what serve.py allows and save that page's own notes, nothing else."""
-import hashlib, hmac, json, os, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, tomllib
+import base64, hashlib, hmac, json, os, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import links, pages, reading, serve
+from . import doors, links, pages, reading, serve
 from .store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,13 +18,13 @@ MOST_POST = 8 * 1048576
 
 
 def runtime():
-    d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / "artifactory"
+    d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / "hotiron"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     return d
 
 
 def config():
-    f = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "artifactory/config.toml"
+    f = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hotiron/config.toml"
     try:
         return tomllib.loads(f.read_text())
     except (OSError, tomllib.TOMLDecodeError):
@@ -58,11 +58,13 @@ class Desk:
         self.store, self.lock = Store(), threading.RLock()
         self.news = threading.Condition()
         self.v = 1
-        self.ui = secrets.token_urlsafe(32)
+        # A program's arguments can be read by every other program of yours. So the window is started with a
+        # ticket that works once, and trades it for the address that can send.
+        self.ui, self.ticket = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         self.docs = {}                       # page id -> what the open page was given
         self.wanted = None                   # a page to bring up: [serial, id]
         self.serial, self.changed = 0, {}    # page id -> rewritten since it was drawn
-        self.child, self.seen = None, ()
+        self.child, self.seen, self.late = None, (), None
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
         self.origin = f"http://127.0.0.1:{self.http.server_port}"
@@ -105,13 +107,15 @@ class Desk:
     def model(self):
         with self.lock:
             return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("done", 60))},
-                    "wanted": self.wanted, "changed": [i for i, c in self.changed.items() if c], "now": time.time()}
+                    "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time()}
 
     def wait(self, since):
         end = time.time() + 25
         with self.news:
             while self.v <= since and time.time() < end:
                 self.news.wait(end - time.time())
+            if self.v <= since:
+                return {"v": self.v, "same": True}  # nothing new, so the cards are not built again
         return self.model()
 
     # ---- opening a page ----
@@ -132,7 +136,7 @@ class Desk:
             raw, kind, boot = path.read_bytes(), page["kind"], ""
             if kind == "brief":
                 meta = pages.brief_meta(raw.decode("utf-8"))
-                save = url.removesuffix(quote(str(path))) + "/.artifactory/save"
+                save = url.removesuffix(quote(str(path))) + "/.hotiron/save"
                 boot = "window.BRIEF_REVIEW=Object.freeze(" + serve.script({"save": save, "document": meta["id"], "revision": meta["revision"]}) + ");"
             elif kind == "kit":
                 # The file is the record. Anything older the browser holds would hide it.
@@ -140,8 +144,9 @@ class Desk:
             self.docs[id] = {"kind": kind, "base": {"notes": notes, "concurs": concurs}, "at": [nonce, 0],
                              "concurs_kept": kind == "kit" and b"report-concurs" in raw[pages.find_notes_js(raw.decode("latin-1")) or 0:], "error": ""}
             self.changed[id] = False
+            shot = self.store.home / f"thumbs/{id}.png"
             own = {"nonce": nonce, "kind": kind, "name": path.name, "theme": theme()}
-            return {"id": id, "kind": kind, "url": url, "boot": boot, "nonce": nonce,
+            return {"id": id, "kind": kind, "url": url, "boot": boot, "nonce": nonce, "photograph": not shot.exists() or shot.stat().st_mtime < path.stat().st_mtime,
                     "guest": "(function(){const ART=" + serve.script(own) + ";\n" + (ROOT / "web/guest.js").read_text() + "\n})();"}
 
     def draw(self, id):
@@ -232,19 +237,79 @@ class Desk:
             listening = self.store.listening(id)
             number = self.store.send(id, text, message["keys"])
         self.bump()
-        who = page["agent"] or "The agent"
+        who, n = page["agent"] or "The agent", len(message["keys"])
+        there = {"who": page["agent"] or "the agent", "n": n, "can_go": bool(page["window"] or page["seat"] or page["pid"])}
         if listening:
             end = time.time() + 5
             while time.time() < end:
                 with self.lock:
                     if self.store.one("select state from sends where id=?", number)["state"] == "delivered":
-                        return {"said": f"{who} has your notes", "good": True}
+                        return {**there, "state": "delivered", "good": True}
                 time.sleep(0.1)
+        key = "hotiron-" + secrets.token_hex(12)
         with self.lock:
-            if not self.store.hold(number):
-                return {"said": f"{who} has your notes", "good": True}
+            if not self.store.move(number, "waiting", "queued", via=key):
+                return {**there, "state": "delivered", "good": True}
+        got = doors.deliver(page, key, text)
+        self.stands(number, got)
+        if got["state"] in ("delivered", "waiting"):
+            return {**there, "state": got["state"], "why": got["why"], "good": True}
         self.copy(text)
-        return {"said": f"{who} isn't listening, so your notes are on the clipboard to paste. It also gets them the next time it checks", "good": False}
+        if got["state"] == "unknown":
+            return {**there, "state": "unknown", "why": got["why"], "good": False}
+        return {**there, "state": "copied", "why": got["why"], "good": False}
+
+    def stands(self, number, got):
+        """Write down what a door said about an answer. Refused ones are kept for the agent's next look."""
+        to = {"delivered": "delivered", "refused": "held"}.get(got["state"])
+        if to:
+            with self.lock:
+                self.store.move(number, "queued", to)
+            self.bump()
+
+    def follow(self):
+        """Terminal Delight can hold notes for hours while its agent works. Ask how they stand until it says."""
+        while True:
+            time.sleep(2)
+            try:
+                with self.lock:
+                    rows = [(r, self.store.get(r["page"])) for r in self.store.queued() if time.time() - r["made"] > 3]
+                for r, page in rows:
+                    if not page:
+                        continue
+                    if not page["window"]:  # another door answers once; this one was cut off while asking
+                        self.stands(r["id"], doors.answer("refused"))
+                        continue
+                    got = doors.ask_delight(page, "deliver", key=r["via"], text=r["text"])
+                    if got["state"] == "refused":
+                        self.late = {"id": time.time(), "said": f"Your notes on {page['title'] or Path(page['path']).name} didn't reach {page['agent'] or 'the agent'}: {got['why']}. They are kept for its next look, and Ctrl+Shift+C copies them"}
+                    self.stands(r["id"], got)
+            except Exception as e:  # one bad answer must not end the asking
+                print(f"hotiron: {e}", file=sys.stderr)
+
+    def picture(self, id, data):
+        """A picture pasted into a note, kept as a file the agent can open."""
+        raw = base64.b64decode(data, validate=True)
+        if not raw.startswith((b"\x89PNG", b"\xff\xd8\xff")) or len(raw) > 40 * 1048576:
+            raise ValueError("That isn't a picture this can keep")
+        d = self.store.home / "pictures"
+        d.mkdir(exist_ok=True, mode=0o700)
+        name = re.sub(r"[^a-z0-9]+", "-", Path(self.store.get(id)["path"]).stem.lower()).strip("-")[:40] or "page"
+        n = 1
+        while True:
+            f = d / f"{name}-{n}.{'png' if raw[0] == 0x89 else 'jpg'}"
+            try:
+                with f.open("xb") as out:
+                    out.write(raw)
+                return {"path": str(f)}
+            except FileExistsError:
+                n += 1
+
+    def slow(self, a):
+        """The window stood still. Write down what else was going on, so a slow day leaves evidence."""
+        busy = doors.run(["nvidia-smi", "--query-gpu=utilization.gpu,utilization.decoder,memory.used", "--format=csv,noheader"], seconds=5)[1] if shutil.which("nvidia-smi") else ""
+        with (self.store.home / "slow.log").open("a") as f:
+            f.write(json.dumps({"at": time.strftime("%F %T"), "stood_still_ms": int(a.get("ms") or 0), "page": a.get("id"), "load": os.getloadavg()[0], "gpu": busy or None}) + "\n")
 
     def copy(self, text):
         if shutil.which("wl-copy"):
@@ -266,6 +331,24 @@ class Desk:
             return {}
         elif do == "send":
             return self.send(id, a.get("state"))
+        elif do == "go":
+            with self.lock:
+                page = self.store.get(id)
+            went, why = doors.go(page)
+            return {} if went and not why else {"said": why, "good": went}
+        elif do == "picture":
+            return self.picture(id, a["data"])
+        elif do == "attend":
+            with self.lock:
+                self.store.attend(id, a["parts"])
+            return {}
+        elif do == "shut":
+            with self.lock:
+                self.docs.pop(id, None)
+            return {}
+        elif do == "slow":
+            self.slow(a)
+            return {}
         elif do in ("done", "back", "forget"):
             with self.lock:
                 self.store.forget(id) if do == "forget" else self.store.set_status(id, "done" if do == "done" else "new")
@@ -309,24 +392,20 @@ class Desk:
 
     def focus(self):
         if self.child and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            who = f"pid:{self.child.pid}"
-            for words in (f'hl.dsp.focus({{ window = "{who}" }})',), ("focuswindow", who):
-                r = subprocess.run(["hyprctl", "dispatch", *words], capture_output=True, text=True, timeout=3)
-                if r.stdout.strip() == "ok":
-                    return
+            doors.focus(self.child.pid)
 
     def place(self):
         """No title bar, as on the Strap, and on the upright monitor when there is one: that is where a page is read."""
         if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
             return
-        lua = 'if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ match = { title = "^Artifactory$" }, ["hyprbars:no_bar"] = true }) end '
+        lua = 'if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ match = { title = "^Hotiron$" }, ["hyprbars:no_bar"] = true }) end '
         try:
             mons = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout)
             tall = next((m["name"] for m in mons if (m["width"] > m["height"]) == bool(m.get("transform", 0) % 2)), None)
             if tall and len(mons) > 1 and config().get("screen", "tall") == "tall":
-                lua += ("if artifactory_rule then artifactory_rule:set_enabled(false) end "
-                        f'artifactory_rule = hl.window_rule({{ match = {{ title = "^Artifactory$" }}, monitor = {json.dumps(tall)} }}) '
-                        'hl.timer(function() artifactory_rule:set_enabled(false) end, { timeout = 10000, type = "oneshot" })')
+                lua += ("if hotiron_rule then hotiron_rule:set_enabled(false) end "
+                        f'hotiron_rule = hl.window_rule({{ match = {{ title = "^Hotiron$" }}, monitor = {json.dumps(tall)} }}) '
+                        'hl.timer(function() hotiron_rule:set_enabled(false) end, { timeout = 10000, type = "oneshot" })')
             subprocess.run(["hyprctl", "eval", lua], capture_output=True, timeout=3)
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
             pass
@@ -356,10 +435,11 @@ class Desk:
             self.want(first)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         threading.Thread(target=self.control, args=(sock,), daemon=True).start()
+        threading.Thread(target=self.follow, daemon=True).start()
         self.place()
-        env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1", "QT_LOGGING_RULES": "qt.webenginecontext=false"}
+        env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1"}
         log = open(self.store.home / "window.log", "w")
-        self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ui}", str(self.store.home)],
+        self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ticket}", str(self.store.home)],
                                       env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda *_: self.child.terminate())
@@ -368,7 +448,7 @@ class Desk:
             try:
                 self.tick()
             except Exception as e:  # the list must keep answering whatever one file does
-                print(f"artifactory: {e}", file=sys.stderr)
+                print(f"hotiron: {e}", file=sys.stderr)
             time.sleep(0.4)
         sock.close()
         (runtime() / "desk.sock").unlink(missing_ok=True)
@@ -396,23 +476,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def window(self, what):
+    def window(self, what, key=None):
         """Is this the window itself? It sends no origin; every page does, so no page can use its address."""
         desk, part = self.server.desk, self.path.split("?")[0].split("/")
         return (self.headers.get_all("Host") == [desk.origin.removeprefix("http://")] and self.headers.get("Origin") is None
-                and len(part) == 4 and part[1] == "ui" and part[3] == what and secrets.compare_digest(part[2].encode(), desk.ui.encode()))
+                and len(part) == 4 and part[1] == "ui" and part[3] == what and secrets.compare_digest(part[2].encode(), (key or desk.ui).encode()))
 
     def saver(self):
         """The page asking to save its own notes, or None."""
         host, desk = self.headers.get_all("Host") or [""], self.server.desk
         m = re.fullmatch(r"p\.([0-9a-f]{32})\.localhost:\d+", host[0])
-        if m and len(host) == 1 and self.path == "/.artifactory/save" and self.headers.get("Origin") == "http://" + host[0] and m[1] in desk.sites.pages:
+        if m and len(host) == 1 and self.path == "/.hotiron/save" and self.headers.get("Origin") == "http://" + host[0] and m[1] in desk.sites.pages:
             return desk.sites.pages[m[1]][0]
         return None
 
     def do_GET(self):
         desk = self.server.desk
         try:
+            if desk.ticket and self.window("hello", desk.ticket):
+                desk.ticket = ""
+                return self.reply(200, {"address": f"{desk.origin}/ui/{desk.ui}"})
             if self.window("state"):
                 since = re.search(r"[?&]v=(\d+)", self.path)
                 return self.reply(200, desk.wait(int(since[1]) if since else 0))

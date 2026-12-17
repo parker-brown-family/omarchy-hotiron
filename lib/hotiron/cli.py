@@ -1,26 +1,27 @@
-"""artifactory: the pages your agents made, waiting for you in one stack.
+"""hotiron: the pages your agents made, waiting for you in one stack.
 
 For agents
-  artifactory add PAGE [--ask "what I need from you"] [--follows OLDPAGE] [--wait]
+  hotiron add PAGE [--ask "what I need from you"] [--follows OLDPAGE] [--wait]
                               hand a page over; --wait stays until the person answers, then prints their notes
-  artifactory wait PAGE       wait for an answer to a page already handed over
-  artifactory news            answers nobody has picked up, for pages made in this folder or below
-  artifactory notes PAGE      every note on a page, sent or not
-  artifactory done PAGE       take a page off the person's list
+  hotiron wait PAGE       wait for an answer to a page already handed over
+  hotiron news            answers nobody has picked up, for pages made in this folder or below
+  hotiron notes PAGE      every note on a page, sent or not
+  hotiron done PAGE       take a page off the person's list
 
 For you
-  artifactory                 the window
-  artifactory open PAGE       read a page now
-  artifactory list [WORDS]    the stack, or the pages with these words in them
-  artifactory gather FOLDER   put the pages already in a folder under Done, so search finds them
-  artifactory setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
+  hotiron                 the window
+  hotiron open PAGE       read a page now
+  hotiron list [WORDS]    the stack, or the pages with these words in them
+  hotiron time [PAGE]      where your reading time went, on one page or across all of them
+  hotiron gather FOLDER   put the pages already in a folder under Done, so search finds them
+  hotiron setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
 import argparse, json, os, shutil, sqlite3, subprocess, sys, time
 from pathlib import Path
 
 from . import pages
 from .store import Store, started, whoami
 
-ENTRY = "artifactory.desktop"
+ENTRY = "hotiron.desktop"
 WEBENGINE = "/usr/lib/qt6/qml/QtWebEngine/qmldir"
 
 
@@ -29,7 +30,7 @@ def data_home():
 
 
 def fail(text):
-    print(f"artifactory: {text}", file=sys.stderr)
+    print(f"hotiron: {text}", file=sys.stderr)
     return 2
 
 
@@ -41,12 +42,12 @@ def local(arg):
 def known(s, arg):
     page = s.find(local(arg))
     if not page:
-        raise ValueError(f"{arg} is not in the stack. Hand it over with: artifactory add {arg}")
+        raise ValueError(f"{arg} is not in the stack. Hand it over with: hotiron add {arg}")
     return page
 
 
 def tell(page, texts):
-    print(f"The person read {page['path']} in Artifactory and pressed Enter to send you this. These are their words: answer them as you would a message typed to you.\n")
+    print(f"The person read {page['path']} in Hotiron and pressed Enter to send you this. These are their words: answer them as you would a message typed to you.\n")
     print("\n".join(texts), flush=True)
 
 
@@ -62,11 +63,38 @@ def above():
     return got
 
 
+def program():
+    """The agent itself: the nearest program above this command that isn't a shell."""
+    for pid, when in above():
+        try:
+            if when and Path(f"/proc/{pid}/comm").read_text().strip() not in ("sh", "bash", "zsh", "fish", "dash", "nu", "timeout", "env"):
+                return {"pid": pid, "pid_started": when}
+        except OSError:
+            pass
+    return {}
+
+
+def through_shell(id):
+    """Ask the Omarchy shell to open the window. Terminal Delight only takes notes from a Hotiron the shell itself started."""
+    from .desk import ask
+    if not shutil.which("omarchy-shell"):
+        return False
+    got = subprocess.run(["omarchy-shell", "hotiron", "open", str(id or "")], capture_output=True, text=True, timeout=10)
+    if got.returncode != 0 or got.stdout.strip() != "yes":
+        return False
+    end = time.time() + 8
+    while time.time() < end:
+        if ask({"open": id}):
+            return True
+        time.sleep(0.1)
+    return False
+
+
 def wait(s, page):
     id, known_as, agent = page["id"], False, above()
     while True:
         if any(started(p) != t for p, t in agent):
-            return fail("the program that was waiting has closed, so the answer is kept for: artifactory news")
+            return fail("the program that was waiting has closed, so the answer is kept for: hotiron news")
         try:
             if not known_as:
                 s.listen(id)
@@ -84,11 +112,11 @@ def wait(s, page):
 def entry():
     """Write the launcher entry. Only ever over one this wrote."""
     f = data_home() / "applications" / ENTRY
-    if f.exists() and "X-Artifactory-Managed=true" not in f.read_text(errors="replace"):
+    if f.exists() and "X-Hotiron-Managed=true" not in f.read_text(errors="replace"):
         raise ValueError(f"{f} belongs to something else, so it was left alone")
     root = Path(__file__).resolve().parents[2]
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text((root / "artifactory.desktop").read_text().replace("@ROOT@", str(root)))
+    f.write_text((root / "hotiron.desktop").read_text().replace("@ROOT@", str(root)))
     if shutil.which("update-desktop-database"):
         subprocess.run(["update-desktop-database", str(f.parent)], capture_output=True)
     return f
@@ -112,8 +140,8 @@ def setup(s, html, undo):
     print(f"Launcher entry   {entry()}")
     ready = os.path.exists(WEBENGINE)
     print("Page engine      " + ("installed" if ready else "missing. Install it with: omarchy pkg add qt6-webengine"))
-    link = Path.home() / ".local/bin/artifactory"
-    here = Path(__file__).resolve().parents[2] / "bin/artifactory"
+    link = Path.home() / ".local/bin/hotiron"
+    here = Path(__file__).resolve().parents[2] / "bin/hotiron"
     if not link.exists() and not link.is_symlink():
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(here)
@@ -160,13 +188,15 @@ def main(argv):
         return 0
     if not argv:
         argv = ["show"]
-    p = argparse.ArgumentParser(prog="artifactory", add_help=False)
+    p = argparse.ArgumentParser(prog="hotiron", add_help=False)
     sub = p.add_subparsers(dest="do", required=True)
     a = sub.add_parser("add"); a.add_argument("page"); a.add_argument("--ask"); a.add_argument("--follows"); a.add_argument("--agent"); a.add_argument("--wait", action="store_true")
     for name in ("wait", "notes", "done"):
         sub.add_parser(name).add_argument("page")
     sub.add_parser("open").add_argument("page", nargs="?")
     sub.add_parser("news"); sub.add_parser("show")
+    sub.add_parser("window").add_argument("page", nargs="?")  # what the shell runs
+    sub.add_parser("time").add_argument("page", nargs="?")
     sub.add_parser("list").add_argument("words", nargs="*")
     g = sub.add_parser("gather"); g.add_argument("folder"); g.add_argument("--days", type=int, default=60)
     u = sub.add_parser("setup"); u.add_argument("--html", action="store_true"); u.add_argument("--undo", action="store_true"); u.add_argument("--quiet", action="store_true")
@@ -174,7 +204,7 @@ def main(argv):
     try:
         s = Store()
         if a.do == "add":
-            who = whoami()
+            who = {**whoami(), **program()}
             if a.agent:
                 who["agent"] = a.agent
             page = s.add(local(a.page), ask=a.ask, who=who, follows=a.follows, known=True)
@@ -198,6 +228,9 @@ def main(argv):
         elif a.do == "list":
             for r in s.listing(query=" ".join(a.words)) if a.words else s.listing("new") + s.listing("sent"):
                 print(f"{r['status']:<5} {r['title'][:70]}\n      {r['path']}" + (f"\n      {r['ask']}" if r["ask"] else ""))
+        elif a.do == "time":
+            from .attention import report
+            print(report(s, known(s, a.page) if a.page else None), end="")
         elif a.do == "gather":
             return gather(s, a.folder, a.days)
         elif a.do == "setup" and a.quiet:  # the shell, each time it starts
@@ -212,12 +245,16 @@ def main(argv):
                 page = s.find(path) or s.add(path)
                 id = page["id"]
             if not os.path.exists(WEBENGINE):
-                subprocess.run(["notify-send", "-a", "Artifactory", "Artifactory needs the page engine", "Install it with: omarchy pkg add qt6-webengine"])
+                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron needs the page engine", "Install it with: omarchy pkg add qt6-webengine"])
                 if id:
                     from .links import browser
                     browser(Path(page["path"]).as_uri())
                 return 2
-            from .desk import show
+            from .desk import ask, show
+            if a.do == "window":
+                return show(int(a.page) if a.page and a.page.isdigit() else None)
+            if ask({"open": id, "focus": True}) or through_shell(id):
+                return 0
             return show(id)
     except (ValueError, OSError, sqlite3.OperationalError) as e:
         return fail(e)

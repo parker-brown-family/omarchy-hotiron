@@ -78,7 +78,7 @@ class Sites:
         label, token = m[1], m[2]
         id, page = self.pages[token]
         asked = unquote(urlsplit(h.path).path)
-        if asked == "/.artifactory/plex.woff2" and label == "p":
+        if asked == "/.hotiron/plex.woff2" and label == "p":
             return self.send(h, ROOT / "window/fonts/IBMPlexSans-var.woff2", "font/woff2")
         if "\0" in asked:
             return self.refuse(h)

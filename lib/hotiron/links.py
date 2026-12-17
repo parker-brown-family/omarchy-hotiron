@@ -28,7 +28,7 @@ def detach(argv):
 def browser(url):
     """The person's web browser, never whatever opens HTML files: that may be this window."""
     entry = subprocess.run(["xdg-mime", "query", "default", "x-scheme-handler/https"], capture_output=True, text=True).stdout.strip()
-    if entry and entry != "artifactory.desktop" and shutil.which("gtk-launch"):
+    if entry and entry != "hotiron.desktop" and shutil.which("gtk-launch"):
         detach(["gtk-launch", entry.removesuffix(".desktop"), url])
     elif urlsplit(url).scheme in ("http", "https"):
         detach(["xdg-open", url])

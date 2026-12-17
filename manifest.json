@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "brownfamilysports.artifactory",
-  "name": "Artifactory",
+  "id": "brownfamilysports.hotiron",
+  "name": "Hotiron",
   "version": "0.1.0",
   "author": "Parker Brown",
   "license": "MIT",
@@ -9,7 +9,7 @@
   "kinds": ["bar-widget", "service"],
   "entryPoints": { "barWidget": "BarWidget.qml", "service": "Service.qml" },
   "barWidget": {
-    "displayName": "Artifactory",
+    "displayName": "Hotiron",
     "description": "The number of pages waiting for you. Click to open the window",
     "category": "Productivity",
     "aliases": ["artifacts", "briefs", "html", "reader"],

@@ -1,0 +1,189 @@
+"""Where an agent lives, and how a person's words get into its prompt.
+
+An agent that left `--wait` running is woken by that. Any other is reached through
+the program it runs in: Terminal Delight, Herdr, T3 Code or tmux. Each answers
+delivered, waiting, refused or unknown, and nothing here calls a thing delivered
+that the program on the other side did not."""
+import json, os, re, shutil, socket, subprocess
+from pathlib import Path
+
+
+def seat(env=os.environ):
+    """Which of those programs this agent runs in, from its own environment."""
+    got = {}
+    if env.get("HERDR_PANE_ID"):
+        got["herdr"] = {"pane": env["HERDR_PANE_ID"], "socket": env.get("HERDR_SOCKET_PATH", "")}
+    if env.get("T3CODE_THREAD_ID"):
+        got["t3"] = {"thread": env["T3CODE_THREAD_ID"]}
+    if env.get("TMUX") and env.get("TMUX_PANE"):
+        got["tmux"] = {"pane": env["TMUX_PANE"], "socket": env["TMUX"].split(",")[0]}
+    return got
+
+
+def run(argv, text=None, env=None, seconds=20):
+    try:
+        r = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=seconds, env={**os.environ, **(env or {})})
+        return r.returncode, r.stdout.strip(), r.stderr.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, "", str(e)
+
+
+def answer(state, why="", code=""):
+    return {"state": state, "why": why, "code": code}
+
+
+# ---- Terminal Delight: one line to the window that holds the agent, one line back ----
+def line(sock, words, seconds=15):
+    with socket.socket(socket.AF_UNIX) as c:
+        c.settimeout(seconds)
+        c.connect(str(sock))
+        c.sendall(words.encode() + b"\n")
+        return c.makefile(encoding="utf-8").readline().strip()
+
+
+def delight(window):
+    """(socket, pid) of the Terminal Delight window with this session key, or None."""
+    home = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nowhere") / "terminal-delight"
+    for sock in home.glob("ctl-*.sock"):
+        try:
+            said = line(sock, "whoami", 2).split()
+        except OSError:
+            continue
+        if len(said) >= 3 and said[0] == "ok" and said[1] == window:
+            return sock, int(said[2])
+    return None
+
+
+WHY = {"reader_off": "Notes from Hotiron is switched off in Terminal Delight: Settings, Sharing & access",
+       "not_the_reader": "Terminal Delight only takes notes from a Hotiron the Omarchy shell started. Close this window and open it from the bar",
+       "gone": "the agent is no longer open in Terminal Delight", "other_conversation": "that pane holds another conversation now",
+       "read_only": "that pane is marked read-only", "off_limits": "that pane is off limits"}
+
+
+def ask_delight(page, verb, **more):
+    if not (page["window"] and page["session"]):
+        return None
+    at = delight(page["window"])
+    if not at:
+        return answer("refused", "that Terminal Delight window is closed", "gone")
+    ask = {"window": page["window"], "agent": page["session"], **more}
+    if page["pane"].isdigit() and verb == "deliver":
+        ask["pane"] = int(page["pane"])
+    try:
+        said = line(at[0], f"{verb} {json.dumps(ask, ensure_ascii=False)}")
+    except OSError as e:
+        return answer("unknown", f"Terminal Delight didn't answer: {e}")
+    try:
+        got = json.loads(said)
+        return answer(str(got["state"]), WHY.get(got.get("code"), str(got.get("why") or "")), str(got.get("code") or ""))
+    except (ValueError, KeyError, TypeError):
+        # A window from before it had this door answers in plain words.
+        return answer("refused", "this Terminal Delight is too old to take notes in its prompt", "old")
+
+
+# ---- the others ----
+def herdr(seat, *words):
+    return run(["herdr", *words], env={"HERDR_SOCKET_PATH": seat["socket"]} if seat["socket"] else {})
+
+
+def tmux(seat, *words, text=None):
+    return run(["tmux", "-S", seat["socket"], *words], text)
+
+
+def deliver(page, key, text):
+    """Put the words in front of the agent that made this page. The same key never goes in twice."""
+    got = ask_delight(page, "deliver", key=key, text=text)
+    if got:
+        return got
+    at = json.loads(page["seat"] or "{}")
+    if "herdr" in at:
+        code, out, err = herdr(at["herdr"], "agent", "prompt", at["herdr"]["pane"], text)
+        blocked = "agent_blocked" in out + err
+        return answer("delivered") if code == 0 else answer("refused", "the agent is waiting for an answer in Herdr" if blocked else f"Herdr said: {err or out}"[:200])
+    if "t3" in at:
+        code, out, err = run(["t3", "thread", "send", at["t3"]["thread"], "-"], text, seconds=40)
+        return answer("delivered") if code == 0 else answer("refused", f"T3 Code said: {err or out}"[:200])
+    if "tmux" in at:
+        return answer(*into_tmux(at["tmux"], text))
+    return answer("refused", "", "nowhere")
+
+
+def into_tmux(at, text):
+    """tmux can't say what its pane is showing, and Enter on a permission question would answer it. So the words go in and the person presses Enter."""
+    code, out, _ = tmux(at, "display-message", "-p", "-t", at["pane"], "#{pane_current_command} #{pane_in_mode}")
+    program = out.split()
+    if code != 0 or not program:
+        return "refused", "its tmux pane is closed"
+    if re.fullmatch(r"-?(ba|z|fi|da|k|nu)?sh|nu", program[0]):
+        return "refused", "its tmux pane is back at a shell"
+    if program[-1] != "0":
+        tmux(at, "send-keys", "-t", at["pane"], "-X", "cancel")
+    if tmux(at, "load-buffer", "-b", "hotiron", "-", text=text)[0] != 0 or tmux(at, "paste-buffer", "-p", "-d", "-b", "hotiron", "-t", at["pane"])[0] != 0:
+        return "refused", "tmux didn't take the words"
+    return "delivered", "they are in its prompt, and Enter there sends them"
+
+
+# ---- going to the agent ----
+def windows():
+    code, out, _ = run(["hyprctl", "clients", "-j"], seconds=3)
+    try:
+        return {c["pid"]: c for c in json.loads(out)} if code == 0 else {}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
+def focus(pid):
+    for words in (f'hl.dsp.focus({{ window = "pid:{pid}" }})',), ("focuswindow", f"pid:{pid}"):
+        if run(["hyprctl", "dispatch", *words], seconds=3)[1] == "ok":
+            return True
+    return False
+
+
+def holder(pid, shown):
+    """The window a program is drawn in: its own, or the terminal above it."""
+    while pid and pid > 1 and pid not in shown:
+        try:
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            return None
+    return pid if pid in shown else None
+
+
+def named(name):
+    for p in Path("/proc").iterdir():
+        try:
+            if p.name.isdigit() and (p / "comm").read_text().strip() == name:
+                yield int(p.name)
+        except OSError:
+            pass
+
+
+def go(page):
+    """Bring the agent's own window and pane to the front. Says what happened."""
+    if page["window"] and (at := delight(page["window"])):
+        got = ask_delight(page, "show-agent")
+        raised = focus(at[1])
+        if got["state"] == "shown":
+            return True, ""
+        return raised, got["why"] if got["code"] != "old" else "Terminal Delight is in front, but this version can't turn to the agent's tab"
+    at, shown = json.loads(page["seat"] or "{}"), windows()
+    if "herdr" in at:
+        herdr(at["herdr"], "agent", "focus", at["herdr"]["pane"])
+        pids = named("herdr")
+    elif "tmux" in at:
+        for what in "select-window", "select-pane":
+            tmux(at["tmux"], what, "-t", at["tmux"]["pane"])
+        pids = map(int, tmux(at["tmux"], "list-clients", "-F", "#{client_pid}")[1].split())
+    elif "t3" in at:
+        pids = (p for p, c in shown.items() if re.search(r"t3", c.get("class", ""), re.I))
+    else:
+        pids = [page["pid"]] if page["pid"] and started_then(page) else []
+    for pid in pids:
+        if (w := holder(pid, shown)) and focus(w):
+            return True, ""
+    return False, "its window is closed"
+
+
+def started_then(page):
+    from .store import started
+    return started(page["pid"]) == page["pid_started"]
