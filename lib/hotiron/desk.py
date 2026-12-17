@@ -4,12 +4,12 @@ It serves the window its list and takes what you do there, saves notes into the
 files, and hands your answers to the agents. It listens on 127.0.0.1 only. The
 window's address holds a secret no page is told; a page's own address can show
 what serve.py allows and save that page's own notes, nothing else."""
-import base64, hashlib, hmac, json, os, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, tomllib
+import base64, fcntl, hashlib, hmac, json, os, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import doors, links, pages, reading, serve
+from . import doors, links, pages, serve
 from .store import PILES, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -465,22 +465,31 @@ class Desk:
                 c, _ = sock.accept()
             except OSError:
                 return
+            ask = {}
             with c:
+                if self.child and self.child.poll() is not None:
+                    continue  # the window has closed and this is on its way out: the caller waits, then starts the next
                 try:
                     c.settimeout(3)
                     ask = json.loads(c.makefile().readline(65536))
-                    if ask.get("open"):
-                        self.want(ask["open"])
-                    elif ask.get("focus"):  # called up with no page in mind: the newest one that needs them
-                        with self.lock:
-                            newest = self.store.listing("new", most=1)
-                        if newest:
-                            self.want(newest[0]["id"], named=False)
-                    if ask.get("focus"):
-                        self.focus()
+                    # Answered first: a window that is slow to answer looks like no window to whoever asked.
                     c.sendall(b'{"ok":true}\n')
                 except (OSError, ValueError):
                     pass
+            if not isinstance(ask, dict) or not ask:
+                continue
+            try:
+                if ask.get("open"):
+                    self.want(ask["open"])
+                elif ask.get("focus"):  # called up with no page in mind: the newest one that needs them
+                    with self.lock:
+                        newest = self.store.listing("new", most=1)
+                    if newest:
+                        self.want(newest[0]["id"], named=False)
+                if ask.get("focus"):
+                    threading.Thread(target=self.focus, daemon=True).start()
+            except Exception as e:  # one bad call must not leave the window deaf to the next
+                print(f"hotiron: {e}", file=sys.stderr)
 
     def run(self, sock, first):
         for d in ("thumbs", "browser"):
@@ -611,17 +620,50 @@ def settle():
     return 0
 
 
-def show(id=None):
-    """Bring the window up, on this page if one is named. Returns when the window closes, or at once if it is already there."""
-    if ask({"open": id, "focus": True}):
-        return 0
-    sock = socket.socket(socket.AF_UNIX)
-    at = runtime() / "desk.sock"
-    # Two clicks at once: one becomes the window, the other tells it.
-    with reading.review_lock(at):
+def alive():
+    """Is a window's program running? It holds a lock on this file for as long as it lives, and the system lets go
+    of the lock when the program ends, however it ends."""
+    fd = claim()
+    if fd is None:
+        return True
+    os.close(fd)
+    return False
+
+
+def claim():
+    """The lock only one window's program can hold: its file descriptor, or None while another has it."""
+    fd = os.open(runtime() / "desk.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except OSError:
+        os.close(fd)
+        return None
+
+
+def show(id=None, patience=90):
+    """Bring the window up, on this page if one is named. Returns when the window closes, or at once if it is already there.
+    There is one window. While one is running, however slow it is to answer, this asks it again and never starts another."""
+    end = time.monotonic() + patience
+    while True:
         if ask({"open": id, "focus": True}):
             return 0
-        at.unlink(missing_ok=True)
-        sock.bind(str(at))
-        sock.listen(8)
+        lock = claim()
+        if lock is not None:
+            break
+        if time.monotonic() > end:
+            said = "The window is running but has not answered, so no second one was started"
+            print(f"hotiron: {said}", file=sys.stderr)
+            try:
+                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron is not answering", said], capture_output=True, timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            return 1
+        time.sleep(0.2)
+    # The lock is ours for as long as this program lives, so no other window is listening on the address.
+    at = runtime() / "desk.sock"
+    at.unlink(missing_ok=True)
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(at))
+    sock.listen(16)
     return Desk().run(sock, id)

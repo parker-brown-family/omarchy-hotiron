@@ -79,7 +79,10 @@ def through_shell(id):
     from .desk import ask
     if not shutil.which("omarchy-shell"):
         return False
-    got = subprocess.run(["omarchy-shell", "hotiron", "open", str(id or "")], capture_output=True, text=True, timeout=10)
+    try:
+        got = subprocess.run(["omarchy-shell", "hotiron", "open", str(id or "")], capture_output=True, text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        return False
     if got.returncode != 0 or got.stdout.strip() != "yes":
         return False
     end = time.time() + 8
@@ -254,10 +257,11 @@ def main(argv):
                     from .links import browser
                     browser(Path(page["path"]).as_uri())
                 return 2
-            from .desk import ask, show
+            from .desk import alive, ask, show
             if a.do == "window":
                 return show(int(a.page) if a.page and a.page.isdigit() else None)
-            if ask({"open": id, "focus": True}) or through_shell(id):
+            # One window. One that is running but slow to answer is waited for, never joined by a second.
+            if ask({"open": id, "focus": True}) or (not alive() and through_shell(id)):
                 return 0
             return show(id)
     except (ValueError, OSError, sqlite3.OperationalError) as e:
