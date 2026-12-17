@@ -362,7 +362,7 @@ class Desk:
     def hands(self):
         """Give the camera view an address, or say what has to be fetched first."""
         if not hands.ready():
-            return {"need": {"megabytes": round(hands.TOTAL / 1e6), "fetching": self.fetched is not None}}
+            return {"need": {"megabytes": round(hands.TOTAL / 1e6), "fetching": self.fetched is not None, "near": hands.near() is not None}}
         return {**self.eye.on(), "theme": theme()}
 
     def fetch(self):

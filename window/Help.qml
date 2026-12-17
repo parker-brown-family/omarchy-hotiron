@@ -16,7 +16,7 @@ Rectangle {
     ["", ""],
     ["Ctrl F", "Find words on this page"], ["Ctrl +  –  0", "Bigger, smaller, as made"], ["Ctrl R", "Load the page again"], ["Ctrl Shift C", "Copy your new notes"], ["Ctrl B", "Open the page in your web browser"], ["F2", "Fold the cards"], ["F11", "Only the page"], ["Ctrl Shift L", "The next look: one line, bezel, hot metal, plain"],
     ["", ""],
-    ["Ctrl H", "Read with your hands: the camera on or off"], ["Esc", "The camera off, first of all, while it is on"], ["Open hand", "Held still, it wakes. Lower it and it sleeps"], ["Pinch", "Choose the lit passage. Again: say a note on it"], ["Pinch, pull", "Move the page. Let go moving and it glides"], ["Thumb up", "That is the note: write it down and keep it"], ["Thumb down", "Drop it"]]
+    ["Ctrl H", "Read with your hands: the camera on or off"], ["Ctrl M", "With the camera on: the microphone opens for a note, or stays off"], ["Esc", "The camera off, first of all, while it is on"], ["Open hand", "Held still, it wakes. Lower it and it sleeps"], ["Pinch", "Choose the lit passage. Again: a note on it, typed or said"], ["Pinch, pull", "Move the page. Let go moving and it glides"], ["Thumb up", "Keep the note. One you are saying is written down first"], ["Thumb down", "Drop it"]]
   MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: win.helping = false; onWheel: function(w) { root.scroll(-w.angleDelta.y) } }
   function scroll(by) { view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + by)) }
   onVisibleChanged: view.contentY = 0

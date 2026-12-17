@@ -43,24 +43,27 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 
 ## Hands
 
-With a camera you can read without touching anything. Press **Ctrl+H** to turn it on. It is off until you do.
+With a camera you can read without touching anything. Press **Ctrl+H** to turn it on. It is off each time the window opens, and a red lamp shows while it is on.
 
 | | |
 |---|---|
 | **Open hand**, held still | It wakes. The nearest passage lights as you move |
 | **Pinch and pull** | Scroll. Let go while moving and the page glides |
 | **Pinch** | Choose the lit passage |
-| **Pinch again** | Say a note on it |
-| **Thumb up** | Write it down, then keep it |
+| **Pinch again** | Open a note on it, to type or to say |
+| **Thumb up** | Keep the note. One you are saying is written down first |
 | **Thumb down** | Drop it |
 | **Lower your hand** | It sleeps |
-| **Esc** | Camera off, before anything else Esc does |
+| **Ctrl+M** | Let a note open the microphone, or stop that |
+| **Esc** | Camera and microphone off, before anything else Esc does |
 
 No gesture sends your notes. That stays with Ctrl+Shift+Enter and the send button.
 
 The first time, it fetches Google's hand recogniser (17 MB) and checks it. The camera picture is read in a view of its own, which can't reach the network, and is never saved. No page is told that a hand is there. The camera goes off by itself after three minutes without a hand.
 
-Your words go through [Voxtype](https://voxtype.io), Omarchy's dictation, exactly as you have set it up. If you have pointed Voxtype at a server, that is where your voice goes. Without Voxtype, type the note.
+Hands work without the microphone: type the note and put your thumb up. Press **Ctrl+M** to say it instead. The microphone then opens when a pinch starts a note, closes when the note ends, and is off again the next time you turn hands on.
+
+[Voxtype](https://voxtype.io), Omarchy's dictation, is what listens, exactly as you have set it up. If you have pointed Voxtype at a server, your voice goes there, and it may go while you are still speaking, so a thumb down drops the note but not what was already sent. Hotiron never hears the sound. It is handed the words in a small file in memory, and deletes it once they are in your note.
 
 To try it from a copy of this repository, beside an installed Hotiron:
 

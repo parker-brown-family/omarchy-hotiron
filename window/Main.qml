@@ -188,6 +188,7 @@ Window {
   function send() {
     var r = reader, id = now, into = at === "page"
     if (!r || sending) return
+    if (hands.hearing) return tell("You are still saying a note. Thumb up ends it, then send", false)
     sending = id
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
@@ -291,6 +292,8 @@ Window {
   Shortcut { sequences: ["Ctrl+H"]; enabled: hands.phase !== "off" || win.now > 0; onActivated: hands.toggle() }
   // Before anything else that Esc means, whatever page is open and whatever it is doing: the camera goes off.
   Shortcut { sequences: ["Escape"]; enabled: hands.on; onActivated: hands.stop("Camera off") }
+  Shortcut { sequences: ["Ctrl+M"]; enabled: hands.on; onActivated: hands.speak() }
+  readonly property bool over: zoom1.up || sent.visible || finding || helping   // something lies over the page
   property bool bare: false
   readonly property bool film: !!reader && reader.full
   visibility: film || whole ? Window.FullScreen : Window.AutomaticVisibility
@@ -465,7 +468,6 @@ Window {
       HoverHandler { cursorShape: Qt.PointingHandCursor }
       TapHandler { onTapped: win.fresh() }
     }
-    Hands { id: hands; win: main; anchors.fill: parent }
     Rectangle {
       visible: win.searching
       anchors { top: parent.top; right: parent.right; margins: 12 }
@@ -509,6 +511,7 @@ Window {
       anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
       spacing: 8
       Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; onClicked: win.bringBack() }
+      Item { id: berth; visible: hands.on; width: hands.sill; height: 34 }   // where the camera's lamp sits while no hand is up
       Pill { win: main; label: "F1  all keys"; onClicked: win.helping = true }
     }
   }
@@ -531,4 +534,7 @@ Window {
   Zoom { id: zoom1; win: main }
   Find { win: main; visible: win.finding; anchors.fill: parent }
   Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
+  // Over the page, and over whatever covers it: a camera that is on is never out of sight.
+  Hands { id: hands; win: main; x: stage.x; y: stage.y; width: stage.width; height: stage.height
+    foot: foot.visible && !win.bare ? Qt.point(end.x + berth.x - stage.x, foot.y + 4 - stage.y) : null }
 }

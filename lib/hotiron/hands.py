@@ -45,6 +45,11 @@ def ready():
     return (folder() / "complete").is_file()
 
 
+def near():
+    """The same files, when Squid Ivy has fetched them already."""
+    return cache() / "squid-ivy/hands" if right(cache() / "squid-ivy/hands") else None
+
+
 def fetch(on_progress=lambda done: None):
     """Both downloads, checked, then put in place together. A wrong byte anywhere leaves nothing behind."""
     if ready():
@@ -53,8 +58,7 @@ def fetch(on_progress=lambda done: None):
     shutil.rmtree(new, ignore_errors=True)
     (new / "wasm").mkdir(parents=True, mode=0o700)
     try:
-        theirs = cache() / "squid-ivy/hands"  # the same files, when Squid Ivy has fetched them already
-        if right(theirs):
+        if theirs := near():
             for f in FILES:
                 shutil.copyfile(theirs / f, new / f)
         else:

@@ -1,5 +1,5 @@
 """Reading with a hand: the real window, a pretend camera that plays a film of a hand, and a stand-in for dictation."""
-import hashlib, io, json, os, re, shutil, socket, subprocess, sys, tarfile, tempfile, threading, time, unittest, urllib.request
+import hashlib, io, json, os, re, shutil, socket, sqlite3, subprocess, sys, tarfile, tempfile, threading, time, unittest, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
@@ -50,8 +50,9 @@ NO = ("NotAllowedError", "AbortError")  # how the engine words a refusal, alone 
 
 @unittest.skipUnless(hands_here(), "the hand recogniser was never fetched here: press Ctrl+H in Hotiron once")
 class Window(unittest.TestCase):
-    def up(self, film, text=ROWS, name="seeds.html", copy=None, say="Peas before beans"):
-        self.r = r = Rig(film=film); self.addCleanup(r.stop)
+    def up(self, film, text=ROWS, name="seeds.html", copy=None, say="Peas before beans", look=None, **how):
+        self.r = r = Rig(film=film, **how); self.addCleanup(r.stop)
+        if look is not None: (r.dir / "state/hotiron").mkdir(parents=True); (r.dir / "state/hotiron/window.ini").write_text(f"[General]\nlook={look}\n")
         if say: (r.dir / "words").write_text(say + "\n")
         self.page = r.page(name, text, copy=copy)
         self.agent = r.listen("add", self.page, "--wait", **CLAUDE); self.addCleanup(self.agent.wait); self.addCleanup(self.agent.kill)
@@ -59,11 +60,12 @@ class Window(unittest.TestCase):
         r.until(lambda: r.js("document.readyState", name) == "complete", 20, name); time.sleep(.8)
         return r
 
-    def hands_on(self):
-        self.r.key("ctrl+h"); self.r.until(lambda: self.r.js("!!document.querySelector('video').srcObject", "http://h."), 40, "the camera")
+    def hands_on(self, voice=True):
+        self.r.key("ctrl+h", *["ctrl+m"] * voice); self.r.until(lambda: self.r.js("!!document.querySelector('video').srcObject", "http://h."), 40, "the camera")
 
     def nothing_sent(self):
         self.assertIsNone(self.agent.poll(), "a hand sent the notes"); self.assertNotIn("wl-copy", self.r.actions())
+        with sqlite3.connect(f"file:{self.r.dir}/state/hotiron/stack.db?mode=ro", uri=True) as db: self.assertEqual(db.execute("select count(*) from sends").fetchone(), (0,))
         self.assertEqual(self.r.complaints(), [])
 
     def test_a_pinch_and_a_pull_scroll_the_page(self):
@@ -81,7 +83,7 @@ class Window(unittest.TestCase):
         self.assertIn("record stop --wait", r.actions()); self.assertNotIn("record cancel", r.actions())
         self.assertEqual(list((r.dir / "run/hotiron").glob("said-*")), [], "the words were left lying about")
         time.sleep(1); self.nothing_sent()
-        r.key("Escape"); time.sleep(.5); r.key("Return")
+        r.key("ctrl+shift+Return")
         self.assertIn("Peas before beans", self.agent.communicate(timeout=10)[0])
 
     def test_a_thumb_down_drops_the_note_and_stops_listening(self):
@@ -135,6 +137,78 @@ class Window(unittest.TestCase):
         r.key("ctrl+h"); time.sleep(1.5); self.assertFalse((cache / "hotiron").exists()); self.assertIsNone(r.js("1+1", "http://h."))
         r.key("Escape"); time.sleep(.5); r.key("ctrl+h"); time.sleep(.8); r.key("Return")
         r.until(lambda: r.js("!!window.eye", "http://h."), 10, "the camera view"); self.assertTrue((cache / "hotiron/hands/complete").exists())
+
+    def test_a_note_is_typed_while_the_microphone_stays_off(self):
+        r = self.up("note"); self.hands_on(voice=False)
+        r.until(lambda: self.box(), 45, "the open note"); r.type("Typed, then kept by a thumb")
+        r.until(lambda: words(self.page), 45, "the note in the file")
+        self.assertEqual(words(self.page), ["Typed, then kept by a thumb"]); self.assertNotIn("voxtype", r.actions()); self.nothing_sent()
+
+    def box(self):
+        """A note is open: the ground steps back from the passage and the keyboard is in the note, not in the page."""
+        return self.r.js("document.activeElement.tagName", self.page.name) == "HOTIRON-NOTES"
+
+    def test_the_camera_and_the_microphone_are_off_each_time_until_asked_for(self):
+        r = self.up("note"); r.key("ctrl+m"); time.sleep(1)
+        self.assertIsNone(r.js("1+1", "http://h."), "the camera was on by itself")
+        self.hands_on(); r.until(lambda: "record start" in r.actions(), 45, "dictation, asked for"); r.key("Escape"); time.sleep(1.5); r.key("Escape")
+        (r.dir / "actions").write_text(""); self.hands_on(voice=False)
+        r.until(self.box, 45, "the open note"); time.sleep(1); self.assertNotIn("voxtype", r.actions(), "the microphone was still allowed from last time")
+        r.key("ctrl+m"); r.until(lambda: "record start" in r.actions(), 5, "dictation into the open note")
+        r.key("ctrl+m"); r.until(lambda: "record stop" in r.actions(), 5, "the microphone let go"); self.nothing_sent()
+
+    def test_no_gesture_sends_whatever_the_camera_view_says(self):
+        code = re.sub(r"//[^\n]*", "", "".join((ROOT / f).read_text() for f in ("window/Hands.qml", "web/hands/eye.js", "web/hands/signs.js")))
+        self.assertNotRegex(code, r"win\.(send|goToAgent|closeSent|sent)\b|['\"](send|go)['\"]")
+        r = self.up("note"); self.hands_on()
+        r.until(lambda: words(self.page), 60, "a note that could be sent")
+        # The camera view taken over: it says every gesture there is, and some there are not, with a note waiting to be sent.
+        r.js("new Promise(yes=>{const d=console.debug;console.debug=t=>{const m=/^(.*?)\\{/.exec(t);if(m){window.n=m[1];console.debug=d;yes(1)}}})", "http://h.")
+        said = r.js("""(async()=>{let n=0;for(const what of ['hand','send','act','ready','link','done'])for(const x of ['wake','shut','pick','pick','up','up','down','grab','pull','let','sleep','send','enter','go','keep','Return'])
+          {console.debug(window.n+JSON.stringify({what,do:x,there:true,awake:true,waking:1,x:.5,y:.5,close:0,pinch:'',reach:null,thumb:'up',held:1,took:1,shot:Date.now(),by:'x',did:[{do:x,x:.5,y:.5,by:.1,v:1,ago:0}]}));n++;await new Promise(y=>setTimeout(y,60))}return n})()""", "http://h.")
+        self.assertEqual(said, 96); time.sleep(2); self.nothing_sent()
+
+    def test_notes_are_not_sent_while_one_is_being_said(self):
+        r = self.up("note"); self.hands_on(); r.until(lambda: "record start" in r.actions(), 45, "dictation")
+        r.key("ctrl+shift+Return"); time.sleep(.5); self.nothing_sent()
+        r.until(lambda: words(self.page), 45, "the note in the file"); r.key("ctrl+shift+Return")
+        self.assertIn("Peas before beans", self.agent.communicate(timeout=10)[0])
+
+    def test_a_picture_that_fills_the_window_is_not_worked_by_the_hand_behind_it(self):
+        r = self.up("scroll", ROWS.replace("<h1 id=top>", "<img id=pic style='width:400px;height:200px;display:block' src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22200%22><rect width=%22400%22 height=%22200%22 fill=%22teal%22/></svg>'><h1 id=top>"))
+        r.click(*r.where("#pic", self.page.name)); time.sleep(1); full = r.shot(r.dir / "full.png")
+        self.hands_on(); time.sleep(12); self.assertEqual(r.js("scrollY+''", self.page.name), "0")
+        self.assertTrue(self.lamp(), "a camera that is on has to show over the picture")
+        r.click(300, 300); r.until(lambda: r.js("scrollY+''", self.page.name) != "0", 45, "the scroll, once the page is back"); self.nothing_sent()
+
+    def lamp(self):
+        """The red lamp of a camera that is on, anywhere in the window."""
+        red = subprocess.run(["magick", self.r.shot(self.r.dir / "lamp.png"), "-fill", "black", "+opaque", "#d9636c", "-fill", "white", "-opaque", "#d9636c", "-format", "%[fx:mean*w*h]", "info:-"], capture_output=True, text=True).stdout
+        return float(red or 0) > 20
+
+    def test_a_wide_window_in_every_look_still_gets_the_passage_that_was_lit(self):
+        for look in range(4):
+            with self.subTest(look=look):
+                r = self.up("note", size="1700x1000", look=look); self.hands_on(); self.assertTrue(self.lamp())
+                r.until(lambda: "record start" in r.actions(), 45, "dictation"); time.sleep(.6); shot = r.shot(r.dir / "shot.png")
+                r.until(lambda: words(self.page), 45, "the note in the file"); self.assertEqual(words(self.page), ["Peas before beans"]); self.nothing_sent()
+                # The line round the passage stands seven pixels outside the passage the note went to.
+                (where, _), = island(self.page).items(); x, y, w, inner, high = r.js(f"(()=>{{const b=document.getElementById('{where}').getBoundingClientRect();return [b.x,b.y+b.height/3,b.width,innerWidth,innerHeight]}})()", self.page.name)
+                left, top = 1700 - (0, 12, 18, 12)[look] - inner, 1000 - 42 - (0, 2, 18, 2)[look] - high
+                row = subprocess.run(["magick", shot, "-crop", f"24x1+{int(left + x - 20)}+{int(top + y)}", "-depth", "8", "txt:-"], capture_output=True, text=True).stdout
+                self.assertRegex(row, r"(?i)\n1[34],0:[^\n]*#D0A862", "the line is not where the passage is"); r.stop()
+
+    def test_a_page_pinned_mid_sentence_keeps_the_words(self):
+        r = self.up("note"); self.hands_on(); r.until(lambda: "record start" in r.actions(), 45, "dictation"); r.key("ctrl+p")
+        r.until(lambda: "record stop" in r.actions(), 10, "the microphone let go"); time.sleep(1); r.key("Escape"); r.cli("open", self.page); time.sleep(1); r.key("ctrl+Return")
+        r.until(lambda: words(self.page) == ["Peas before beans"], 8, "what was said, in the note on the pinned page"); self.nothing_sent()
+
+    def test_trying_it_opens_a_window_of_its_own_beside_the_installed_one(self):
+        r = self.up("empty"); (r.dir / "bin/omarchy-shell").write_text(f'#!/bin/sh\necho "omarchy-shell $*" >>{r.dir}/actions\necho yes\n')
+        mine = subprocess.Popen([ROOT / "tools/try-hands"], env=r.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); self.addCleanup(mine.wait); self.addCleanup(mine.terminate)
+        r.until(lambda: len(r.xdo("search", "--name", "^Hotiron$").split()) == 2, 25, "a second window"); self.assertNotIn("omarchy-shell", r.actions())
+        home = r.dir / "state/hotiron-hands"; self.assertTrue((home / "practice.html").exists()); self.assertTrue((home / "stack.db").exists())
+        self.assertNotIn("practice", r.cli("list")); self.assertEqual(len(list((r.dir / "run").glob("hotiron*/desk.sock"))), 2)
 
     def test_a_hostile_page_gets_neither_the_camera_nor_the_hand(self):
         hits = []

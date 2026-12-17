@@ -323,6 +323,7 @@ function hand() {
   const notes = () => layer ? layer.hand : KIT ? kit : null;
   const known = new Map();   // what has been lit, by name
   const shown = el => { const r = el.getBoundingClientRect(), a = notes().name(el); known.set(a.nid, el); return { id: a.nid, title: a.title, x: r.x, y: r.y, w: r.width, h: r.height }; };
+  let far = null, sought = 0;
   let last = null, held = null, want = 0, gone = 0, glide = 0;
   // The passage under a point, or the nearest one just beside it: between two paragraphs there is always one meant.
   const near = (x, y) => {
@@ -330,7 +331,13 @@ function hand() {
       const el = notes().part(document.elementFromPoint(x + dx, y + dy));
       if (el) return el;
     }
-    return null;
+    // Far from everything, as under a short page: the nearest one in sight, worked out four times a second.
+    if (performance.now() - sought > 250) {
+      sought = performance.now();
+      const off = r => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom) * 2);
+      far = parts().map(el => [el, el.getBoundingClientRect()]).filter(([, r]) => inView(r)).map(([el, r]) => [el, off(r)]).sort((a, b) => a[1] - b[1]).map(([el]) => el)[0] || null;
+    }
+    return far;
   };
   const scroller = el => {
     for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement)
