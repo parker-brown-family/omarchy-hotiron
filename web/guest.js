@@ -297,6 +297,22 @@ addEventListener('click', e => {
   }
 }, true);
 
+// ---- a passage brought forward is never left waiting on the page's clock ----
+// The note box opens and closes with animations, and the passage goes home only when they end. A page that is
+// slow to draw (a blur over all of it, a filter running on a picked card) can hold that clock still for minutes,
+// and then the passage stays forward with its box clipped away. Each of those moves ends on the wall clock instead.
+const begun = new WeakMap();
+setInterval(() => {
+  if (!document.querySelector('[data-fwd-el]')) return;
+  const now = performance.now();
+  for (const el of document.querySelectorAll('[data-fwd-el], #d-note')) for (const a of el.getAnimations()) {
+    const t = a.effect && a.effect.getTiming(), lasts = t ? (+t.delay || 0) + (+t.duration || 0) : 0;
+    if (a.animationName || a.transitionProperty || a.playState !== 'running' || !(lasts > 0 && lasts < 5000)) continue;  // a film's own time, the ring, a page's CSS
+    if (!begun.has(a)) begun.set(a, now);
+    else if (now - begun.get(a) > lasts + 400) a.finish();
+  }
+}, 200);
+
 let layer = null;
 const up = then => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', then) : then();
 globalThis.hotiron = {
