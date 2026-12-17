@@ -87,8 +87,8 @@ Item {
       Text { visible: text !== ""; width: parent.width; text: root.news && root.news.title || ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 12 } }
       Row {
         spacing: 10
-        Pill { win: root.win; visible: !!root.news && !!root.news.can_go; strong: true; label: "⏎  Go to the agent"; onClicked: root.go() }
-        Pill { win: root.win; label: "Esc  Stay here"; onClicked: root.stay() }
+        Pill { win: root.win; visible: !!root.news && !!root.news.can_go; strong: true; label: "⏎  Go to the agent"; tip: ({ title: "Go to the agent", words: "Brings its window and pane to the front, so you can watch it start on your notes.", keys: "Enter" }); onClicked: root.go() }
+        Pill { win: root.win; label: "Esc  Stay here"; tip: ({ title: "Stay here", words: "Back to this page. The fuse goes out and nothing closes.", keys: "Esc" }); onClicked: root.stay() }
       }
       // the fuse
       Item {

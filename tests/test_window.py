@@ -399,6 +399,21 @@ class Window(unittest.TestCase):
         self.assertTrue(lit, "the line runs down the open card's edge")
         self.assertEqual(self.r.complaints(), [], "no binding loop as the window changes shape")
 
+    def test_a_control_explains_itself_on_a_short_rest_and_goes_when_left(self):
+        a = self.r.page("a.html", PLAIN); self.r.cli("add", a, "--ask", "Which one?"); self.r.start("open", a); self.up(a)
+        width = int(self.r.size.split("x")[0])
+        # the pin button is the first pill on the page's own bar, left of done and the send button
+        y = self.r.top(a.name) - 28
+        spot = lambda: (self.r.pixel(width - 300, y + 60), self.r.pixel(width - 300, y - 60))  # it opens above, or below when there is no room
+        self.r.xdo("mousemove", "20", str(int(self.r.size.split("x")[1]) - 20)); time.sleep(.6); before = spot()
+        for x in range(width - 420, width - 180, 6):  # along the bar until a tooltip opens
+            self.r.xdo("mousemove", str(x), str(y)); time.sleep(.05)
+            if spot() != before: break
+        time.sleep(.6); self.assertNotEqual(spot(), before, "a tooltip opened over the page")
+        self.r.xdo("mousemove", "20", str(int(self.r.size.split("x")[1]) - 20)); time.sleep(.3)
+        self.assertEqual(spot(), before, "and it went at once")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_is_pinned_for_later(self):
         a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Aaa")), self.r.page("b.html", PLAIN.replace("Seeds", "Bbb"))
         self.r.cli("add", a); self.r.cli("add", b); self.r.start("open", b); self.up(b); self.r.key("ctrl+p")

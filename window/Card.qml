@@ -11,6 +11,7 @@ Item {
   readonly property bool small: win.folded
   readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "with " + (modelData.agent || "the agent") : modelData.status === "later" ? "pinned" : modelData.opened ? "opened" : "new"
   z: on ? 1 : 0
+  readonly property bool tipBeside: win.wide
   Rectangle {
     id: box
     y: win.wide ? 0 : win.glowRoom + (slot.on ? 0 : 4)
@@ -62,7 +63,9 @@ Item {
       anchors { right: parent.right; bottom: parent.bottom; rightMargin: 11; bottomMargin: slot.on ? 18 : 11 }
       text: win.age(slot.modelData); color: win.dim; font { family: win.family; pixelSize: 11 }
     }
-    HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: win.show(slot.modelData.id) }
+    readonly property var tip: { var p = slot.modelData; return { title: p.title || "Untitled page", words: p.ask || "",
+      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? "Waiting" : p.status === "sent" ? "Sent" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []) } }
+    HoverHandler { id: over; cursorShape: Qt.PointingHandCursor; onHoveredChanged: hovered && !slot.on ? win.tipShow(slot, box.tip) : win.tipHide(slot) }
+    TapHandler { onTapped: { win.tipHide(slot); win.show(slot.modelData.id) } }
   }
 }

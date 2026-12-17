@@ -257,6 +257,9 @@ Window {
     return s < 90 ? "now" : s < 5400 ? Math.round(s / 60) + " min" : s < 129600 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " days"
   }
   function age(p) { return ago(p.status === "sent" && p.sent ? p.sent : p.status === "done" && p.done ? p.done : p.changed) }
+  // One tooltip for the window (Tip.qml). A key, a scroll of the cards or a click anywhere closes it.
+  function tipShow(item, t) { tips.show(item, t) }
+  function tipHide(item) { tips.hide(item) }
   function notes(n) { return n + (n === 1 ? " note" : " notes") }
   function about(p) { return [p.project, p.status === "new" ? "needs you" : p.status === "sent" ? "with " + (p.agent || "the agent") : p.status === "later" ? "pinned" : "done", age(p), p.notes ? notes(p.notes) : ""].filter(Boolean).join(" · ") }
 
@@ -295,7 +298,7 @@ Window {
   Item {
     id: keys
     focus: true
-    Keys.onPressed: function(e) {
+    Keys.onPressed: function(e) { tips.hide(null)
       var k = e.key
       if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
       else if (win.helping) { if (k === Qt.Key_Escape) win.helping = false; else if (k === Qt.Key_Down || k === Qt.Key_Up) help.scroll(k === Qt.Key_Down ? 60 : -60) }
@@ -355,8 +358,8 @@ Window {
       id: tools
       anchors { right: parent.right; rightMargin: 16 }
       y: 9; spacing: 8; z: 2
-      Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01; label: Math.round(win.zoom * 100) + "% · reset"; onClicked: win.zoom = 1 }
-      Pill { win: main; label: "/  find"; onClicked: win.finding = true }
+      Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
+      Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by any word in it.", keys: "/" }); onClicked: win.finding = true }
     }
     ListView {
       id: chips
@@ -395,6 +398,7 @@ Window {
         else contentX = Math.max(c.x + c.width + 16 - width, Math.min(c.x - 16, contentX))
       }
       highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: (win.wide ? height : width) - 40; highlightRangeMode: ListView.ApplyRange
+      onMovingChanged: if (moving) tips.hide(null)
       delegate: Card { win: main; width: win.wide ? belt.width : 226; height: win.wide ? (win.folded ? 46 : 116) : belt.height }
       WheelHandler { enabled: !win.wide; orientation: Qt.Vertical; onWheel: function(e) { belt.contentX = Math.max(-16, Math.min(Math.max(-16, belt.contentWidth - belt.width + 16), belt.contentX - e.angleDelta.y)) } }
     }
@@ -420,8 +424,10 @@ Window {
       id: way
       anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
       spacing: 8
-      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; visible: !!win.page && win.page.status !== "done"; label: win.page && win.page.status === "later" ? "unpin" : "pin"; onClicked: win.pin() }
-      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"; onClicked: win.done() }
+      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; visible: !!win.page && win.page.status !== "done"; label: win.page && win.page.status === "later" ? "unpin" : "pin"
+        tip: win.page && win.page.status === "later" ? { title: "Unpin", words: "Puts this page back in the line with the ones that need you.", keys: "Ctrl P" } : { title: "Pin", words: "Takes this page out of the line and keeps it under Pinned, for when you can give it your full attention. Its agent can't put it back.", keys: "Ctrl P" }; onClicked: win.pin() }
+      Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"
+        tip: win.page && win.page.status === "done" ? { title: "Not done", words: "Puts this page back with the ones that need you.", keys: "Ctrl D" } : { title: "Done", words: "You have finished with this page. It moves to Done and the next one opens. Ctrl Z brings it back.", keys: "Ctrl D" }; onClicked: win.done() }
       Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending > 0; onClicked: win.send() }
     }
   }
@@ -509,8 +515,8 @@ Window {
       id: end
       anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
       spacing: 8
-      Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; onClicked: win.bringBack() }
-      Pill { win: main; label: "F1  all keys"; onClicked: win.helping = true }
+      Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; tip: ({ title: "Undo", words: "Takes back what you just did to this page.", keys: "Ctrl Z" }); onClicked: win.bringBack() }
+      Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
     }
   }
 
@@ -528,6 +534,7 @@ Window {
   // The mouse's back and forward buttons, over everything that isn't the page itself.
   MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
   Zoom { id: zoom1; win: main }
+  Tip { id: tips; win: main }
   Find { win: main; visible: win.finding; anchors.fill: parent }
   Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
 }

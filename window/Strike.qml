@@ -9,6 +9,9 @@ Item {
   property bool busy: false
   readonly property bool ready: n > 0 && !busy
   signal clicked()
+  readonly property var tip: busy ? { title: "Sending", words: "Your notes are on their way to the agent." }
+    : n ? { title: "Send " + win.notes(n), words: "They go to the agent that made this page, and it starts on them. Only notes added since your last send go.", keys: "Ctrl Shift Enter" }
+    : { title: "Nothing to send yet", words: "Write a note first. Tab marks a passage, Enter opens a note on it." }
   width: row.implicitWidth + 34; height: 40
   readonly property color edge: win.phosphor
   RectangularShadow { visible: root.ready; anchors.fill: face; radius: 9; blur: mouse.containsMouse ? 34 : 24; spread: mouse.containsMouse ? 4 : 1; color: win.tint(root.edge, mouse.containsMouse ? 0.75 : 0.5) }
@@ -34,6 +37,7 @@ Item {
       Rectangle { visible: root.ready && root.win.width > 620; anchors.verticalCenter: parent.verticalCenter; width: cap.implicitWidth + 12; height: 20; radius: 4; color: win.tint(win.bg, 0.2); border { width: 1; color: win.tint(win.bg, 0.45) }
         Text { id: cap; anchors.centerIn: parent; text: "Ctrl ⇧ ⏎"; color: win.bg; font { family: win.family; pixelSize: 11; bold: true } } }
     }
-    MouseArea { id: mouse; anchors.fill: parent; enabled: root.ready; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
+    MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: root.ready ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (root.ready) { win.tipHide(root); root.clicked() }
+      onContainsMouseChanged: containsMouse ? win.tipShow(root, root.tip) : win.tipHide(root) }
   }
 }
