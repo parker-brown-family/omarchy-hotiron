@@ -5,7 +5,7 @@ import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.req
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FAKES = ("xdg-open", "gtk-launch", "uwsm-app", "wl-copy", "notify-send", "hyprctl", "omarchy-launch-editor", "update-desktop-database", "herdr", "t3", "tmux")
+FAKES = ("xdg-open", "gtk-launch", "uwsm-app", "wl-copy", "notify-send", "hyprctl", "omarchy-launch-editor", "update-desktop-database", "herdr", "t3", "tmux", "voxtype")
 
 
 DARK = {"mode": "dark", "background": "#0e131b", "dark_background": "#0a0e15", "lighter_background": "#1b212c", "foreground": "#cdd1d8", "dark_foreground": "#9299a6", "bright_foreground": "#eceff4",
@@ -22,8 +22,25 @@ def owner(n):
         return None
 
 
+def hands_here():
+    """The recogniser, where somebody on this machine has fetched it, or None."""
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return next((d for d in (cache / "hotiron/hands", cache / "squid-ivy/hands") if (d / "complete").is_file()), None)
+
+
+# What stands in for dictation: it hears whatever the test says it does, and never a microphone.
+VOXTYPE = """#!/bin/sh
+echo "voxtype $*" >>DIR/actions
+case "$1 $2" in
+  "status --format") echo "{\\"class\\": \\"$(cat DIR/dictation 2>/dev/null || echo idle)\\"}";;
+  "record start") echo "${3#--file=}" >DIR/said;;
+  "record stop") sleep 0.3; [ -f DIR/words ] || exit 3; cat DIR/words >"$(cat DIR/said)";;
+esac
+"""
+
+
 class Rig:
-    def __init__(self, size="1080x1500", light=False, ground=None):
+    def __init__(self, size="1080x1500", light=False, ground=None, film=None, flags=""):
         self.dir = Path(tempfile.mkdtemp(prefix="hotiron-rig-"))
         for d in ("bin", "run", "pages"):
             (self.dir / d).mkdir(mode=0o700)
@@ -31,6 +48,7 @@ class Rig:
             (self.dir / "bin" / f).write_text(f'#!/bin/sh\necho "{f} $*" >>{self.dir}/actions\n' + ("cat >" + str(self.dir) + "/clip\n" if f == "wl-copy" else ""))
             (self.dir / "bin" / f).chmod(0o755)
         (self.dir / "bin/omarchy-shell").write_text("#!/bin/sh\nexit 1\n"); (self.dir / "bin/omarchy-shell").chmod(0o755)
+        (self.dir / "bin/voxtype").write_text(VOXTYPE.replace("DIR", str(self.dir)))
         theme = self.dir / "state/omarchy/current/theme"
         theme.mkdir(parents=True)
         (theme / "colors.toml").write_text("\n".join(f'{k} = "{v}"' for k, v in (LIGHT if light else DARK).items()))
@@ -38,12 +56,22 @@ class Rig:
         if ground:
             (theme.parent / "background").symlink_to(ground)
         self.port = self.free()
-        self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY") and not k.startswith(("TD_", "CLAUDE", "CODEX", "HERDR", "TMUX", "T3CODE"))}
+        self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY", "HOTIRON_HOME") and not k.startswith(("TD_", "CLAUDE", "CODEX", "HERDR", "TMUX", "T3CODE"))}
         self.env.update(PATH=f"{self.dir}/bin:{os.environ['PATH']}", XDG_STATE_HOME=f"{self.dir}/state", XDG_RUNTIME_DIR=f"{self.dir}/run", XDG_CONFIG_HOME=f"{self.dir}/config",
                         XDG_DATA_HOME=f"{self.dir}/data", QT_QPA_PLATFORM="xcb", __GLX_VENDOR_LIBRARY_NAME="mesa", QTWEBENGINE_REMOTE_DEBUGGING=str(self.port),
-                        QTWEBENGINE_CHROMIUM_FLAGS="--remote-allow-origins=*")
+                        XDG_CACHE_HOME=f"{self.dir}/cache",
+                        # The camera is always the pretend one, and "voxtype" always the stand-in: no test can see or hear anybody.
+                        QTWEBENGINE_CHROMIUM_FLAGS="--remote-allow-origins=* --use-fake-device-for-media-stream " + (self.film(film) if film else "") + flags)
         self.x, self.env["DISPLAY"] = self.screen(size)
         self.size, self.app = size, None
+
+    def film(self, name):
+        """Put tests/hands/NAME.webm in front of the pretend camera, and the recogniser where the window looks for it."""
+        out = self.dir / f"{name}.mjpeg"
+        subprocess.run(["ffmpeg", "-v", "error", "-i", ROOT / f"tests/hands/{name}.webm", "-c:v", "mjpeg", "-q:v", "3", out], check=True)
+        shutil.copytree(hands_here(), self.dir / "cache/hotiron/hands")
+        card = "--use-angle=vulkan --enable-features=Vulkan " if list(Path("/dev/dri").glob("renderD*")) and not os.environ.get("NO_CARD") else ""
+        return card + f"--ignore-gpu-blocklist --disable-gpu-compositing --use-file-for-fake-video-capture={out} "
 
     @staticmethod
     def screen(size):

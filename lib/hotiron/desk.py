@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import doors, links, pages, reading, serve
+from . import doors, hands, links, pages, reading, serve
 from .store import PILES, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +19,7 @@ MOST_PICTURE = 40 * 1048576  # as a file; a third more on its way here
 
 
 def runtime():
-    d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / "hotiron"
+    d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / ("hotiron" + (f"-{hashlib.sha256(str(pages.apart()).encode()).hexdigest()[:8]}" if pages.apart() else ""))
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     return d
 
@@ -71,6 +71,8 @@ class Desk:
         self.http.daemon_threads, self.http.desk = True, self
         self.origin = f"http://127.0.0.1:{self.http.server_port}"
         self.sites = serve.Sites(self.http.server_port)
+        self.eye, self.fetched = hands.Eye(self.http.server_port), None   # bytes of the recogniser here so far, while it is being fetched
+        self.said = None                     # where the dictation in progress will be written
 
     def listen(self):
         """The same port and key as last time when possible: a page's half-written note is kept under its address."""
@@ -110,7 +112,7 @@ class Desk:
     def model(self):
         with self.lock:
             return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
-                    "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time()}
+                    "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time(), "fetched": self.fetched}
 
     def wait(self, since):
         end = time.time() + 25
@@ -356,6 +358,74 @@ class Desk:
         if shutil.which("wl-copy"):
             subprocess.run(["wl-copy"], input=text, text=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    # ---- hands, and the words of a note said aloud ----
+    def hands(self):
+        """Give the camera view an address, or say what has to be fetched first."""
+        if not hands.ready():
+            return {"need": {"megabytes": round(hands.TOTAL / 1e6), "fetching": self.fetched is not None}}
+        return {**self.eye.on(), "theme": theme()}
+
+    def fetch(self):
+        with self.lock:
+            if self.fetched is not None:
+                return
+            self.fetched = 0
+
+        def on(done):
+            if done - self.fetched > 400000:
+                self.fetched = done
+                self.bump()
+        try:
+            hands.fetch(on)
+        finally:
+            self.fetched = None
+            self.bump()
+
+    def voxtype(self, *a, wait=5):
+        return subprocess.run(["voxtype", *a], capture_output=True, text=True, timeout=wait, stdin=subprocess.DEVNULL)
+
+    def dictate(self):
+        """Omarchy's own dictation hears the note. Hotiron never opens the microphone itself."""
+        if not shutil.which("voxtype"):
+            raise ValueError("Dictation isn't set up here, so type the note")
+        with self.lock:
+            try:
+                state = json.loads(self.voxtype("status", "--format", "json").stdout)["class"]
+            except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+                state = None
+            if self.said or state != "idle":
+                raise ValueError("Your dictation is busy with something else, so type the note" if state else "Dictation isn't running, so type the note")
+            said = runtime() / f"said-{secrets.token_hex(8)}.txt"
+            if self.voxtype("record", "start", f"--file={said}").returncode:
+                raise ValueError("Dictation wouldn't start, so type the note")
+            self.said = said
+
+    def heard(self):
+        with self.lock:
+            said, self.said = self.said, None
+        if not said:
+            return ""
+        try:
+            got = self.voxtype("record", "stop", "--wait", "--timeout", "90", "--wait-file", str(said), wait=100)
+            if got.returncode not in (0, 3):  # 3: it heard nothing
+                raise ValueError("The dictation didn't come back. It may still be in your dictation history")
+            return said.read_text(errors="replace").strip() if got.returncode == 0 and said.exists() else ""
+        except subprocess.TimeoutExpired:
+            raise ValueError("The dictation didn't come back. It may still be in your dictation history") from None
+        finally:
+            said.unlink(missing_ok=True)
+
+    def hush(self):
+        """Stop listening and keep nothing. Only ever a recording that was started here."""
+        with self.lock:
+            said, self.said = self.said, None
+        if said:
+            try:
+                self.voxtype("record", "cancel")
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            said.unlink(missing_ok=True)
+
     # ---- everything the window can ask ----
     def act(self, a):
         do, id = a.get("do"), a.get("id")
@@ -400,6 +470,22 @@ class Desk:
         elif do in ("done", "back", "forget"):
             with self.lock:
                 self.store.forget(id) if do == "forget" else self.store.set_status(id, "done" if do == "done" else "new")
+        elif do == "hands":
+            return self.hands()
+        elif do == "hands-off":
+            self.eye.off()
+            return {}
+        elif do == "hands-fetch":
+            self.fetch()
+            return self.hands()
+        elif do == "listen":
+            self.dictate()
+            return {}
+        elif do == "heard":
+            return {"text": self.heard()}
+        elif do == "hush":
+            self.hush()
+            return {}
         elif do == "link":
             here = self.sites.file(a["url"])
             what, where = links.follow(here.as_uri() if here else a["url"])
@@ -504,6 +590,7 @@ class Desk:
             except Exception as e:  # the list must keep answering whatever one file does
                 print(f"hotiron: {e}", file=sys.stderr)
             time.sleep(0.4)
+        self.hush()
         sock.close()
         (runtime() / "desk.sock").unlink(missing_ok=True)
         return 0 if self.child.returncode in (0, -signal.SIGTERM) else 1
@@ -567,7 +654,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.window("state"):
                 since = re.search(r"[?&]v=(\d+)", self.path)
                 return self.reply(200, desk.wait(int(since[1]) if since else 0))
-            desk.sites.answer(self, desk)
+            desk.eye.answer(self, desk.sites) if desk.eye.asked(self) else desk.sites.answer(self, desk)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True
         except OSError:

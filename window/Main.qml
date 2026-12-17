@@ -288,6 +288,9 @@ Window {
   Shortcut { sequences: ["Ctrl+Shift+L"]; onActivated: { kept.look = (kept.look + 1) % 4; win.tell("Look: " + ["plain", "one line", "bezel", "hot metal"][kept.look], true) } }
   Shortcut { sequences: ["F11"]; onActivated: zoom1.up ? win.whole = !win.whole : win.bare = !win.bare }
   Shortcut { sequences: ["Ctrl+Q"]; onActivated: win.close() }
+  Shortcut { sequences: ["Ctrl+H"]; enabled: hands.phase !== "off" || win.now > 0; onActivated: hands.toggle() }
+  // Before anything else that Esc means, whatever page is open and whatever it is doing: the camera goes off.
+  Shortcut { sequences: ["Escape"]; enabled: hands.on; onActivated: hands.stop("Camera off") }
   property bool bare: false
   readonly property bool film: !!reader && reader.full
   visibility: film || whole ? Window.FullScreen : Window.AutomaticVisibility
@@ -462,6 +465,7 @@ Window {
       HoverHandler { cursorShape: Qt.PointingHandCursor }
       TapHandler { onTapped: win.fresh() }
     }
+    Hands { id: hands; win: main; anchors.fill: parent }
     Rectangle {
       visible: win.searching
       anchors { top: parent.top; right: parent.right; margins: 12 }
@@ -497,7 +501,7 @@ Window {
       color: win.said ? (win.good ? win.hot : win.bad) : win.dim
       readonly property bool toSend: !!win.page && win.page.unsent > 0
       text: win.said || (!win.now ? "Tab  next pile   ·   /  find a page"
-        : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   Esc  cards"
+        : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   " + (hands.on ? "Esc  camera off" : "Esc  cards")
         : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
     }
     Row {

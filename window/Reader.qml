@@ -115,6 +115,11 @@ Item {
   }
   // Left behind: its sound and film stop, and then so does the rest of it, until you come back.
   Timer { id: asleep; interval: 2000; onTriggered: if (!root.current) view.lifecycleState = WebEngineView.LifecycleState.Frozen }
+  // A hand's move, in the script world the page can't reach. Places are in the page's own pixels.
+  function hand(move, args, then) {
+    if (!ready) return then ? then(null) : undefined
+    view.runJavaScript("hotiron.hand." + move + "(" + (args || []).map(function(a) { return JSON.stringify(a) }).join(",") + ")", WebEngineScript.ApplicationWorld, then || function() {})
+  }
   function take() { wanted = true; if (ready) view.forceActiveFocus() }
   function find(text, back) { view.findText(text, back ? WebEngineView.FindBackward : 0) }
   function photograph() {

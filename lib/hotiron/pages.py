@@ -249,7 +249,15 @@ def diff(before, after):
     return edits
 
 
+def apart():
+    """HOTIRON_HOME: a second Hotiron beside the first, with a list and a window of its own (tools/try-hands)."""
+    home = Path(os.environ.get("HOTIRON_HOME") or ".")
+    return home if home.is_absolute() else None
+
+
 def state_home():
+    if apart():
+        return apart()
     home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     return (home if home.is_absolute() else Path.home() / ".local/state") / "hotiron"
 

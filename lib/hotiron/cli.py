@@ -77,7 +77,7 @@ def program():
 def through_shell(id):
     """Ask the Omarchy shell to open the window. Terminal Delight only takes notes from a Hotiron the shell itself started."""
     from .desk import ask
-    if not shutil.which("omarchy-shell"):
+    if pages.apart() or not shutil.which("omarchy-shell"):  # the shell only knows the installed one
         return False
     got = subprocess.run(["omarchy-shell", "hotiron", "open", str(id or "")], capture_output=True, text=True, timeout=10)
     if got.returncode != 0 or got.stdout.strip() != "yes":

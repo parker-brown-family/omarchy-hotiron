@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Try hand gestures from this copy, beside an installed Hotiron. Its cards and notes are kept apart from yours.
+#   tools/try-hands            a practice page
+#   tools/try-hands PAGE       a page of your own. Notes are written into it, as always
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+export HOTIRON_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/hotiron-hands"
+mkdir -p "$HOTIRON_HOME"
+page=${1:-$HOTIRON_HOME/practice.html}
+[[ $# -gt 0 || -e $page ]] || cp "$here/tools/practice.html" "$page"
+exec "$here/bin/hotiron" open "$page"
