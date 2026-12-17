@@ -1,6 +1,6 @@
 """The brief file format, copied from the briefing skill by tools/vendor-briefing.py.
 Do not edit: change it there and run the tool again. MIT, Parker Brown.
-Source: agent-skills cabd93bea591bb4eab8845083c1ef2e789434e2f, briefing/scripts/brief.py"""
+Source: agent-skills 0b369cb6898f93d5c7a4b7d7235c01108d912dff, briefing/scripts/brief.py"""
 import hashlib
 import json
 import os

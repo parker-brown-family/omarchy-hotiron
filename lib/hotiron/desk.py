@@ -24,12 +24,48 @@ def runtime():
     return d
 
 
+def config_file():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hotiron/config.toml"
+
+
 def config():
-    f = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hotiron/config.toml"
     try:
-        return tomllib.loads(f.read_text())
+        return tomllib.loads(config_file().read_text())
     except (OSError, tomllib.TOMLDecodeError):
         return {}
+
+
+SCREENS = ("tall", "here")
+
+
+def set_screen(to):
+    """Which screen the window opens on while no place is kept. Only that one line of config.toml changes."""
+    if to not in SCREENS:
+        raise ValueError("unknown screen")
+    f = config_file()
+    text = f.read_text() if f.exists() else ""
+    line = f'screen = "{to}"'
+    have = re.compile(r'(?m)^[ \t]*screen[ \t]*=.*$')
+    # A key put after a [table] would belong to that table, so a new one goes at the top.
+    new = have.sub(line, text, count=1) if have.search(text) else line + "\n" + text
+    try:
+        if tomllib.loads(new).get("screen") != to:
+            raise ValueError
+    except (tomllib.TOMLDecodeError, ValueError):
+        raise ValueError(f"{f} can't be read as settings, so it was left as it is")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f".{f.name}.{os.getpid()}")
+    tmp.write_text(new)
+    os.replace(tmp, f)
+
+
+def when():
+    """The time on a page's label: UTC to the minute, as a note's own time is."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+
+
+def notes_said(n):
+    return f"{n} note" + ("" if n == 1 else "s")
 
 
 def theme_file():
@@ -243,9 +279,37 @@ class Desk:
             number = self.store.send(id, text, message["keys"])
             self.handing.add(number)
         try:
-            return self.hand(page, number, text, len(message["keys"]), listening)
+            got = self.hand(page, number, text, len(message["keys"]), listening)
         finally:
             self.handing.discard(number)
+        # Only a send an agent took, or that Terminal Delight holds for it, goes on the page as sent.
+        if got["state"] in ("delivered", "waiting"):
+            word = "sent to" if got["state"] == "delivered" else "queued for"
+            why = self.relabel(id, f"{word} {got['who']}, {notes_said(got['n'])}, {when()}")
+            if why:
+                got["unlabelled"] = why
+        return got
+
+    # ---- the page's own label: what was decided about it, and when ----
+    def relabel(self, id, text):
+        """Write the label into the page. Returns what went wrong, or '' when it is there."""
+        with self.lock:
+            page = self.store.get(id)
+            if not page:
+                return "the page is gone from the list"
+            try:
+                self.store.label(page, text)
+                self.store.look(id)  # our own write, taken in: the page itself is the same
+            except (OSError, ValueError) as e:
+                return f"the label couldn't be written into the file ({e})"
+        self.bump()
+        return ""
+
+    def label_now(self, page):
+        try:
+            return self.store.label_of(page)
+        except (OSError, ValueError):
+            return None
 
     def hand(self, page, number, text, n, listening):
         self.bump()
@@ -277,7 +341,11 @@ class Desk:
             to = "held"  # nobody to ask again: kept, and said to be a possible repeat
         if to:
             with self.lock:
-                self.store.move(number, "queued", to, via="unsure" if got["state"] == "unknown" else None)
+                moved = self.store.move(number, "queued", to, via="unsure" if got["state"] == "unknown" else None)
+                row = self.store.one("select p.* from sends s join pages p on p.id=s.page where s.id=?", number) if moved and to == "delivered" else None
+                was = self.label_now(row) if row else None
+            if was and was.startswith("queued for "):  # Terminal Delight held it, and now its agent has it
+                self.relabel(row["id"], "sent to " + was.removeprefix("queued for "))
             self.bump()
 
     def follow(self):
@@ -397,9 +465,33 @@ class Desk:
         elif do == "pin":
             with self.lock:
                 self.store.pin(id)
-        elif do in ("done", "back", "forget"):
+        elif do == "done":
             with self.lock:
-                self.store.forget(id) if do == "forget" else self.store.set_status(id, "done" if do == "done" else "new")
+                page = self.store.get(id)
+                was = self.label_now(page)
+                self.store.set_status(id, "done")
+                if not (was or "").startswith("done"):
+                    self.store.update(id, label_was=was)
+            why = self.relabel(id, f"done, {when()}")
+            if why:
+                self.bump()
+                return {"said": f"Done, but {why}", "good": False}
+        elif do == "back":
+            with self.lock:
+                page = self.store.get(id)
+                self.store.set_status(id, "new")
+                self.store.update(id, label_was=None)
+            # Undone: the page says again what it said before it was marked done.
+            if page["status"] == "done" and (self.label_now(page) or "").startswith("done"):
+                self.relabel(id, page["label_was"])
+        elif do == "forget":
+            with self.lock:
+                self.store.forget(id)
+        elif do == "settings":
+            return self.settings()
+        elif do == "screen":
+            set_screen(a.get("to"))
+            return {**self.settings(), "said": "Next time it opens " + ("on the upright screen, when there is one" if a["to"] == "tall" else "where you are") + ", until you keep a place", "good": True}
         elif do == "link":
             here = self.sites.file(a["url"])
             what, where = links.follow(here.as_uri() if here else a["url"])
@@ -415,7 +507,7 @@ class Desk:
             if not (self.child and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")):
                 return {"said": "Only Hyprland can keep the window's place", "good": False}
             said, good = home.remember(self.child.pid, self.store.home / "place.json")
-            return {"said": said, "good": good}
+            return {**self.settings(), "said": said, "good": good}
         elif do == "copy":
             with self.lock:
                 page = self.store.get(id)
@@ -427,6 +519,17 @@ class Desk:
             raise ValueError("unknown request")
         self.bump()
         return {}
+
+    def settings(self):
+        """What the settings card shows that the window can't know itself: the kept place and the screen, and where each is written."""
+        kept = home.load(self.store.home / "place.json")
+        place = None
+        if kept:
+            side, size = home.SAID.get(kept.get("side")), kept.get("size") or []
+            place = " ".join(filter(None, [side, kept["monitor"] + ",", f"workspace {kept['workspace']}"])) + (f", {size[0]} × {size[1]}" if len(size) == 2 else "")
+        tilde = lambda f: str(f).replace(str(Path.home()), "~", 1)
+        return {"place": place, "screen": config().get("screen", "tall"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")),
+                "files": {"window": tilde(self.store.home / "window.ini"), "place": tilde(self.store.home / "place.json"), "config": tilde(config_file())}}
 
     # ---- staying current ----
     def tick(self):

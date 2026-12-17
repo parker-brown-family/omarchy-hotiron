@@ -17,7 +17,8 @@ create table if not exists pages (
   added real not null, changed real not null, opened real, sent real, done real,
   authored text not null default '', stamp text not null default '', sent_notes text not null default '[]',
   notes integer not null default 0, unsent integer not null default 0,
-  seat text not null default '', pid integer not null default 0, pid_started text not null default '', later real);
+  seat text not null default '', pid integer not null default 0, pid_started text not null default '', later real,
+  label_was text);  -- the page's label before it was marked done, put back if that is undone
 create table if not exists sends (
   id integer primary key, page integer not null, text text not null, made real not null,
   state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered
@@ -80,7 +81,7 @@ class Store:
     def catch_up(self):
         """A list made by an earlier version gets what was added since."""
         have = {r[1] for r in self.db.execute("pragma table_info(pages)")}
-        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real")):
+        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real"), ("label_was", "text")):
             if name not in have:
                 try:
                     self.db.execute(f"alter table pages add column {name} {kind}")
@@ -148,6 +149,29 @@ class Store:
         was = {a["nid"]: a for a in d.get("anchors") or []}
         was.update({a["nid"]: a for a in anchors})
         d["anchors"] = [a for n, a in was.items() if n in notes]
+        tmp = f.with_suffix(f".{os.getpid()}")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+        os.replace(tmp, f)
+
+    def label_of(self, page):
+        """What the person last did with this page, as the page itself carries it. None when it says nothing."""
+        path = Path(page["path"])
+        if page["kind"] == "markdown":
+            f = self.markdown_file(path)
+            return (json.loads(f.read_text()) if f.exists() else {}).get("label")
+        return pages.read_label(path.read_bytes())
+
+    def label(self, page, text):
+        """Write the label into the page, or beside it for Markdown, as its notes are. None takes it off."""
+        path = Path(page["path"])
+        if page["kind"] != "markdown":
+            return pages.label(path, text, page["kind"] == "plain")
+        f = self.markdown_file(path)
+        d = json.loads(f.read_text()) if f.exists() else {"path": str(path), "notes": {}}
+        if d.get("label") == text or text is None and not f.exists():
+            return
+        d.pop("label", None) if text is None else d.update(label=text)
+        f.parent.mkdir(exist_ok=True, mode=0o700)
         tmp = f.with_suffix(f".{os.getpid()}")
         tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
         os.replace(tmp, f)
@@ -326,7 +350,20 @@ class Store:
         except BaseException:
             self.db.execute("rollback")
             raise
+        if rows:
+            self.taken(id)
         return len(rows)
+
+    def taken(self, id):
+        """A page that said its notes were queued for its agent now says they were sent. A label that can't be written
+        never undoes a delivery."""
+        try:
+            page = self.get(id)
+            was = self.label_of(page) or ""
+            if was.startswith("queued for "):
+                self.label(page, "sent to " + was.removeprefix("queued for "))
+        except (OSError, ValueError):
+            pass
 
     def untaken(self):
         """Pages with an answer nobody took, and the ones left when the window closed while sending."""

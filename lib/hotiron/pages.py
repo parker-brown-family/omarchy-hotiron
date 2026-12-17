@@ -11,7 +11,7 @@ at most three regions of the file change, and every other byte is carried over.
 The fixtures in tests/notes-format hold this file to it."""
 import ctypes, errno, functools, hashlib, json, os, re, time
 from datetime import datetime, timezone
-from html import unescape
+from html import escape, unescape
 from pathlib import Path
 
 from . import brief_format as fmt
@@ -318,6 +318,52 @@ def save_loose(path, edits, anchors, label, concurs_kept, plain):
         raw = path.read_bytes()
         base = with_islands(raw) if plain else raw
         new = plan(base, edits, anchors, label, concurs_kept, now_rev(), "" if plain else str(path))
+        if new != raw:
+            replace(path, new, raw)
+
+
+# ---- the page's own label ----------------------------------------------------------
+# What the reader last did with the page, and when, kept on the notes block's own tag as data-label. Every writer of
+# format 1 carries an attribute it does not know (agent-skills, decision-brief/fixtures/notes-format, "The label").
+
+LABEL = "data-label"
+
+
+def read_label(raw):
+    """The page's label, or None when it has none."""
+    i = find_island(raw.decode("latin-1"), "report-notes")
+    v = attr(i["tag"], LABEL) if i else None
+    return None if v is None else unescape(v)
+
+
+def labelled(raw, text):
+    """The file with its label set to `text`, or taken off for None. Only the notes block's opening tag changes."""
+    isl = find_island(raw.decode("latin-1"), "report-notes")
+    if not isl:
+        raise Refused("NoIsland", "the page has no block for notes")
+    tag = isl["tag"]
+    if text is None:
+        tag = re.sub(r"""\s+%s\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)""" % LABEL, "", tag, count=1, flags=re.I)
+    else:
+        tag = set_attr(tag, LABEL, escape(text).encode("ascii", "xmlcharrefreplace").decode())
+    new = raw[:isl["at"]] + tag.encode("latin-1") + raw[isl["start"]:]
+    if read_notes(new) != read_notes(raw) or read_label(new) != text:
+        raise Refused("Unreadable", "the label did not read back as written")
+    return new
+
+
+def label(path, text, plain):
+    """Write the page's label into its file, or take it off. A plain page that never took a note is given its blocks."""
+    reading.checked_file(path)
+    lock = path
+    if plain:
+        lock = state_home() / "locks" / hashlib.sha256(os.fsencode(path)).hexdigest()[:24]
+        lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with reading.review_lock(lock):
+        raw = path.read_bytes()
+        if text is None and read_label(raw) is None:
+            return
+        new = labelled(with_islands(raw) if plain else raw, text)
         if new != raw:
             replace(path, new, raw)
 

@@ -107,5 +107,73 @@ class Plain(unittest.TestCase):
         self.assertEqual(pages.title_and_words(self.page, self.page.read_bytes())[0], "A & B")
 
 
+
+class Label(unittest.TestCase):
+    """What the reader last did with a page lives on its notes block's own tag, and nowhere else."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(); self.addCleanup(self.dir.cleanup)
+        os.environ["XDG_STATE_HOME"] = self.dir.name + "/state"
+
+    def copy(self, name, source):
+        p = Path(self.dir.name) / name; p.write_bytes(source.read_bytes()); return p
+
+    def test_a_label_changes_only_the_notes_tag_and_comes_off_to_the_byte(self):
+        for d in ("current-pristine", "concur-era-pristine", "b689671-saved", "hostile-text", "two-islands"):
+            page = self.copy(d + ".html", HERE / "notes-format" / d / "brief.html"); before = page.read_bytes()
+            pages.label(page, "sent to Claude, 3 notes, 2026-12-17 14:02 UTC", False)
+            after = page.read_bytes()
+            isl = pages.find_island(before.decode("latin-1"), "report-notes")
+            self.assertEqual(after[:isl["at"]], before[:isl["at"]], d)
+            self.assertEqual(after[-(len(before) - isl["start"]):], before[isl["start"]:], d)
+            self.assertEqual(pages.read_notes(after), pages.read_notes(before), d)
+            self.assertEqual(pages.authored(after), pages.authored(before), d)
+            self.assertEqual(pages.read_label(after), "sent to Claude, 3 notes, 2026-12-17 14:02 UTC")
+            pages.label(page, "done, 2026-12-17 14:03 UTC", False)
+            self.assertEqual(pages.read_label(page.read_bytes()), "done, 2026-12-17 14:03 UTC")
+            self.assertEqual(page.read_bytes().count(b"data-label"), 1)
+            pages.label(page, None, False)
+            self.assertEqual(page.read_bytes(), before, d)
+
+    def test_a_note_saved_afterwards_keeps_the_label(self):
+        d = HERE / "notes-format/current-pristine"
+        page = self.copy("brief.html", d / "brief.html")
+        pages.label(page, "done, 2026-12-17 14:02 UTC", False)
+        edits, anchors = json.loads((d / "edits.json").read_text()), json.loads((d / "anchors.json").read_text())
+        new = pages.plan(page.read_bytes(), edits["edits"], anchors, "brief.html", True, edits["rev"])
+        self.assertEqual(pages.read_label(new), "done, 2026-12-17 14:02 UTC")
+        self.assertEqual(pages.read_notes(new), pages.read_notes((d / "expected.html").read_bytes()))
+
+    def test_a_built_brief_keeps_its_label_through_its_own_save(self):
+        from hotiron import brief_format as fmt, reading
+        page = self.copy("brief.html", HERE / "pages/brief.html")
+        pages.label(page, "sent to Codex, 1 note, 2026-12-17 14:02 UTC", False)
+        text = page.read_text()
+        self.assertEqual(pages.kind_of(page, page.read_bytes()), "brief", "the label must not change what the page is")
+        anchor = next(iter(fmt.Page(text).targets))
+        changed = reading.plan_note_edits(text, [{"op": "add", "anchor": anchor, "note": {"text": "More", "ts": "2026-12-17 14:05"}}], fmt)
+        self.assertEqual(pages.read_label(changed.encode()), "sent to Codex, 1 note, 2026-12-17 14:02 UTC")
+        self.assertEqual(fmt.notes(changed)[1][anchor], [{"text": "More", "ts": "2026-12-17 14:05"}])
+
+    def test_a_plain_page_that_never_took_a_note_is_given_its_blocks(self):
+        page = Path(self.dir.name) / "plain.html"; page.write_bytes(b"<!doctype html><title>T</title><p>one</p></body></html>")
+        pages.label(page, "done, 2026-12-17 14:02 UTC", True)
+        raw = page.read_bytes()
+        self.assertEqual(pages.read_label(raw), "done, 2026-12-17 14:02 UTC"); self.assertEqual(pages.read_notes(raw), ({}, {}))
+        self.assertTrue(raw.startswith(b"<!doctype html><title>T</title><p>one</p>") and raw.endswith(b"</body></html>"))
+
+    def test_odd_names_are_written_safely_and_read_back(self):
+        page = self.copy("brief.html", HERE / "notes-format/current-pristine/brief.html")
+        odd = 'sent to "Zoë" <b> & co, 1 note, 2026-12-17 14:02 UTC'
+        pages.label(page, odd, False)
+        tag = pages.find_island(page.read_bytes().decode("latin-1"), "report-notes")["tag"]
+        self.assertTrue(tag.isascii()); self.assertNotIn("<b>", tag)
+        self.assertEqual(pages.read_label(page.read_bytes()), odd)
+
+    def test_a_page_with_no_notes_block_refuses_and_is_left_alone(self):
+        page = self.copy("none.html", HERE / "notes-format/no-island/brief.html"); before = page.read_bytes()
+        with self.assertRaises(pages.Refused):
+            pages.label(page, "done, 2026-12-17 14:02 UTC", False)
+        self.assertEqual(page.read_bytes(), before)
+
 if __name__ == "__main__":
     unittest.main()

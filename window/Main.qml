@@ -58,7 +58,10 @@ Window {
   function colourOf(p, open) { return p.status === "new" ? hotness(open ? Math.max(0.25, heat(p)) : heat(p)) : open ? mix(bg, hot, 0.45) : mix(bg, ink, 0.2) }
   readonly property bool wide: roomW > roomH * 1.15 && roomW >= 1000   // then the stack is a spine down the left
   readonly property bool folded: kept.belt === "folded" || kept.belt === "" && !wide && roomH < 900
-  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property real ui: 1.0; property string belt: ""; property real spine: 366 }
+  Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property real ui: 1.0; property string belt: ""; property real spine: 366; property int strike: 5000 }
+  // How long the strike plays after a send an agent took, in milliseconds: none, a quick drop of the anvil, or a few seconds.
+  property alias strike: kept.strike
+  readonly property var strikes: [{ ms: 0, name: "off" }, { ms: 700, name: "quick" }, { ms: 2000, name: "2 s" }, { ms: 3000, name: "3 s" }, { ms: 5000, name: "5 s" }]
   WebEngineProfilePrototype {
     id: storage
     storageName: "pages"
@@ -137,6 +140,7 @@ Window {
   readonly property var reader: { pages.count; now; for (var i = 0; i < pages.count; i++) { var it = pages.itemAt(i); if (it && it.pageId === now) return it } return null }
   property bool finding: false
   property bool helping: false
+  property bool setting: false        // the settings card is open
   property bool searching: false
   property int sending: 0             // the page whose notes are on their way
   Timer { running: win.sending > 0; interval: 90000; onTriggered: { win.sending = 0; win.tell("No word on whether your notes went. Look at the agent before you send them again", false) } }
@@ -196,13 +200,21 @@ Window {
       act({ do: "send", id: id, state: state }, function(got) {
         if (sending === id) sending = 0
         if (got.failed || now !== id) return
-        got.title = title; sentInto = into; sent.light(got); keys.forceActiveFocus()
+        got.title = title; sentInto = into
+        if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
+        // Taken: the page is with the agent, and the next one that needs you comes up after the strike, or at once.
+        if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
+        else { sent.light(got); keys.forceActiveFocus() }
       })
     }) })
   }
   property int wasAt: 0
   property bool sentInto: false
-  function closeSent() { var id = now; sent.out(); onward(id, sentInto) }
+  function closeSent() {
+    var id = now; sent.out()
+    if (pile !== "new") { pile = "new"; project = ""; wasAt = 0 }  // sent from another pile: the next is still the one that needs you most
+    onward(id, sentInto)
+  }
   function goToAgent() { var id = now; act({ do: "go", id: id }, function() {}); closeSent() }
   // ---- a picture, a film or a sound, out of its page ----
   function query(a, then) { request("POST", "act", a, function(r) { then(r || {}) }) }
@@ -247,7 +259,7 @@ Window {
     if (!id) return
     if (page && page.status === "done") return act({ do: "back", id: id }, function() { tell("Back on the pile that needs you", true) })
     var title = page ? page.title : "that page"
-    var close = function() { act({ do: "done", id: id }, function() { tell("Done: " + title, true); undo = id; if (now === id) onward(id, into) }) }
+    var close = function() { act({ do: "done", id: id }, function(r) { if (r.failed) return; if (!r.said) tell("Done: " + title, true); undo = id; if (now === id) onward(id, into) }) }
     reader ? reader.pull(close) : close()
   }
   function bringBack() { if (undo) { var id = undo; undo = 0; act({ do: "back", id: id }, function() { said = ""; show(id, true) }) } }
@@ -273,7 +285,8 @@ Window {
   Shortcut { sequences: ["Ctrl+D"]; onActivated: win.done() }
   Shortcut { sequences: ["Ctrl+Z"]; enabled: win.undo > 0 && win.said !== ""; onActivated: win.bringBack() }
   Shortcut { sequences: ["Ctrl+K"]; onActivated: { win.helping = false; win.finding = !win.finding } }
-  Shortcut { sequences: ["F1"]; onActivated: { win.finding = false; win.helping = !win.helping } }
+  Shortcut { sequences: ["F1"]; onActivated: { win.finding = win.setting = false; win.helping = !win.helping } }
+  Shortcut { sequences: ["Ctrl+,"]; onActivated: { win.finding = win.helping = false; win.setting = !win.setting } }
   Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible; onActivated: win.page && win.page.unsent > 0 || win.reader && win.reader.focused ? win.send() : win.tell("No new notes to send", true) }
   Shortcut { sequences: ["Alt+Left"]; onActivated: win.travel(-1) }
   Shortcut { sequences: ["Alt+Right"]; onActivated: win.travel(1) }
@@ -307,6 +320,7 @@ Window {
       var k = e.key
       if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
       else if (win.helping) { if (k === Qt.Key_Escape) win.helping = false; else if (k === Qt.Key_Down || k === Qt.Key_Up) help.scroll(k === Qt.Key_Down ? 60 : -60) }
+      else if (win.setting) { if (!choices.press(k)) return }
       else if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
       else if (win.wide && (k === Qt.Key_Down || k === Qt.Key_J)) win.step(1)
       else if (win.wide && (k === Qt.Key_Up || k === Qt.Key_K)) win.step(-1)
@@ -328,6 +342,7 @@ Window {
   }
   onFindingChanged: if (!finding) keys.forceActiveFocus()
   onHelpingChanged: if (helping) keys.forceActiveFocus()
+  onSettingChanged: if (setting) { keys.forceActiveFocus(); choices.fetch() }
 
   // Notes typed a moment ago go into the file before the window goes.
   property bool leaving: false
@@ -536,6 +551,7 @@ Window {
         anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
         spacing: 8
         Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; tip: ({ title: "Undo", words: "Takes back what you just did to this page.", keys: "Ctrl Z" }); onClicked: win.bringBack() }
+        Pill { win: main; label: "Ctrl ,  settings"; tip: ({ title: "Settings", words: "How long the strike plays after a send, the size of the frame and the page, and where the window opens.", keys: "Ctrl ," }); onClicked: { win.helping = win.finding = false; win.setting = true } }
         Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
       }
     }
@@ -550,12 +566,13 @@ Window {
       readonly property bool whole: !!on && (win.wide ? cardTop >= belt.y - 1 && cardTop + on.height <= belt.y + belt.height + 1 : cardLeft >= -1 && cardLeft + on.width <= belt.width + 1)
       card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
     }
-    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } onGo: win.goToAgent(); onStay: win.stay(); onBurnt: win.closeSent() }
+    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } length: win.strike; onGo: win.goToAgent(); onStay: win.stay(); onFinished: win.closeSent() }
     // The mouse's back and forward buttons, over everything that isn't the page itself.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
     Zoom { id: zoom1; win: main }
     Tip { id: tips; win: main }
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
+    SettingsCard { id: choices; win: main; visible: win.setting; anchors.fill: parent }
   }
 }
