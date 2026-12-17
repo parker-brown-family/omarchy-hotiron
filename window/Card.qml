@@ -17,15 +17,17 @@ Item {
     width: parent.width; height: win.wide ? slot.height : slot.height - win.glowRoom - (slot.on ? 0 : 8)
     radius: 6
     color: slot.on ? win.paneFill : win.cardFill
-    gradient: slot.lit ? warm : null
+    gradient: win.look === 3 ? iron : slot.lit && win.look !== 1 ? warm : null
+    readonly property real heat: win.heat(slot.modelData)
+    Gradient { id: iron; GradientStop { position: 0; color: slot.on ? win.paneFill : win.cardFill } GradientStop { position: 0.45; color: win.mix(slot.on ? win.paneFill : win.cardFill, win.hotness(box.heat), 0.06 + box.heat * 0.1) } GradientStop { position: 1; color: win.mix(win.cardFill, win.hotness(box.heat), 0.12 + box.heat * 0.3) } }
     Gradient { id: warm; GradientStop { position: 0; color: win.mix(win.paneFill, win.hot, 0.34) } GradientStop { position: 0.9; color: win.paneFill } }
-    border { width: slot.lit ? 2 : 1; color: slot.lit ? win.phosphor : slot.on ? win.phosphorFaint : win.line }
+    border { width: win.look % 2 ? slot.on ? 0 : 1 : slot.lit ? 2 : 1; color: win.look === 3 ? win.tint(win.hotness(heat), 0.25 + heat * 0.5) : slot.lit ? win.phosphor : slot.on ? win.phosphorFaint : win.line }
     opacity: slot.on || over.hovered ? 1 : win.at === "belt" ? 0.9 : 0.8
     Behavior on opacity { NumberAnimation { duration: 160 } }
-    Glow { win: slot.win; lit: slot.lit; kin: slot.on }
+    Glow { win: slot.win; lit: slot.lit && win.look % 2 === 0; kin: slot.on && win.look % 2 === 0 }
     // Square at the foot, so the open card has no edge against the page's own row.
     Rectangle { visible: slot.on && !win.wide; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: parent.border.width; rightMargin: parent.border.width } height: 8; color: win.paneFill }
-    Rectangle { visible: slot.on || !slot.modelData.opened; width: parent.width; height: 3; radius: 2; color: win.hot }
+    Rectangle { visible: win.look ? !slot.on && win.look < 3 : slot.on || !slot.modelData.opened; width: win.look === 1 ? 26 : parent.width; x: win.look === 1 ? 11 : 0; height: 3; radius: 2; color: win.look ? win.hotness(box.heat) : win.hot }
     Text {
       id: where
       visible: !slot.small
@@ -57,12 +59,12 @@ Item {
     Text {
       visible: !slot.small && !mine.visible && slot.modelData.notes > 0
       anchors { left: parent.left; bottom: parent.bottom; leftMargin: 11; bottomMargin: slot.on ? 18 : 11 }
-      text: win.notes(slot.modelData.notes); color: win.dim; font { family: win.family; pixelSize: 11 }
+      text: win.notes(slot.modelData.notes); color: win.look === 3 ? win.ink : win.dim; font { family: win.family; pixelSize: 11 }
     }
     Text {
       visible: !slot.small
       anchors { right: parent.right; bottom: parent.bottom; rightMargin: 11; bottomMargin: slot.on ? 18 : 11 }
-      text: win.age(slot.modelData); color: win.dim; font { family: win.family; pixelSize: 11 }
+      text: win.age(slot.modelData); color: win.look === 3 ? win.ink : win.dim; font { family: win.family; pixelSize: 11 }
     }
     HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: win.show(slot.modelData.id) }

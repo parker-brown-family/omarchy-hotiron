@@ -359,6 +359,14 @@ class Window(unittest.TestCase):
         c = self.r.page("c.html", PLAIN.replace("Seeds", "Ccc")); self.r.cli("add", c); self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("half a"); self.r.cli(); time.sleep(1.2); self.r.type(" note"); self.r.key("ctrl+Return")
         self.r.until(lambda: words(b) == ["half a note"], 6, "the note, not interrupted"); self.r.cli(); self.up(c)
 
+    def test_each_look_keeps_the_page_and_the_choice(self):
+        a = self.r.page("a.html", PLAIN); self.r.cli("add", a); self.r.start(); self.up(a)
+        wide = [self.r.js("innerWidth", a.name)]
+        for _ in range(4): self.r.key("ctrl+shift+l"); time.sleep(.5); wide.append(self.r.js("innerWidth", a.name))
+        self.assertEqual(wide[0], wide[4]); self.assertGreater(wide[0], wide[1]); self.assertGreater(wide[3], wide[0])
+        self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("still works"); self.r.key("ctrl+Return"); self.r.until(lambda: words(a) == ["still works"], 6, "the note")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_is_pinned_for_later(self):
         a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Aaa")), self.r.page("b.html", PLAIN.replace("Seeds", "Bbb"))
         self.r.cli("add", a); self.r.cli("add", b); self.r.start("open", b); self.up(b); self.r.key("ctrl+p")
@@ -370,7 +378,7 @@ class Window(unittest.TestCase):
     def test_a_page_left_behind_falls_silent(self):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=60", self.r.dir / "pages/a.wav"], check=True)
         page = self.r.page("song.html", PLAIN + "<audio id=a src=a.wav controls></audio>"); other = self.r.page("beds.html", PLAIN.replace("Seeds", "Beds"))
-        self.r.cli("add", other); self.r.start("open", page); self.up(page); self.r.click(600, 1200)
+        self.r.cli("add", other); self.r.start("open", page); self.up(page); self.r.click(600, 1200); self.r.until(lambda: self.r.js("navigator.userActivation.hasBeenActive", page.name), 10, "the click")
         self.r.js("document.querySelector('#a').play()", page.name); self.assertFalse(self.r.js("document.querySelector('#a').paused", page.name))
         self.r.key("ctrl+Tab"); self.up(other); time.sleep(.6); self.r.key("alt+Left"); time.sleep(1)
         self.assertTrue(self.r.js("document.querySelector('#a').paused", page.name))
