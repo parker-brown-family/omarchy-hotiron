@@ -106,6 +106,9 @@ class Rig:
         subprocess.run(["import", "-window", "root", str(out)], env=self.env, check=True)
         return out
 
+    def pixel(self, x, y):
+        return subprocess.run(["import", "-window", "root", "-crop", f"1x1+{x}+{y}", "-depth", "8", "txt:-"], env=self.env, capture_output=True, text=True).stdout.split("#")[-1][:6]
+
     def until(self, what, seconds=10, name="it"):
         end = time.time() + seconds
         while time.time() < end:

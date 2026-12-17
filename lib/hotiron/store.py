@@ -17,7 +17,7 @@ create table if not exists pages (
   added real not null, changed real not null, opened real, sent real, done real,
   authored text not null default '', stamp text not null default '', sent_notes text not null default '[]',
   notes integer not null default 0, unsent integer not null default 0,
-  seat text not null default '', pid integer not null default 0, pid_started text not null default '');
+  seat text not null default '', pid integer not null default 0, pid_started text not null default '', later real);
 create table if not exists sends (
   id integer primary key, page integer not null, text text not null, made real not null,
   state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered
@@ -27,6 +27,11 @@ create table if not exists attention (page integer not null, part text not null,
   seen integer not null default 0, wrote integer not null default 0, at real not null, primary key (page, part));
 create virtual table if not exists words using fts5(title, ask, project, body, path, tokenize='unicode61 remove_diacritics 2');
 """
+
+
+# The pile a page is on. Pinned pages wait for the person's full attention, out of the line of the ones that need a look.
+PILES = ("new", "sent", "later", "done")
+PILE = "case when p.later is not null and p.status<>'done' then 'later' else p.status end"
 
 
 def started(pid):
@@ -75,7 +80,7 @@ class Store:
     def catch_up(self):
         """A list made by an earlier version gets what was added since."""
         have = {r[1] for r in self.db.execute("pragma table_info(pages)")}
-        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''")):
+        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real")):
             if name not in have:
                 try:
                     self.db.execute(f"alter table pages add column {name} {kind}")
@@ -217,12 +222,18 @@ class Store:
         if follows:
             old = self.find(follows)
             if old and old["id"] != id:
+                if old["later"] and old["status"] != "done":
+                    self.update(id, later=old["later"])  # still the piece of work they pinned
                 self.set_status(old["id"], "done")
         return self.get(id)
 
     def set_status(self, id, status):
         now = time.time()
-        self.update(id, status=status, **({"done": now} if status == "done" else {"done": None}))
+        self.update(id, status=status, later=None, done=now if status == "done" else None)
+
+    def pin(self, id):
+        """Put aside for the person's full attention. It stays there, whatever its agent does, until they take it up."""
+        self.update(id, status="new", done=None, later=time.time())
 
     def forget(self, id):
         """Off the list. The file stays where it is."""
@@ -230,20 +241,20 @@ class Store:
             self.db.execute(sql, (id,))
 
     def listing(self, tab="new", query="", most=300):
-        cols = "p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,p.status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent"
+        cols = f"p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,{PILE} as status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent"
         terms = re.findall(r"\w+", query)
         if terms:
             match = " ".join(f'"{t}"*' for t in terms)
             rows = self.db.execute(f"select {cols}, snippet(words,3,'','','…',14) as found from words w join pages p on p.id=w.rowid "
                                    "where words match ? order by (p.status='done'), bm25(words,8,4,3,1,2) limit ?", (match, most))
         else:
-            order = {"new": "p.changed", "sent": "p.sent", "done": "p.done"}[tab]
-            rows = self.db.execute(f"select {cols} from pages p where p.status=? order by {order} desc limit ?", (tab, most))
+            order = {"new": "p.changed", "sent": "p.sent", "later": "p.later", "done": "p.done"}[tab]
+            rows = self.db.execute(f"select {cols} from pages p where {PILE}=? order by {order} desc limit ?", (tab, most))
         return [dict(r) for r in rows]
 
     def counts(self):
-        got = {r[0]: r[1] for r in self.db.execute("select status,count(*) from pages group by status")}
-        return {k: got.get(k, 0) for k in ("new", "sent", "done")}
+        got = {r[0]: r[1] for r in self.db.execute(f"select {PILE},count(*) from pages p group by 1")}
+        return {k: got.get(k, 0) for k in PILES}
 
     def tell_bar(self):
         """The number the bar shows, in a file it can watch without opening the list."""
@@ -287,7 +298,7 @@ class Store:
         page = self.get(id)
         dest = json.dumps({k: page[k] for k in ("title", "path", "agent", "session", "window", "pane", "seat", "pid", "pid_started")})
         cur = self.db.execute("insert into sends(page,text,made,dest) values(?,?,?,?)", (id, text, time.time(), dest))
-        self.update(id, status="sent", sent=time.time(), done=None,
+        self.update(id, status="sent", sent=time.time(), done=None, later=None,
                     sent_notes=json.dumps(sorted(set(json.loads(page["sent_notes"])) | set(keys))), unsent=0)
         return cur.lastrowid
 

@@ -6,6 +6,7 @@ What it does: `README.md`. What agents are told: `skill/SKILL.md`.
 - **A page is not trusted.** It can show files and save its own notes. It can't read a file, send anything, or reach the window. `lib/hotiron/serve.py` holds the rule, `tests/test_serve.py` and the trap page in `tests/test_window.py` hold it to that. Never turn on the engine's `localContentCanAccessFileUrls`: it lets a page read every file the person owns.
 - **Only a person sends.** Ctrl+Shift+Enter and the send button lead there, through the window's own address. No command, IPC call or program argument leads to a send: Terminal Delight types what comes from here on that promise. The window starts with a ticket that works once and trades it for that address.
 - `lib/hotiron/doors.py` is how words reach an agent that isn't waiting. A door that can't tell whether the agent is asking a question never presses Enter. The reading of Terminal Delight's answers follows its `docs/security/terminal-input.md`.
+- **What is dragged or grown out of a page** is looked up by the window from what was pressed. The page never hears the path (`Desk.media`). Copies of pictures that live inside a page are kept in the state folder's `carried/`.
 - **An answer is handed over once**, and never reported as delivered unless an agent took it.
 - **Nothing about one person goes in this repository.** Tests and pictures use invented pages.
 - The look and the keys follow the Do Everything Strap. A key that works is listed in `window/Help.qml`.

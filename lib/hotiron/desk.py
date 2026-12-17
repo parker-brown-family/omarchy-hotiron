@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import doors, links, pages, reading, serve
-from .store import Store
+from .store import PILES, Store
 
 ROOT = Path(__file__).resolve().parents[2]
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
@@ -108,7 +108,7 @@ class Desk:
 
     def model(self):
         with self.lock:
-            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("done", 60))},
+            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
                     "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time()}
 
     def wait(self, since):
@@ -309,7 +309,7 @@ class Desk:
             raise ValueError("That picture is too big to keep, or isn't a PNG or a JPEG")
         d = self.store.home / "pictures"
         d.mkdir(exist_ok=True, mode=0o700)
-        name = re.sub(r"[^a-z0-9]+", "-", Path(self.store.get(id)["path"]).stem.lower()).strip("-")[:40] or "page"
+        name = self.slug(id)
         n = 1
         while True:
             f = d / f"{name}-{n}.{'png' if raw[0] == 0x89 else 'jpg'}"
@@ -319,6 +319,31 @@ class Desk:
                 return {"path": str(f)}
             except FileExistsError:
                 n += 1
+
+    def media(self, url):
+        """The file behind a picture, a film or a sound on an open page: what a drag carries and a zoom shows."""
+        f = self.sites.file(url)
+        if f is None:
+            return {"uri": url, "remote": True} if re.match(r"https?://", url) and not re.match(r"https?://([^/]*\.)?(localhost|127\.|\[)", url) else {}
+        f = f.resolve()
+        return {"uri": f.as_uri(), "path": str(f)} if f.is_file() and re.match("(image|audio|video)/", serve.kind(f)) else {}
+
+    def unpack(self, id, kind, data):
+        """One that is written inside the page itself, or drawn there, made into a file so it can be carried."""
+        ext = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif", "image/svg+xml": "svg", "audio/mpeg": "mp3", "audio/wav": "wav",
+               "audio/x-wav": "wav", "audio/ogg": "ogg", "audio/mp4": "m4a", "video/mp4": "mp4", "video/webm": "webm"}.get(kind.split(";")[0].strip().lower())
+        raw = base64.b64decode(data)
+        if not ext or not raw:
+            return {}
+        d = self.store.home / "carried"
+        d.mkdir(exist_ok=True, mode=0o700)
+        f = d / f"{self.slug(id)}-{hashlib.sha256(raw).hexdigest()[:8]}.{ext}"
+        if not f.exists():
+            f.write_bytes(raw)
+        return {"uri": f.as_uri(), "path": str(f)}
+
+    def slug(self, id):
+        return re.sub(r"[^a-z0-9]+", "-", Path(self.store.get(id)["path"]).stem.lower()).strip("-")[:40] or "page"
 
     def slow(self, a):
         """The window stood still. Write down what else was going on, so a slow day leaves evidence."""
@@ -336,7 +361,7 @@ class Desk:
         if do == "find":
             q = str(a.get("q", ""))[:200]
             with self.lock:
-                return {"rows": self.pictured(self.store.listing(query=q, most=60) if q.strip() else [r for k in ("new", "sent", "done") for r in self.store.listing(k, most=40)])}
+                return {"rows": self.pictured(self.store.listing(query=q, most=60) if q.strip() else [r for k in PILES for r in self.store.listing(k, most=40)])}
         elif do == "open":
             got = self.open(id)
             self.bump()
@@ -353,6 +378,10 @@ class Desk:
             return {} if went and not why else {"said": why, "good": went}
         elif do == "picture":
             return self.picture(id, a["data"])
+        elif do == "file":
+            return self.media(a["url"])
+        elif do == "bytes":
+            return self.unpack(id, a["type"], a["data"])
         elif do == "attend":
             with self.lock:
                 self.store.attend(id, a["parts"])
@@ -364,6 +393,9 @@ class Desk:
         elif do == "slow":
             self.slow(a)
             return {}
+        elif do == "pin":
+            with self.lock:
+                self.store.pin(id)
         elif do in ("done", "back", "forget"):
             with self.lock:
                 self.store.forget(id) if do == "forget" else self.store.set_status(id, "done" if do == "done" else "new")

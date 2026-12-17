@@ -320,6 +320,46 @@ class Window(unittest.TestCase):
         time.sleep(4); self.assertEqual(db.execute("select state from sends").fetchone()[0], "queued")
         says[0] = {"state": "refused", "code": "gone"}; self.r.until(lambda: db.execute("select state from sends").fetchone()[0] == "held", 10, "the late refusal")
 
+    def test_a_picture_fills_the_window_and_goes_back(self):
+        page = self.r.page("pics.html", "<!doctype html><title>Pics</title><style>body{margin:40px}img{width:300px}</style><p>Words</p><img id=a src=a.png><p><a href='#x'><img id=linked src=a.png></a><svg id=d width=420 height=160 style='color:#b00'><rect width=420 height=160 fill=currentColor opacity=.4 /><text x=20 y=90 font-size=40>Rain</text></svg><p style='height:1600px'>")
+        subprocess.run(["magick", "-size", "1200x800", "gradient:#d04020-#2040d0", self.r.dir / "pages/a.png"], check=True)
+        self.r.start("open", page); self.up(page); time.sleep(.6)
+        blue = lambda: self.r.pixel(540, 1010); plain = blue()
+        self.r.click(*self.r.where("#a", page.name)); self.r.until(lambda: blue() != plain, 5, "the picture over the window"); time.sleep(.5)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "zoomed.png")
+        before = page.read_bytes(); self.r.click(540, 750); self.r.until(lambda: blue() == plain, 5, "the page again")
+        self.r.until(lambda: self.r.js("getComputedStyle(document.getElementById('a')).opacity", page.name) == "1", 4, "the picture back on its page")
+        self.r.click(*self.r.where("#linked", page.name)); time.sleep(.8); self.assertEqual(blue(), plain, "a picture that is a link is a link")
+        self.r.where("#d", page.name); self.r.key("Escape"); self.r.key("Return"); self.r.js("scrollTo(0,250)", page.name); time.sleep(.4); self.r.key("z"); self.r.until(lambda: list((self.r.dir / "state/hotiron/carried").glob("*.png")), 6, "the drawing as a picture"); time.sleep(.8)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "zoomed-drawing.png")
+        self.r.key("Escape"); self.assertEqual(page.read_bytes(), before); self.assertEqual(self.r.complaints(), [])
+
+    def test_pictures_films_and_sounds_are_dragged_into_another_program(self):
+        d = self.r.dir / "pages"; subprocess.run(["magick", "-size", "600x400", "xc:#804020", d / "a b.png"], check=True); (d / "s.mp3").write_bytes(b"ID3"); (d / "f.mp4").write_bytes(b"x")
+        page = self.r.page("pics.html", "<!doctype html><title>Pics</title><style>body{margin:60px}img,video,audio{width:300px;display:block;margin:40px 0}video{height:200px;background:#123}</style><img id=a src='a b.png'><img id=in src='data:image/gif;base64,R0lGODlhAQABAIAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==' style='height:120px'><video id=f controls src=f.mp4></video><audio id=s controls src=s.mp3></audio>")
+        (self.r.dir / "drop.qml").write_text('import QtQuick\nimport QtQuick.Window\nWindow { visible: true; x: 700; y: 900; width: 360; height: 500; title: "Target"; color: "#335"; flags: Qt.X11BypassWindowManagerHint; DropArea { anchors.fill: parent; onEntered: function(e) { e.accept(Qt.CopyAction) } onDropped: function(e) { console.log("GOT " + e.urls.join(" ")); e.accept(Qt.CopyAction) } } }')
+        self.r.start("open", page); self.up(page)
+        out = self.r.dir / "dropped"; t = subprocess.Popen(["/usr/lib/qt6/bin/qml", self.r.dir / "drop.qml"], env={**self.r.env, "QT_FORCE_STDERR_LOGGING": "1"}, stdout=open(out, "w"), stderr=subprocess.STDOUT); self.addCleanup(t.wait); self.addCleanup(t.kill); time.sleep(2.5)
+        def pull(sel, wants, chip=False):
+            x, y = self.r.where(sel, page.name); self.r.xdo("mousemove", str(int(x)), str(int(y))); time.sleep(.4)
+            if chip:
+                r = self.r.js(f"(()=>{{const r=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return [r.x,r.y]}})()", page.name); x, y = r[0] + (14 if sel == "#s" else 25), r[1] + self.r.top(page.name) - (14 if sel == "#s" else -22)
+                self.r.xdo("mousemove", str(int(x)), str(int(y))); time.sleep(.3)
+            self.r.xdo("mousedown", "1"); time.sleep(.3)
+            for i in range(1, 9): self.r.xdo("mousemove", str(int(x + (880 - x) * i / 8)), str(int(y + (1200 - y) * i / 8))); time.sleep(.12)
+            time.sleep(.3); self.r.xdo("mousemove", "884", "1204"); time.sleep(.2); self.r.xdo("mouseup", "1")
+            self.r.until(lambda: re.search(wants, out.read_text()), 6, f"{sel} in the other program")
+        pull("#a", r"GOT file://.*/pages/a( |%20)b\.png"); pull("#in", r"GOT file://.*/carried/pics-[0-9a-f]{8}\.gif"); pull("#f", r"/pages/f\.mp4"); pull("#s", r"/pages/s\.mp3", chip=True)
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_page_is_pinned_for_later(self):
+        a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Aaa")), self.r.page("b.html", PLAIN.replace("Seeds", "Bbb"))
+        self.r.cli("add", a); self.r.cli("add", b); self.r.start("open", b); self.up(b); self.r.key("ctrl+p")
+        bar = lambda: json.loads((self.r.dir / "state/hotiron/bar.json").read_text())["waiting"]
+        self.r.until(lambda: bar() == 1, 5, "one fewer waiting"); self.up(a); self.assertRegex(self.r.cli("list"), r"pinned +.*\n +.*b\.html")
+        self.r.cli("add", b, "--ask", "Look again"); self.assertEqual(bar(), 1, "its agent can't put it back in the line")
+        self.r.key("Escape"); self.r.key("Tab"); self.r.key("Tab"); self.up(b); self.r.key("p"); self.r.until(lambda: bar() == 2, 5, "back in the line")
+
     def test_a_page_left_behind_falls_silent(self):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=60", self.r.dir / "pages/a.wav"], check=True)
         page = self.r.page("song.html", PLAIN + "<audio id=a src=a.wav controls></audio>"); other = self.r.page("beds.html", PLAIN.replace("Seeds", "Beds"))

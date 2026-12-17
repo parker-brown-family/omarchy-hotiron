@@ -227,8 +227,8 @@ def main(argv):
             s.set_status(known(s, a.page)["id"], "done")
             s.tell_bar()
         elif a.do == "list":
-            for r in s.listing(query=" ".join(a.words)) if a.words else s.listing("new") + s.listing("sent"):
-                print(f"{r['status']:<5} {r['title'][:70]}\n      {r['path']}" + (f"\n      {r['ask']}" if r["ask"] else ""))
+            for r in s.listing(query=" ".join(a.words)) if a.words else s.listing("new") + s.listing("sent") + s.listing("later"):
+                print(f"{'pinned' if r['status'] == 'later' else r['status']:<6} {r['title'][:70]}\n      {r['path']}" + (f"\n      {r['ask']}" if r["ask"] else ""))
         elif a.do == "time":
             from .attention import report
             print(report(s, known(s, a.page) if a.page else None), end="")

@@ -50,6 +50,7 @@ When you have answered on a new page, hand that over with `--follows`. When the 
 | `hotiron news` | Notes nobody picked up, for pages made in this folder or below. Each is given once |
 | `hotiron notes PAGE` | Every note on a page, sent or not |
 | `hotiron wait PAGE` | Wait again, after your listener was stopped |
+| `hotiron list` | What is waiting. `pinned` is a page they put aside for their full attention: leave it there, and don't ask about it |
 | `hotiron time PAGE` | Which passages they had time to read and which they scrolled past. Read it before you write the next page |
 | `hotiron list WORDS` | Pages with these words in them, done ones too |
 | `hotiron done PAGE` | Take a card off their stack, when they said so or the page no longer matters |

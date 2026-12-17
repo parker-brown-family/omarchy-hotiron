@@ -70,6 +70,11 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey || e.repeat) return;
   else if (e.key === '/') { take(); tell('find'); }
   else if (e.key === '?') { take(); tell('keys'); }
+  else if (e.key === 'z' || e.key === 'Z') {
+    const all = [...(held || document).querySelectorAll('img,svg,canvas')].concat(held && held.matches('img,svg,canvas') ? held : []).filter(el => mediaAt(el) === el && !el.closest(LINKED) && spotOf(el).seen);
+    const size = el => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top)) * r.width; };
+    if (all.length) { take(); zoom(all.sort((a, b) => size(b) - size(a))[0]); }
+  }
   else if (e.key === 'Enter' && held && !e.shiftKey) {
     // A link, a button or a film that holds the focus keeps its Enter.
     const own = document.activeElement;
@@ -112,6 +117,133 @@ function pasted(key, path) {
 }
 addEventListener('click', e => { if (pasting.size && writing() && e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 addEventListener('paste', e => { const el = e.composedPath()[0]; if (el.tagName === 'TEXTAREA') paste(e, el); }, true);
+
+// ---- a picture, a film or a sound, taken out of the page ----
+// Pressed, the window looks up its file. Pulled, the window starts a drag that carries the file to any other program.
+// Clicked, a picture grows to fill the window. The page is told nothing, and nothing is left in it.
+const own = new WeakMap();                   // the cursor the page itself gives a picture
+const ROOM = 24;                             // paper left around a drawing
+const LINKED = 'a[href],button,[role=button],label,summary,input,select,dialog';
+let pulled = null, chip = null, away = null, serial = 0;
+const isDrawing = el => el instanceof SVGSVGElement;
+function sizable(el) { const r = el.getBoundingClientRect(); return r.width >= 64 && r.height >= (el instanceof HTMLAudioElement ? 20 : 48); }
+function mediaAt(el) {
+  if (!(el instanceof Element) || writing() || document.fullscreenElement) return null;
+  const top = el instanceof HTMLImageElement || el instanceof HTMLMediaElement || el instanceof HTMLCanvasElement ? el : outer(el.closest('svg'));
+  return top && sizable(top) && !top.closest('.notebar,nav,dialog') && !(isDrawing(top) && top.closest(LINKED)) ? top : null;
+}
+function outer(svg) { for (let up; svg && (up = svg.parentElement && svg.parentElement.closest('svg'));) svg = up; return svg; }
+// The film's own controls keep their presses.
+const onControls = (el, e) => el instanceof HTMLAudioElement || (el instanceof HTMLVideoElement && el.controls && e.clientY > el.getBoundingClientRect().bottom - 84);
+
+function send(key, type, base64) {
+  const size = 400000, of = Math.ceil(base64.length / size);
+  for (let n = 0; n < of; n++) tell('bytes', { key, n, of, type, part: base64.slice(n * size, (n + 1) * size) });
+}
+const base64 = blob => new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = no; r.readAsDataURL(blob); });
+const PAINT = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'color', 'font-family', 'font-size', 'font-weight',
+  'font-style', 'font-variant', 'letter-spacing', 'word-spacing', 'text-anchor', 'text-transform', 'text-decoration', 'dominant-baseline', 'display', 'visibility', 'transform', 'transform-origin', 'transform-box', 'paint-order', 'filter',
+  'stop-color', 'stop-opacity', 'clip-path', 'mask', 'marker-start', 'marker-mid', 'marker-end', 'mix-blend-mode', 'white-space'];
+function ground(el) {
+  for (; el; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor, m = c.match(/[\d.]+/g) || [];
+    if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(c) && (m.length < 4 || +m[3] > 0.9)) return c;
+  }
+  return ART.kind === 'markdown' ? ART.theme.background : '#ffffff';
+}
+// A drawing is lines in the page, not a file. Copied with the colours and letters it has here, and drawn large.
+async function drawing(svg) {
+  const r = svg.getBoundingClientRect(), copy = svg.cloneNode(true), from = [svg, ...svg.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+  from.forEach((el, i) => {
+    const s = getComputedStyle(el), words = el.closest('foreignObject') ? [...s] : PAINT;
+    to[i].setAttribute('style', words.map(p => `${p}:${s.getPropertyValue(p)}`).join(';'));
+  });
+  const scale = Math.min(4, Math.max(2, 2400 / r.width), 8000 / Math.max(r.width, r.height)), pad = ROOM;
+  if (!copy.getAttribute('viewBox')) copy.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+  copy.setAttribute('width', r.width * scale); copy.setAttribute('height', r.height * scale); copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.style.transform = 'none'; copy.style.opacity = 1;
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+  await img.decode();
+  const c = document.createElement('canvas'); c.width = (r.width + pad * 2) * scale; c.height = (r.height + pad * 2) * scale;
+  const x = c.getContext('2d'); x.fillStyle = ground(svg); x.fillRect(0, 0, c.width, c.height); x.drawImage(img, pad * scale, pad * scale);
+  return c;
+}
+const png = canvas => new Promise(yes => canvas.toBlob(yes, 'image/png'));
+async function grab(el) {
+  const key = 'm' + ++serial, at = el.currentSrc || el.src || (el.querySelector && (el.querySelector('source') || {}).src) || '';
+  tell('grab', { key });
+  try {
+    if (isDrawing(el)) send(key, 'image/png', await base64(await png(await drawing(el))));
+    else if (el instanceof HTMLCanvasElement) send(key, 'image/png', await base64(await png(el)));
+    else if (/^data:/.test(at)) { const m = at.match(/^data:([^;,]*)((?:;[^,]*)?),([^]*)$/); send(key, m[1], /;base64/.test(m[2]) ? m[3] : btoa(unescape(encodeURIComponent(decodeURIComponent(m[3]))))); }
+    else if (/^blob:/.test(at)) { const b = await (await fetch(at)).blob(); send(key, b.type, await base64(b)); }
+    else tell('file', { key, url: at });
+  } catch (e) { tell('lost', { key }); }
+  return key;
+}
+function press(el, e, now) { pulled = { el, x: e.clientX, y: e.clientY, gone: !!now, key: null }; const mine = pulled; grab(el).then(() => 0); mine.key = 'm' + serial; if (now) tell('drag', { key: mine.key }); }
+
+addEventListener('pointerdown', e => {
+  if (!e.isTrusted || e.button !== 0) return;
+  pulled = null;
+  const el = mediaAt(e.composedPath()[0]);
+  if (el && !isDrawing(el) && !(el instanceof HTMLCanvasElement) && !onControls(el, e)) press(el, e);
+}, { capture: true, passive: true });
+addEventListener('pointermove', e => {
+  if (pulled && !pulled.gone && e.isTrusted && e.buttons & 1 && Math.hypot(e.clientX - pulled.x, e.clientY - pulled.y) > 6) { pulled.gone = true; tell('drag', { key: pulled.key }); }
+}, { capture: true, passive: true });
+addEventListener('dragstart', e => { if (pulled && e.isTrusted) { e.preventDefault(); if (!pulled.gone) { pulled.gone = true; tell('drag', { key: pulled.key }); } } }, true);
+for (const what of ['pointerup', 'pointercancel']) addEventListener(what, e => { if (e.isTrusted) tell('dropped'); }, { capture: true, passive: true });
+
+// Where the picture itself is drawn: inside its border, and inside its box when it is fitted there.
+function spotOf(el) {
+  const r = el.getBoundingClientRect(), s = getComputedStyle(el), n = k => parseFloat(s[k]) || 0;
+  let x = r.left + n('borderLeftWidth') + n('paddingLeft'), y = r.top + n('borderTopWidth') + n('paddingTop');
+  let w = r.right - n('borderRightWidth') - n('paddingRight') - x, h = r.bottom - n('borderBottomWidth') - n('paddingBottom') - y;
+  const nw = el.naturalWidth || w, nh = el.naturalHeight || h;
+  if (/contain|scale-down/.test(s.objectFit)) { const k = Math.min(w / nw, h / nh); x += (w - nw * k) / 2; y += (h - nh * k) / 2; w = nw * k; h = nh * k; }
+  if (isDrawing(el)) { x -= ROOM; y -= ROOM; w += ROOM * 2; h += ROOM * 2; }
+  return { x, y, w, h, seen: r.bottom > 0 && r.top < innerHeight };
+}
+function zoom(el) {
+  if (el instanceof HTMLMediaElement) return;
+  unzoom(); pulled = null;
+  const look = { el, hide: null };
+  away = look;
+  grab(el); tell('zoom', { key: 'm' + serial, ...spotOf(el) });
+}
+const lift = () => { if (away && !away.hide) away.hide = away.el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1e9 }); };  // it is in the window's hands now
+const back = () => away && away.el.isConnected ? JSON.stringify(spotOf(away.el)) : '';
+function unzoom() { if (away && away.hide) away.hide.cancel(); away = null; }
+addEventListener('click', e => {
+  const el = mediaAt(e.target);
+  if (!e.isTrusted || e.button !== 0 || e.defaultPrevented || !el || !(el instanceof HTMLImageElement || isDrawing(el)) || el.closest(LINKED) || (pulled && pulled.gone)) return;
+  if (!/^(auto|default|text|)$/.test(own.get(el) ?? getComputedStyle(el).cursor) || String(getSelection()) || (isDrawing(el) && !/^(auto|default|text|zoom-in)$/.test(getComputedStyle(e.target).cursor))) return;  // the page does something of its own with it
+  zoom(el);
+});
+
+// The two small buttons on whatever the pointer is over: everything can be dragged by one, a drawing grows by the other.
+for (const what of ['pointerover', 'pointermove']) addEventListener(what, e => {
+  if (e.buttons || (what === 'pointermove' && chip) || (chip && e.composedPath().includes(chip.host))) return;
+  const el = mediaAt(e.composedPath()[0]);
+  if (chip && chip.el === el) return;
+  if (chip) { chip.host.remove(); if (chip.look) chip.look.cancel(); chip = null; }
+  if (!el) return;
+  const t = ART.theme, host = document.createElement('hotiron-media'), root = host.attachShadow({ mode: 'closed' }), r = el.getBoundingClientRect(), sound = el instanceof HTMLAudioElement;
+  host.style.cssText = `position:fixed;z-index:2147483646;left:${Math.max(4, r.left + (sound ? -4 : 8))}px;top:${Math.max(4, sound ? r.top - 30 : r.top + 8)}px`;
+  root.innerHTML = `<style>div{display:flex;gap:5px}button{all:unset;box-sizing:border-box;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:${t.background}e6;color:${t.foreground};border:1px solid ${t.accent}88;box-shadow:0 3px 12px #0008}
+    button:hover{color:${t.accent};border-color:${t.accent}}.pull{cursor:grab}.grow{cursor:zoom-in}svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}</style>
+    <div><button class="pull" title="Drag it out, into any program"><svg viewBox="0 0 16 16"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M2.5 13.5h11"/></svg></button>${el instanceof HTMLMediaElement ? '' : '<button class="grow" title="Fill the window (Z)"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg></button>'}</div>`;
+  root.querySelector('.pull').onpointerdown = d => { if (d.isTrusted && d.button === 0) { d.preventDefault(); d.stopPropagation(); press(el, d); } };
+  const grow = root.querySelector('.grow'); if (grow) grow.onclick = c => { if (c.isTrusted) { c.stopPropagation(); zoom(el); } };
+  own.set(el, own.get(el) ?? getComputedStyle(el).cursor);
+  const free = (el instanceof HTMLImageElement || isDrawing(el)) && !el.closest(LINKED) && /^(auto|default|text|)$/.test(own.get(el));
+  document.documentElement.append(host);
+  chip = { el, host, look: free ? el.animate([{ cursor: 'zoom-in' }, { cursor: 'zoom-in' }], { duration: 1e9 }) : null };
+}, { capture: true, passive: true });
+function bare() { if (chip) { chip.host.remove(); if (chip.look) chip.look.cancel(); chip = null; } }
+addEventListener('scroll', bare, { capture: true, passive: true });
+addEventListener('pointerout', e => { if (!e.relatedTarget) bare(); }, { capture: true, passive: true });
 
 // ---- where the time goes ----
 // Seconds, only while the window is in front and somebody is there: a minute and a half without a touch stops the clock.
@@ -166,7 +298,7 @@ addEventListener('click', e => {
 let layer = null;
 const up = then => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', then) : then();
 globalThis.hotiron = {
-  pull: () => layer ? JSON.stringify(layer.state()) : '', finish, pasted, playing, report,
+  pull: () => layer ? JSON.stringify(layer.state()) : '', finish, pasted, lift, back, unzoom, playing, report,
   rest: () => { report(); document.querySelectorAll('video,audio').forEach(m => m.pause()); },
 };
 

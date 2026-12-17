@@ -19,6 +19,31 @@ Item {
 
   signal asked(string what, var more)
   property var bits: ({})             // a pasted picture arrives in parts
+  property var media: ({})            // what was pressed on the page: its file once that is known, and what to do with it then
+  property bool held: false           // the button is still down on it
+  readonly property alias engine: view
+  function got(key, r) {
+    var m = media[key]
+    if (!m) return
+    m.file = r && r.uri ? r : null; m.known = true
+    act(key)
+  }
+  function act(key) {
+    var m = media[key]
+    if (!m || !m.known) return
+    if (!m.file && (m.zoom || m.drag)) { win.tell("That one can't be taken out of its page", false); if (m.zoom) guest("unzoom()") }
+    else if (m.zoom) { var z = view.zoomFactor, p = view.mapToItem(null, m.zoom.x * z, m.zoom.y * z); win.grow(root, { x: p.x, y: p.y, w: m.zoom.w * z, h: m.zoom.h * z }, m.file) }
+    else if (m.drag && held) win.carry(m.file)
+    else if (!m.drag) return            // only pressed so far
+    delete media[key]
+  }
+  function gather(m, then) {
+    var got = bits[m.key] = bits[m.key] || []
+    got[m.n] = m.part
+    if (got.filter(function(x) { return x !== undefined }).length < m.of) return
+    delete bits[m.key]
+    then(got.join(""))
+  }
   function guest(code, then) { if (ready) view.runJavaScript("hotiron." + code, WebEngineScript.ApplicationWorld, then || function() {}); else if (then) then(null) }
   // A note still being written goes in first, and gets a moment to reach the file.
   // `then` hears false when a pasted picture never got into its note.
@@ -144,16 +169,18 @@ Item {
       if (m.what === "up") { root.ready = true; if (root.current && root.wanted) root.take(); return }
       if (m.what === "touch") { root.touched = Date.now(); return }
       if (m.what === "attend") { win.act({ do: "attend", id: root.pageId, parts: m.parts }); return }
+      if (m.what === "grab") { root.media = {}; root.media[m.key] = {}; root.held = true; return }
+      if (m.what === "dropped") { root.held = false; return }
+      if (m.what === "lost") return root.got(m.key, null)
+      if (m.what === "file") { win.query({ do: "file", id: root.pageId, url: m.url }, function(r) { root.got(m.key, r) }); return }
+      if (m.what === "bytes") return root.gather(m, function(all) { win.query({ do: "bytes", id: root.pageId, type: m.type, data: all }, function(r) { root.got(m.key, r) }) })
+      if (m.what === "drag" || m.what === "zoom") { if (root.current && root.media[m.key]) { root.media[m.key][m.what] = m; root.act(m.key) } return }
       if (m.what === "picture") {
-        var got = root.bits[m.key] = root.bits[m.key] || []
-        got[m.n] = m.part
-        if (got.filter(function(x) { return x !== undefined }).length < m.of) return
-        delete root.bits[m.key]
-        win.act({ do: "picture", id: root.pageId, data: got.join("") }, function(r) {
+        root.gather(m, function(all) { win.act({ do: "picture", id: root.pageId, data: all }, function(r) {
           root.guest("pasted(" + JSON.stringify(m.key) + "," + JSON.stringify(r.path || "") + ")")
           if (r.path) win.tell("Picture kept with your note", true)
           else if (!r.said) win.tell("That picture couldn't be kept, so it isn't in your note", false)
-        })
+        }) })
         return
       }
       root.asked(m.what, m)

@@ -33,6 +33,9 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Ctrl+V** in a note | Paste a picture into it |
 | **Alt+←** **→**, or the mouse's side buttons | The page you were on before, closed or not |
 | **Ctrl+G** | Go to the agent that made this page |
+| **Ctrl+P** | Pin this page for your full attention, out of the line |
+| Click a picture, or **Z** | It fills the window. Again, and it goes back. F11 gives it the whole screen |
+| Drag a picture, a film or a sound | Into any other program: a folder, a chat, a post in your browser |
 | **Space** on the cards, **Ctrl+D** anywhere | Done with this page |
 | **Esc**, **Enter** | From the page to the cards, and back in |
 | **/** | Find any page by any word in it |
@@ -59,6 +62,10 @@ Hotiron tries these in order, and says which one it was:
 | Anywhere else | The notes go on your clipboard, and are kept for its next `hotiron news` |
 
 Send once, write another note, and send again: only the new one goes, with a line saying so.
+
+## Pages that need more than a look
+
+Some pages are a quick yes or no. Some need an hour. Press **Ctrl+P** and the page leaves the line for a pile of its own, **Pinned**, and the count on the bar goes down. Its agent can't put it back in the line. It stays until you send notes from it, finish it or unpin it.
 
 ## Your time
 

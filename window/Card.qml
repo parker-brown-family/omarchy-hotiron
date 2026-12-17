@@ -9,7 +9,7 @@ Item {
   readonly property bool on: modelData.id === win.now
   readonly property bool lit: on && win.at === "belt"
   readonly property bool small: win.folded
-  readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "with " + (modelData.agent || "the agent") : modelData.opened ? "opened" : "new"
+  readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "with " + (modelData.agent || "the agent") : modelData.status === "later" ? "pinned" : modelData.opened ? "opened" : "new"
   z: on ? 1 : 0
   Rectangle {
     id: box

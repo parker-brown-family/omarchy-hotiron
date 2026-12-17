@@ -10,7 +10,7 @@ Item {
   width: box.width + (last ? 14 : 0); height: 30
   Rectangle {
     id: box
-    width: words.implicitWidth + 24; height: 30; radius: 5
+    width: words.implicitWidth + (win.wide ? 20 : 24); height: 30; radius: 5
     color: chip.on ? win.paneFill : over.hovered ? win.rowFill : "transparent"
     border { width: 1; color: chip.on ? win.phosphorFaint : win.line }
     opacity: chip.on || over.hovered ? 1 : 0.7
