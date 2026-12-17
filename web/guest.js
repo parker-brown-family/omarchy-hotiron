@@ -87,7 +87,7 @@ function notesLayer() {
   const root = host.attachShadow({ mode: 'closed' });
   const t = ART.theme;
   root.innerHTML = `<style>
-    :host{--bg:${t.lighter_background || t.background};--fg:${t.foreground};--ac:${t.accent};--dim:${t.muted || t.foreground}}
+    :host{--bg:${t.lighter_background || t.background};--fg:${t.foreground};--ac:${t.accent};--dim:color-mix(in srgb,var(--fg) 72%,var(--bg))}
     *{box-sizing:border-box;font:500 13px/1.45 system-ui,sans-serif}
     .tab{position:absolute;display:flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 7px;border:0;border-radius:13px;
       background:var(--ac);color:${t.background};font-weight:700;cursor:pointer;box-shadow:0 2px 8px #0006}
