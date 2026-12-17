@@ -1,0 +1,1 @@
+three.js 0.187.0 (npm), bundled with: bun build entry.js --minify --format iife (entry: import * as T from 'three'; window.THREE = T)

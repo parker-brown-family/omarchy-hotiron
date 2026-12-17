@@ -129,6 +129,19 @@ class Window(unittest.TestCase):
         self.assertRegex((self.r.dir / "clip").read_text(), r"film\.mp4 0:0")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_a_page_slow_to_draw_still_shows_the_note_box_and_lets_the_passage_go(self):
+        # A heavy page can hold the animation clock still for minutes. Here it is held all but still on purpose.
+        page = self.r.page("kit.html", (PAGES / "kit.html").read_text())
+        self.r.cli("add", page, **CLAUDE); self.r.start("open", page); self.up(page)
+        js = lambda code: self.r.js(code, page.name)
+        crawl = "document.querySelectorAll('[data-fwd-el],#d-note').forEach(e=>e.getAnimations().forEach(a=>{if(!a.animationName&&!a.transitionProperty)a.playbackRate=1e-4}))"
+        for _ in range(2):
+            self.r.click(*self.r.where(".notable > .note-btn", page.name)); js(crawl)
+            self.r.until(lambda: js("(d=>d.open&&getComputedStyle(d).clipPath==='none'&&!!d.closest('.fwd-stage'))(document.getElementById('d-note'))"), 3, "the note box beside its passage")
+            self.r.key("Escape"); js(crawl)
+            self.r.until(lambda: not js("!!document.querySelector('.fwd-stage,.fwd-shade,[data-fwd-el],dialog[open]')"), 3, "the page back at rest")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_markdown_is_drawn_and_its_file_is_never_written(self):
         text = "---\na: 1\n---\n# Beds\n\nDig the *long* bed.\n\n<script>document.title='no'</script>\n<img src=x onerror=\"document.title='no'\">\n\n- [ ] dig\n"
         page = self.r.page("beds.md", text)
