@@ -6,7 +6,7 @@ Rectangle {
   required property var win
   color: Qt.rgba(win.bg.r * 0.5, win.bg.g * 0.5, win.bg.b * 0.5, 0.82)
   readonly property var rows: [
-    ["Ctrl Shift Enter", "Send your notes to the agent, with the one you are writing"], ["Ctrl G", "Go to the agent that made this page"], ["Ctrl D", "Done with this page. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
+    ["Ctrl Shift Enter", "Send your notes to the agent, with the one you are writing"], ["Alt P I O S", "In a note on sound or video: play, start here, end here, keep this still"], ["Ctrl G", "Go to the agent that made this page"], ["Ctrl D", "Done with this page. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
     ["", ""],
     ["Tab", "The passage on screen, then the next. Shift Tab goes back"], ["Enter", "Write a note on that passage. Ctrl Enter starts on the one on screen"], ["Ctrl Enter", "Add the note you are writing"], ["Ctrl V", "Paste a picture into a note"],
     ["↑  ↓  Space", "Move down the page"], ["Alt ←  →", "The page you were on before, closed or not, and forward again. The mouse's side buttons too"],

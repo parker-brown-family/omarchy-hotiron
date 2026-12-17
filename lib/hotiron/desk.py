@@ -146,8 +146,10 @@ class Desk:
             self.changed[id] = False
             shot = self.store.home / f"thumbs/{id}.png"
             own = {"nonce": nonce, "kind": kind, "name": path.name, "theme": theme()}
+            # A page built before its notes could bring a passage forward is given that here. One that has it keeps its own.
+            forward = "\nup(() => {" + (ROOT / "web/forward.js").read_text() + "\n});" if kind in ("brief", "kit") else ""
             return {"id": id, "kind": kind, "url": url, "boot": boot, "nonce": nonce, "photograph": not shot.exists() or shot.stat().st_mtime < path.stat().st_mtime,
-                    "guest": "(function(){const ART=" + serve.script(own) + ";\n" + (ROOT / "web/guest.js").read_text() + "\n})();"}
+                    "guest": "(function(){const ART=" + serve.script(own) + ";\n" + (ROOT / "web/guest.js").read_text() + forward + "\n})();"}
 
     def draw(self, id):
         """The page itself, as bytes to show and any extra headers."""

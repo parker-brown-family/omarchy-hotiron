@@ -76,6 +76,54 @@ class Window(unittest.TestCase):
         self.assertIn("Grey please", (self.r.dir / "clip").read_text())
         self.assertIn("Grey please", self.r.cli("news", **CLAUDE) or subprocess.run([ROOT / "bin/hotiron", "news"], cwd=page.parent, env=self.r.env, capture_output=True, text=True).stdout)
 
+    def test_the_sections_panel_of_an_older_brief_opens_where_there_is_room(self):
+        page = self.r.page("brief.html", copy=PAGES / "brief.html"); self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        bar = lambda: self.r.js("(()=>{const n=document.querySelector('nav.sections'),r=n.getBoundingClientRect(),g=n.querySelector('.rail-grip').getBoundingClientRect(),l=n.querySelector('.rail-list').getBoundingClientRect();return {top:r.top,bottom:r.bottom,bar:g.top,list:l.top,vh:innerHeight,shut:n.classList.contains('rail-folded')}})()", page.name)
+        if not bar()["shut"]: self.r.click(*self.r.where(".rail-fold", page.name))
+        self.r.until(lambda: bar()["shut"], 4, "the panel folded")
+        x, y = self.r.where(".rail-grip span", page.name)
+        self.r.xdo("mousemove", str(int(x)), str(int(y)), "mousedown", "1"); time.sleep(.2)
+        far = bar()["vh"] - 130 - bar()["bar"]
+        for at in (100, 200, 300, 400): self.r.xdo("mousemove", str(int(x) - at), str(int(y + far * at / 400))); time.sleep(.2)
+        self.r.xdo("mouseup", "1"); time.sleep(.3)
+        low = bar(); self.assertGreater(low["bar"], low["vh"] * .7)
+        self.r.click(*self.r.where(".rail-fold", page.name)); self.r.until(lambda: not bar()["shut"], 4, "the panel open"); time.sleep(.2)
+        up = bar(); self.assertLessEqual(up["bottom"], up["vh"]); self.assertLess(up["list"], up["bar"]); self.assertLess(abs(up["bar"] - low["bar"]), 3)
+        self.r.click(*self.r.where(".rail-fold", page.name)); self.r.until(lambda: bar()["shut"], 4, "the panel folded again"); time.sleep(.2)
+        self.assertLess(abs(bar()["bar"] - low["bar"]), 3)
+
+    def test_what_you_note_comes_forward_and_a_film_gives_the_part_you_mean(self):
+        d = self.r.dir / "pages"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=8:s=640x360", "-f", "lavfi", "-i", "sine=d=8", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", d / "film.mp4"], check=True)
+        old = (PAGES / "kit.html").read_text()
+        self.assertNotIn("fwd-", old)  # a page from before notes could do this
+        page = self.r.page("kit.html", old.replace('<div class="notebar"', "<figure id=film><span class=lbl>The film</span><video controls preload=metadata src=film.mp4 style='width:60%'></video></figure><div class=\"notebar\"", 1))
+        self.r.cli("add", page, **CLAUDE); self.r.start("open", page); self.up(page)
+        js = lambda code: self.r.js(code, page.name)
+        was = js("document.querySelector('#film video').getBoundingClientRect().width")
+        self.r.click(*self.r.where("#film .note-btn", page.name))
+        self.r.until(lambda: js("!!document.querySelector('.fwd-track canvas[data-drawn]')"), 8, "the sound's shape")
+        time.sleep(1)
+        self.assertGreater(js("document.querySelector('#film video').getBoundingClientRect().width"), was * 1.1)
+        self.assertLessEqual(js("document.querySelector('#film').getBoundingClientRect().bottom"), js("document.querySelector('#d-note').getBoundingClientRect().top"))
+        x, y, w = js("(()=>{const r=document.querySelector('.fwd-track').getBoundingClientRect();return [r.x,r.y,r.width]})()")
+        y += self.r.top(page.name) + 20
+        self.r.xdo("mousemove", str(int(x + w * .25)), str(int(y)), "mousedown", "1"); time.sleep(.2)
+        for at in (.35, .5): self.r.xdo("mousemove", str(int(x + w * at)), str(int(y))); time.sleep(.2)
+        self.r.xdo("mouseup", "1"); time.sleep(.4)
+        self.r.key("alt+p"); time.sleep(1); self.assertGreater(js("document.querySelector('#film video').currentTime"), 2.1)
+        self.r.key("alt+s"); time.sleep(.6); self.assertTrue(js("!!document.querySelector('.fwd-ink')"))
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "hotiron-forward.png")
+        self.r.type("Too fast"); self.r.key("ctrl+Return")
+        self.r.until(lambda: words(page), 6, "the note in the file")
+        self.assertRegex(words(page)[0], r"^\[film\.mp4 0:0[12]\.\d\d–0:0[34]\.\d\d; still 0:0[2-4]\.\d\d\] Too fast$")
+        self.r.key("Escape")
+        self.r.until(lambda: not js("!!document.querySelector('.fwd-stage,dialog[open]')"), 4, "the page back as it was")
+        self.r.key("ctrl+shift+Return")
+        self.r.until(lambda: "wl-copy" in self.r.actions(), 5, "the notes sent")
+        self.assertRegex((self.r.dir / "clip").read_text(), r"film\.mp4 0:0")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_markdown_is_drawn_and_its_file_is_never_written(self):
         text = "---\na: 1\n---\n# Beds\n\nDig the *long* bed.\n\n<script>document.title='no'</script>\n<img src=x onerror=\"document.title='no'\">\n\n- [ ] dig\n"
         page = self.r.page("beds.md", text)

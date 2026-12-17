@@ -129,6 +129,23 @@ document.addEventListener('visibilitychange', report);
 for (const what of ['pointerdown', 'keydown']) addEventListener(what, e => { if (e.isTrusted && !e.repeat) tell('touch'); }, { capture: true, passive: true });
 
 // A saved brief stops file: links itself, because a served page can't follow them. Here they work.
+// A brief made before its Sections panel could open upwards: opened low in the window it ran off the bottom, and one
+// dragged while folded forgot its height. Mend both, with the title bar kept under the pointer. Newer panels say 2.
+addEventListener('click', e => {
+  const nav = e.target.closest && e.target.closest('.rail-fold') && e.target.closest('nav.sections[data-rail-float="1"]'), bar = nav && nav.querySelector('.rail-grip');
+  if (!bar) return;
+  const was = bar.getBoundingClientRect();
+  setTimeout(() => {
+    const shut = nav.classList.contains('rail-folded'), list = nav.querySelector('.rail-list');
+    if (!shut && list && list.scrollHeight > list.clientHeight && nav.offsetHeight < 200) nav.style.height = '35vh';
+    const r = nav.getBoundingClientRect();
+    if (shut && nav.style.flexDirection) { nav.style.flexDirection = ''; nav.style.top = was.top + 'px'; }
+    else if (!shut && r.bottom > innerHeight - 8 && was.top > innerHeight - was.bottom) {
+      nav.style.flexDirection = 'column-reverse';
+      nav.style.top = Math.max(8, was.bottom + 1 - r.height) + 'px';
+    }
+  });
+}, true);
 addEventListener('click', e => {
   if (!e.isTrusted || e.button) return;
   const a = e.composedPath().find(n => n.tagName === 'A' && n.hasAttribute('href'));
