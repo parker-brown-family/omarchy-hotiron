@@ -14,6 +14,14 @@ LIGHT = {"mode": "light", "background": "#eff1f5", "dark_background": "#e6e9ef",
          "muted": "#9ca0b0", "accent": "#1e66f5", "bright_yellow": "#df8e1d", "green": "#40a02b", "red": "#d20f39"}
 
 
+def owner(n):
+    """Whose X display this is: the process its lock names."""
+    try:
+        return int(Path(f"/tmp/.X{n}-lock").read_text())
+    except (OSError, ValueError):
+        return None
+
+
 class Rig:
     def __init__(self, size="1080x1500", light=False, ground=None):
         self.dir = Path(tempfile.mkdtemp(prefix="hotiron-rig-"))
@@ -47,7 +55,7 @@ class Rig:
                 continue
             x = subprocess.Popen(["Xvfb", f":{n}", "-screen", "0", size + "x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
             for _ in range(50):
-                if Path(f"/tmp/.X11-unix/X{n}").exists():
+                if owner(n) == x.pid and Path(f"/tmp/.X11-unix/X{n}").exists():  # ours, not one another run started just then
                     return x, f":{n}"
                 if x.poll() is not None:
                     break
@@ -144,7 +152,7 @@ class Rig:
 
     def where(self, selector, match=""):
         """The middle of an element, in screen pixels."""
-        got = self.js(f"(()=>{{const e=document.querySelector({json.dumps(selector)});e.scrollIntoView({{block:'center'}});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()", match)
+        got = self.js(f"(()=>{{const e=document.querySelector({json.dumps(selector)});e.scrollIntoView({{block:'center',behavior:'instant'}});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()", match)
         spare = int(self.size.split("x")[0]) - self.js("innerWidth", match)  # a bar of three down the left when plain, else a rim on both sides
         return got[0] + (3 if spare == 3 else spare / 2), got[1] + self.top(match)
 
