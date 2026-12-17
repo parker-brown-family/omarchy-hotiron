@@ -385,6 +385,20 @@ class Window(unittest.TestCase):
         self.assertEqual([x for x in (120, 354) if int(self.r.pixel(x, 88)[:2], 16) > 100], [354], "the line runs over the open card")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_the_open_card_stays_in_view_and_joined_as_the_window_changes_shape(self):
+        pages = [self.r.page(f"f{i % 3}/p{i}.html", PLAIN.replace("Seeds", f"Page {i}")) for i in range(9)]
+        for p in pages: self.r.cli("add", p); time.sleep(.05)
+        self.r.start("open", pages[2]); self.up(pages[2])
+        w = self.r.xdo("search", "--name", "^Hotiron$").split()[-1]
+        for size in ("1056 555", "1056 928", "1056 555"):
+            self.r.xdo("windowsize", w, *size.split()); time.sleep(2)
+        self.r.key("Escape"); time.sleep(.5)
+        for _ in range(2): self.r.key("Down"); time.sleep(1)
+        # the open card is drawn, and the line meets it: its left edge is lit somewhere down the spine
+        lit = [y for y in range(90, 540, 6) if int(self.r.pixel(17, y)[:2], 16) > 120]
+        self.assertTrue(lit, "the line runs down the open card's edge")
+        self.assertEqual(self.r.complaints(), [], "no binding loop as the window changes shape")
+
     def test_a_page_is_pinned_for_later(self):
         a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Aaa")), self.r.page("b.html", PLAIN.replace("Seeds", "Bbb"))
         self.r.cli("add", a); self.r.cli("add", b); self.r.start("open", b); self.up(b); self.r.key("ctrl+p")

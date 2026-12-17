@@ -48,7 +48,8 @@ Item {
       if (b - t < 2 * r) { arc(p.x + r, p.y + r, Math.PI, 1) }
       else { arc(c.x + r, t + r, Math.PI, 1); if (!flushT) { arc(p.x - r, t - r, k, -1); arc(p.x + r, p.y + r, Math.PI, 1) } }
       arc(p.right - r, p.y + r, -k, 1); arc(p.right - r, p.bottom - r, 0, 1)
-      if (b - t < 2 * r || flushB) arc(p.x + r, p.bottom - r, k, 1)
+      if (flushB) arc(c.x + r, p.bottom - r, k, 1)  // the card's own corner, at the foot of the page
+      else if (b - t < 2 * r) arc(p.x + r, p.bottom - r, k, 1)
       else { arc(p.x + r, p.bottom - r, k, 1); arc(p.x - r, b + r, 0, -1); arc(c.x + r, b - r, k, 1) }
     } else { arc(p.x + r, p.y + r, Math.PI, 1); arc(p.right - r, p.y + r, -k, 1); arc(p.right - r, p.bottom - r, 0, 1); arc(p.x + r, p.bottom - r, k, 1) }
     if (out.length) out.push(out[0])

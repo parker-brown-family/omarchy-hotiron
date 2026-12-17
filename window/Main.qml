@@ -379,13 +379,15 @@ Window {
       id: belt
       y: win.wide ? (win.folded ? 48 : tribes.visible ? 126 : 88) : (win.folded ? 48 : 88) - win.glowRoom
       x: win.wide ? 16 : 0
-      width: win.wide ? parent.width - 30 : parent.width; height: win.wide ? parent.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
+      width: win.wide ? parent.width - 30 : parent.width; height: win.wide ? win.height - foot.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
       leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; topMargin: win.wide ? 8 : 0; bottomMargin: win.wide ? 20 : 0
       orientation: win.wide ? ListView.Vertical : ListView.Horizontal; spacing: 8; clip: true
       model: win.cards
       currentIndex: win.index
       // A new list puts it back on the first card, so it is told again which one is open, and that one is brought fully into view.
       onModelChanged: { currentIndex = Qt.binding(function() { return win.index }); Qt.callLater(seat) }
+      onHeightChanged: Qt.callLater(seat)  // and after the window changes shape
+      onWidthChanged: Qt.callLater(seat)
       function seat() {
         var c = currentItem
         if (!c || moving || win.index < 0) return
@@ -516,7 +518,11 @@ Window {
     win: main; visible: win.rim > 0 && win.now > 0
     readonly property Item on: belt.currentItem
     pane: Qt.rect(head.x, head.y, head.width, head.height + stage.height)
-    card: !on || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, Math.max(belt.y, belt.y + on.y - belt.contentY), band.width - belt.x, on.height) : Qt.rect(on.x - belt.contentX, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
+    // Only a card that shows whole in the list is joined to its page. One scrolled out of sight is not.
+    readonly property real cardTop: on ? belt.y + on.y - belt.contentY : 0
+    readonly property real cardLeft: on ? on.x - belt.contentX : 0
+    readonly property bool whole: !!on && (win.wide ? cardTop >= belt.y - 1 && cardTop + on.height <= belt.y + belt.height + 1 : cardLeft >= -1 && cardLeft + on.width <= belt.width + 1)
+    card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
   }
   Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } onGo: win.goToAgent(); onStay: win.stay(); onBurnt: win.closeSent() }
   // The mouse's back and forward buttons, over everything that isn't the page itself.
