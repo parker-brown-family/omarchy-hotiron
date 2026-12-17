@@ -11,6 +11,47 @@ Item {
   readonly property bool small: win.folded
   readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "with " + (modelData.agent || "the agent") : modelData.status === "later" ? "pinned" : modelData.opened ? "opened" : "new"
   z: on ? 1 : 0
+  // What Terminal Delight says the agent that made the page is doing, asked only while this card is on screen.
+  // Null when it can't say, and then the card shows nothing about it.
+  property var agent: modelData.agent_state || null
+  property real heard: Date.now()
+  Timer {
+    interval: 5000; repeat: true; triggeredOnStart: true
+    running: !!slot.modelData.delight && slot.visible
+    onTriggered: slot.win.request("POST", "act", { do: "agent", id: slot.modelData.id }, function(r) { if (!slot) return; slot.agent = r && r.agent ? r.agent : null; slot.heard = Date.now() })  // a card drawn again since is gone
+  }
+  function span(ms) {
+    var s = Math.max(0, Math.round(ms / 1000))
+    return s < 60 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : s < 129600 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + (s < 172800 ? " day" : " days")
+  }
+  function clock(ms) {
+    var d = new Date(ms)
+    return Date.now() - ms < 20 * 3600000 ? Qt.formatTime(d, "HH:mm") : Qt.formatDate(d, "d MMM")
+  }
+  readonly property var words: ({ working: "working", blocked: "waiting for you", error: "stopped on an error", done: "done", idle: "idle", resting: "resting", asleep: "asleep", gone: "gone", unknown: "" })
+  // One quiet line: "working · Bash · 3 min", "asleep 5 days", "resting since 14:02".
+  readonly property string doing: {
+    var a = agent, now = heard
+    if (!a || !words[a.state]) return ""
+    if (a.state === "working") return ["working", a.tool, a.since_ms ? span(now - a.since_ms) : ""].filter(Boolean).join(" · ")
+    if (a.state === "asleep") return "asleep" + (a.since_ms ? " " + span(now - a.since_ms) : "")
+    if (a.state === "resting") return "resting" + (a.since_ms ? " since " + clock(a.since_ms) : "")
+    if (a.state === "idle" || a.state === "done") return words[a.state] + (a.last_call_ms ? " · last heard " + clock(a.last_call_ms) : "")
+    return words[a.state]
+  }
+  function tokens(n) { return n >= 1000000 ? (n / 1000000).toFixed(n < 10000000 ? 1 : 0) + "M tokens" : n >= 1000 ? Math.round(n / 1000) + "k tokens" : n + " tokens" }
+  // The tooltip's rows for the agent: only what Terminal Delight knew.
+  readonly property var agentRows: {
+    var a = agent, now = heard, rows = []
+    if (!a || !words[a.state]) return rows
+    rows.push(["Agent", words[a.state] + (a.state === "working" && a.tool ? ", " + a.tool : "")])
+    if (a.since_ms) rows.push(["Since", clock(a.since_ms) + ", " + span(now - a.since_ms) + " ago"])
+    if (a.started_ms) rows.push(["Running for", span(now - a.started_ms) + ", since " + clock(a.started_ms)])
+    if (a.last_call_ms && !a.since_ms) rows.push(["Last heard", clock(a.last_call_ms)])
+    if (a.model) rows.push(["Model", [a.model, a.effort].filter(Boolean).join(" ") + (a.program ? " · " + a.program.charAt(0) + a.program.slice(1).toLowerCase() : "")])
+    if (typeof a.tokens === "number") rows.push(["Context", tokens(a.tokens)])
+    return rows
+  }
   readonly property bool tipBeside: win.wide
   Rectangle {
     id: box
@@ -63,8 +104,25 @@ Item {
       anchors { right: parent.right; bottom: parent.bottom; rightMargin: 11; bottomMargin: slot.on ? 18 : 11 }
       text: win.age(slot.modelData); color: win.dim; font { family: win.family; pixelSize: 11 }
     }
+    Row {
+      id: agentLine
+      visible: !slot.small && slot.doing !== ""
+      anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 11; bottomMargin: (slot.on ? 18 : 11) + 20 }
+      spacing: 6
+      Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 6; height: 6; radius: 3
+        color: slot.agent && slot.agent.state === "working" ? win.hot : slot.agent && slot.agent.state === "blocked" ? win.hot : win.mix(win.dim, win.cardFill, 0.35)
+      }
+      Text {
+        width: parent.width - 12; elide: Text.ElideRight
+        textFormat: Text.PlainText; text: slot.doing
+        color: win.dim; font { family: win.family; pixelSize: 11 }
+      }
+    }
     readonly property var tip: { var p = slot.modelData; return { title: p.title || "Untitled page", words: p.ask || "",
-      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? "Waiting" : p.status === "sent" ? "Sent" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []) } }
+      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? "Waiting" : p.status === "sent" ? "Sent" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []).concat(slot.agentRows) } }
+    onTipChanged: if (over.hovered && !slot.on) win.tipShow(slot, tip)
     HoverHandler { id: over; cursorShape: Qt.PointingHandCursor; onHoveredChanged: hovered && !slot.on ? win.tipShow(slot, box.tip) : win.tipHide(slot) }
     TapHandler { onTapped: { win.tipHide(slot); win.show(slot.modelData.id) } }
   }

@@ -1,5 +1,5 @@
 """Getting words into an agent's prompt, and never claiming more than the other side said."""
-import json, os, subprocess, sys, tempfile, time, unittest
+import json, os, socket, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
@@ -88,6 +88,64 @@ class Doors(unittest.TestCase):
         s = Store(self.dir); self.addCleanup(s.db.close); Store(self.dir).db.close()
         self.assertEqual(s.get(7)["seat"], ""); self.assertEqual(s.one("select dest from sends"), {"dest": ""}); self.assertEqual(s.one("select text,state from sends"), {"text": "kept", "state": "held"})
         self.assertTrue(s.move(1, "held", "queued")); self.assertFalse(s.move(1, "held", "delivered")); self.assertEqual(s.untaken(), [], "while a door holds it, nobody else is handed it")
+
+    def window(self, says):
+        """A stand-in for a Terminal Delight window's socket, saying whatever says[0] is. Returns what it was asked."""
+        run = self.dir / "run"; (run / "terminal-delight").mkdir(parents=True, exist_ok=True)
+        srv = socket.socket(socket.AF_UNIX); srv.bind(str(run / "terminal-delight/ctl-7.sock")); srv.listen(8); self.addCleanup(srv.close)
+        asked = []
+        def serve():
+            while True:
+                try: c, _ = srv.accept()
+                except OSError: return
+                with c:
+                    said = c.makefile().readline().strip()
+                    if said == "whoami": c.sendall(b"ok 9 7\n"); continue
+                    asked.append(said); c.sendall((says[0] + "\n").encode())
+        threading.Thread(target=serve, daemon=True).start()
+        env = mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(run)); env.start(); self.addCleanup(env.stop)
+        doors.FOUND.clear(); self.addCleanup(doors.FOUND.clear)
+        return asked
+
+    def test_a_card_hears_what_its_agent_is_doing_and_nothing_made_up(self):
+        says = [json.dumps({"state": "read", "agent": {"state": "working", "since_ms": 1000, "started_ms": None, "tokens": 140000, "tool": "Bash",
+                                                       "model": "OPUS 5.5", "effort": None, "program": "CLAUDE", "extra": "x", "last_call_ms": True}})]
+        asked = self.window(says)
+        page = {**PAGE, "window": "9", "session": "conv-1", "pane": "4"}
+        got = doors.agent_state(page)
+        self.assertEqual(got, {"state": "working", "since_ms": 1000, "tokens": 140000, "tool": "Bash", "model": "OPUS 5.5", "program": "CLAUDE"}, "a null, an unknown key and a true are left out")
+        self.assertEqual(asked, ['agent-state {"window": "9", "agent": "conv-1", "pane": 4}'])
+        # Everything that is not an answer is no answer: the card shows nothing new.
+        for said in ("err unknown command", '{"state":"refused","code":"reader_off"}', '{"state":"refused","code":"not_the_reader"}', '{"state":"read"}', '{"state":"unknown"}', '{"state":"unknown","agent":{"state":"working"}}', "", '{"state": "re'):
+            says[0] = said
+            self.assertIsNone(doors.agent_state(page), said)
+        self.assertIsNone(doors.agent_state({**page, "window": "8"}), "another window")
+        n = len(asked); self.assertIsNone(doors.agent_state({**page, "session": ""})); self.assertEqual(len(asked), n, "a page with no conversation asks nothing")
+
+    def test_a_closed_window_is_no_answer_and_is_looked_for_again(self):
+        self.window(['{"state":"read","agent":{"state":"asleep","since_ms":5}}'])
+        page = {**PAGE, "window": "9", "session": "conv-1"}
+        self.assertEqual(doors.agent_state(page), {"state": "asleep", "since_ms": 5})
+        with mock.patch.object(doors, "line", side_effect=ConnectionRefusedError("gone")):
+            self.assertIsNone(doors.agent_state(page))
+        self.assertNotIn("9", doors.FOUND, "the next ask looks for the window again")
+
+    def test_many_cards_for_one_agent_ask_once_every_few_seconds(self):
+        d, f, id = self.desk()
+        other = self.dir / "q.html"; other.write_text("<title>Q</title>")
+        twin = d.store.add(other, who={"agent": "Claude", "session": "a", "window": "1", "pane": "2"})["id"]
+        lone = self.dir / "r.html"; lone.write_text("<title>R</title>"); lone = d.store.add(lone)["id"]
+        with mock.patch.object(doors, "agent_state", return_value={"state": "idle"}) as ask:
+            self.assertEqual([d.act({"do": "agent", "id": i})["agent"] for i in (id, twin, id)], [{"state": "idle"}] * 3)
+            self.assertEqual(ask.call_count, 1)
+            self.assertIsNone(d.act({"do": "agent", "id": lone})["agent"]); self.assertEqual(ask.call_count, 1, "a page with no window asks nothing")
+            d.states = {k: (v[0] - 5, v[1]) for k, v in d.states.items()}
+            d.act({"do": "agent", "id": id}); self.assertEqual(ask.call_count, 2)
+        with mock.patch.object(doors, "agent_state", side_effect=RuntimeError("anything")):
+            d.states.clear(); self.assertEqual(d.act({"do": "agent", "id": id}), {"agent": None}, "Hotiron never breaks for it")
+        d.states = {("1", "a"): (time.time(), {"state": "asleep"})}
+        rows = {r["id"]: (r["delight"], r["agent_state"]) for r in d.model()["piles"]["new"]}
+        self.assertEqual(rows, {id: (True, {"state": "asleep"}), twin: (True, {"state": "asleep"}), lone: (False, None)}, "a card drawn again starts with the last answer")
 
 
 if __name__ == "__main__":

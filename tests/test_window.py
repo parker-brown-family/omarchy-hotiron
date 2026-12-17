@@ -287,6 +287,44 @@ class Window(unittest.TestCase):
         self.assertNotIn("wl-copy", self.r.actions()); self.assertEqual(self.r.cli("news", **CLAUDE, CLAUDE_CODE_SESSION_ID="conv-1"), "")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_a_card_says_what_its_agent_is_doing_and_an_old_or_closed_door_changes_nothing(self):
+        """A stand-in for Terminal Delight's side of agent-state. Too old to know the line, or with the door switched off,
+        the card is drawn as it was. An answer puts one quiet line on it, and the next answer changes that line."""
+        d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); asked = []; says = ["err unknown command"]
+        srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(8); self.addCleanup(srv.close)
+        def serve():
+            while True:
+                try: c, _ = srv.accept()
+                except OSError: return
+                with c:
+                    said = c.makefile().readline().strip()
+                    if said == "whoami": c.sendall(b"ok 9 77\n"); continue
+                    asked.append((time.time(), said)); c.sendall((says[0] + "\n").encode())
+        threading.Thread(target=serve, daemon=True).start()
+        a = self.r.page("plan.html", PLAIN.replace("Seeds", "Plan")); self.r.cli("add", a, **CLAUDE, TD_SESSION="9", TD_PANE_ID="4", CLAUDE_CODE_SESSION_ID="conv-1")
+        b = self.r.page("seeds.html", PLAIN); self.r.cli("add", b)
+        self.r.start("open", b); self.up(b)
+        # the second card, a's, below its title: where the line goes
+        card = lambda: subprocess.run(["import", "-window", "root", "-crop", "215x40+255+150", "-depth", "8", "rgb:-"], env=self.r.env, capture_output=True).stdout
+        def answer(said, changes=False):
+            says[0] = said; n, was = len(asked), card()
+            self.r.until(lambda: len(asked) > n, 12, "the card asking again")
+            if changes:
+                self.r.until(lambda: card() != was, 4, "the card drawn again")
+            time.sleep(1.2)
+            return card()
+        old = answer("err unknown command")
+        self.assertEqual(answer(json.dumps({"state": "refused", "code": "reader_off"})), old, "the door switched off draws nothing")
+        now = int(time.time() * 1000)
+        working = answer(json.dumps({"state": "read", "agent": {"state": "working", "since_ms": now - 180000, "tool": "Bash", "started_ms": None, "tokens": None}}), True)
+        self.assertNotEqual(working, old, "an answer draws the line")
+        self.assertNotEqual(answer(json.dumps({"state": "read", "agent": {"state": "asleep", "since_ms": now - 5 * 86400000}}), True), working)
+        self.assertEqual(answer(json.dumps({"state": "read", "agent": {"state": "unknown"}}), True), old, "unknown says nothing")
+        self.assertEqual({w for _, w in asked}, {'agent-state {"window": "9", "agent": "conv-1", "pane": 4}'}, "only the card whose agent lives in Terminal Delight asks")
+        since = [t for t, _ in asked if t > asked[-1][0] - 11]
+        self.assertLessEqual(len(since), 3, "every five seconds, not more")
+        self.assertEqual(self.r.complaints(), [])
+
     @unittest.skipUnless(shutil.which("quickshell"), "no quickshell here")
     def test_the_shell_starts_the_window_and_vouches_for_that_process_only(self):
         page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page)

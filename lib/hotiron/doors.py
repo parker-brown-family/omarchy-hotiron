@@ -4,7 +4,7 @@ An agent that left `--wait` running is woken by that. Any other is reached throu
 the program it runs in: Terminal Delight, Herdr, T3 Code or tmux. Each answers
 delivered, waiting, refused or unknown, and nothing here calls a thing delivered
 that the program on the other side did not."""
-import json, os, re, shutil, socket, subprocess
+import json, os, re, shutil, socket, subprocess, time
 from pathlib import Path
 
 
@@ -85,6 +85,45 @@ def ask_delight(page, verb, **more):
             return answer("unknown", "Terminal Delight's answer was cut short")
         # A window from before it had this door answers in plain words.
         return answer("refused", "this Terminal Delight is too old to take notes in its prompt", "old")
+
+
+# ---- what the agent that made a page is doing, for its card ----
+WORDS = {"state": str, "since_ms": int, "started_ms": int, "last_call_ms": int, "program": str, "model": str, "effort": str, "tokens": int, "tool": str}
+FOUND = {}  # window -> (socket, when it was found): whoami is asked of every window, so not every few seconds
+
+
+def where(window, fresh=30):
+    at = FOUND.get(window)
+    if at and time.time() - at[1] < fresh:
+        return at[0]
+    got = delight(window)
+    FOUND[window] = (got[0] if got else None, time.time())
+    return FOUND[window][0]
+
+
+def agent_state(page):
+    """What Terminal Delight says the agent that made this page is doing, or None when it can't say:
+    no window of its own, a Terminal Delight too old to answer, Notes from Hotiron switched off, or no answer
+    in time. Only what it sent is kept, and a value it did not know stays out: nothing here is made up."""
+    if not (page.get("window") and page.get("session")):
+        return None
+    sock = where(page["window"])
+    if not sock:
+        return None
+    ask = {"window": page["window"], "agent": page["session"]}
+    if str(page.get("pane") or "").isdigit():
+        ask["pane"] = int(page["pane"])
+    try:
+        got = json.loads(line(sock, "agent-state " + json.dumps(ask, ensure_ascii=False), 2))
+    except OSError:
+        FOUND.pop(page["window"], None)  # a window that has closed, or another on that socket now
+        return None
+    except ValueError:
+        return None  # an older window answers in plain words
+    agent = got.get("agent") if isinstance(got, dict) and got.get("state") == "read" else None
+    if not isinstance(agent, dict) or not isinstance(agent.get("state"), str):
+        return None
+    return {k: v for k, v in agent.items() if k in WORDS and isinstance(v, WORDS[k]) and not isinstance(v, bool) and (k == "state" or v != "")}
 
 
 # ---- the others ----

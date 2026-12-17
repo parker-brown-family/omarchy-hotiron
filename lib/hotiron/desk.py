@@ -67,6 +67,7 @@ class Desk:
         self.serial, self.changed = 0, {}    # page id -> rewritten since it was drawn
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
+        self.states = {}                     # (window, agent) -> (when, what Terminal Delight said): one ask for many cards
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
         self.origin = f"http://127.0.0.1:{self.http.server_port}"
@@ -109,9 +110,33 @@ class Desk:
             r["shot"] = f"{f.as_uri()}?{f.stat().st_mtime_ns}" if f.exists() else ""
         return rows
 
+    def asks_delight(self, rows):
+        """Which cards Terminal Delight can say something about (their agent kept its window and conversation), and the
+        last thing it said, so a card drawn again starts where it was. Nothing is asked here."""
+        known = {r[0]: (r[1], r[2]) for r in self.store.db.execute("select id,window,session from pages where window<>'' and session<>''")}
+        for r in rows:
+            r["delight"] = r["id"] in known
+            r["agent_state"] = self.states.get(known.get(r["id"]), (0, None))[1]
+        return rows
+
+    def agent(self, id):
+        """What the agent that made this page is doing now, for its card. Asked at most every few seconds
+        whatever the number of cards, and None whenever Terminal Delight can't say."""
+        with self.lock:
+            page = self.store.get(id)
+        if not page or not (page["window"] and page["session"]):
+            return None
+        key = (page["window"], page["session"])
+        was = self.states.get(key)
+        if was and time.time() - was[0] < 4:
+            return was[1]
+        got = doors.agent_state(page)
+        self.states[key] = (time.time(), got)
+        return got
+
     def model(self):
         with self.lock:
-            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
+            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.asks_delight(self.store.listing(k, most=m)) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
                     "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time(), "fetched": self.fetched}
 
     def wait(self, since):
@@ -442,6 +467,11 @@ class Desk:
             return {}
         elif do == "send":
             return self.send(id, a.get("state"))
+        elif do == "agent":
+            try:
+                return {"agent": self.agent(id)}
+            except Exception:
+                return {"agent": None}  # a card that says nothing new is all that is lost
         elif do == "go":
             with self.lock:
                 page = self.store.get(id)
