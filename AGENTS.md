@@ -15,3 +15,4 @@ What it does: `README.md`. What agents are told: `skill/SKILL.md`.
 - `lib/hotiron/brief_format.py`, `reading.py` and `web/forward.js` are made by `tools/vendor-briefing.py` from the briefing skill. Change them there.
 - No symbolic links: Omarchy refuses to install a plugin that holds one.
 - Never open the window on someone's desktop to check work. `python3 -m unittest discover -s tests` drives the real one on a private display. Start Xvfb with a number, never with `-displayfd`, which takes `:0` from the desktop.
+- **The copy Hotiron runs from moves only at a release.** The installed plugin runs the main checkout, so a commit there changes the window someone is using. Work in a worktree on a branch of your own; one release branch gathers the work, and the checkout is fast-forwarded to it once the person says go.
