@@ -26,6 +26,9 @@ create table if not exists sends (
 create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
 create table if not exists attention (page integer not null, part text not null, title text not null default '', words integer not null default 0,
   seen integer not null default 0, wrote integer not null default 0, at real not null, primary key (page, part));
+-- Asked every moment by every waiting agent and every card: which answers a page has, and which are still on their way.
+create index if not exists sends_by_page on sends(page, state);
+create index if not exists sends_by_state on sends(state);
 create virtual table if not exists words using fts5(title, ask, project, body, path, tokenize='unicode61 remove_diacritics 2');
 """
 
@@ -44,14 +47,20 @@ def started(pid):
         return ""
 
 
-def project_of(path):
+def repository(folder):
+    """The top of the git repository a folder is in, or None."""
     try:
-        top = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3)
-        if top.returncode == 0 and top.stdout.strip():
-            return Path(top.stdout.strip()).name
+        top = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3)
+        if top.returncode == 0 and os.path.isdir(top.stdout.strip()):
+            return top.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         pass
-    return path.parent.name
+    return None
+
+
+def project_of(path):
+    top = repository(path.parent)
+    return Path(top).name if top else path.parent.name
 
 
 # Where a page's answers go, as an agent adding it leaves it: every field, empty when that agent doesn't have it.
@@ -396,10 +405,6 @@ class Store:
     def move(self, send_id, old, new, via=None):
         """One step for one answer. False when somebody else moved it first."""
         return self.db.execute("update sends set state=?,at=?,via=coalesce(?,via) where id=? and state=?", (new, time.time(), via, send_id, old)).rowcount == 1
-
-    def hold(self, send_id):
-        """Nobody took it: keep it for the agent's next look. False when it was taken after all."""
-        return self.move(send_id, "waiting", "held")
 
     def queued(self):
         return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest from sends where state='queued'")]

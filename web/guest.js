@@ -550,7 +550,6 @@ function notesLayer() {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); }
       if (e.key === 'Escape') { e.preventDefault(); shut(); }
     });
-    keep = add;
     row.className = 'row'; go.className = 'go'; go.textContent = 'Add note'; hint.textContent = 'Ctrl+Enter adds · Esc closes'; go.onclick = add;
     row.append(hint, go); card.append(on, list, box, row); root.append(card); box.focus({ preventScroll: true });
   }

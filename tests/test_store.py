@@ -78,11 +78,11 @@ class Stack(unittest.TestCase):
         got = []
         self.assertEqual(Store().take(id, "listener", got.extend), 1); self.assertEqual(got, ["hello"])
         self.assertEqual(self.s.take(id, "news", got.extend), 0); self.assertEqual(got, ["hello"])
-        self.assertFalse(self.s.hold(sent), "it was already taken, so it must not be said to be held")
+        self.assertFalse(self.s.move(sent, "waiting", "held"), "it was already taken, so it must not be said to be held")
 
     def test_an_unclaimed_answer_waits(self):
         id = self.s.add(self.page)["id"]
-        self.assertTrue(self.s.hold(self.s.send(id, "hello", [])))
+        self.assertTrue(self.s.move(self.s.send(id, "hello", []), "waiting", "held"))
         self.assertEqual([p["id"] for p in self.s.untaken()], [id])
         got = []; self.s.take(id, "news", got.extend); self.assertEqual(got, ["hello"])
         self.assertEqual(self.s.untaken(), [])

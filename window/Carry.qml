@@ -47,7 +47,7 @@ Item {
     look()
   }
   function look() {
-    var was = drop && drop.over, now = under(dragAt.x, dragAt.y)
+    var now = under(dragAt.x, dragAt.y)
     drop = now
     if (now && now.id) learn(now.id)
   }

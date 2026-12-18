@@ -44,13 +44,7 @@ def folder(page):
         except OSError:
             pass
     at = Path(page.get("folder") or Path(page["path"]).parent)
-    try:
-        top = subprocess.run(["git", "-C", str(at), "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3)
-        if top.returncode == 0 and os.path.isdir(top.stdout.strip()):
-            return top.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return str(at) if at.is_dir() else str(Path.home())
+    return store.repository(at) or (str(at) if at.is_dir() else str(Path.home()))
 
 
 def short(path):
