@@ -271,6 +271,22 @@ class Window(unittest.TestCase):
         self.r.key("alt+Left"); self.r.until(lambda: on(other), 5, "the page just closed"); self.r.key("alt+Left"); self.r.until(lambda: on(page), 5, "the one before it")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_left_and_right_go_to_the_page_beside_this_one(self):
+        a, b = self.r.page("a.html", PLAIN.replace("Seeds", "Alpha")), self.r.page("b.html", PLAIN.replace("Seeds", "Beta"))
+        self.r.cli("add", a); time.sleep(1.1); self.r.cli("add", b); self.r.start(); self.up(b)
+        on = lambda p: self.r.js("document.visibilityState", p.name) == "visible"
+        way, back = "Right", "Left"
+        self.r.key(way); time.sleep(1)
+        if not on(a):
+            way, back = back, way; self.r.key(way)
+        self.r.until(lambda: on(a), 5, "the page beside it, by an arrow from inside the page")
+        self.r.until(lambda: self.r.js("document.hasFocus()", a.name), 5, "the keyboard in the new page")
+        self.r.key(back); self.r.until(lambda: on(b), 5, "and back again")
+        # in a note the arrows move along the words, and the page stays
+        self.r.key("Tab"); self.r.key("Return"); time.sleep(.4); self.r.type("ab"); self.r.key(way); time.sleep(1)
+        self.assertTrue(on(b), "an arrow in a note stays in the note")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_picture_is_pasted_into_a_note(self):
         page = self.r.page("seeds.html", PLAIN + """<script>{const c=document.createElement('canvas');c.width=2000;c.height=1500;const x=c.getContext('2d'),d=x.createImageData(2000,1500);for(let i=0;i<d.data.length;i++)d.data[i]=Math.random()*255;x.putImageData(d,0,0);c.toBlob(v=>window.pic=v)}</script><button id=b onclick="navigator.clipboard.write([new ClipboardItem({'image/png':window.pic})]).then(()=>window.put=1,e=>window.put=e.message)">c</button>""")
         self.r.start("open", page); self.up(page); self.r.until(lambda: self.r.js("!!window.pic", page.name), 30, "the picture made"); self.r.click(*self.r.where("#b", page.name))

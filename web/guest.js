@@ -61,6 +61,13 @@ function finish() {
   return true;
 }
 
+// Left and right go to the page before or after this one on the cards, unless something in the page uses them: a
+// control, a film or a scroller that holds the focus, or a page wider than the window.
+function besidePages() {
+  const own = document.activeElement;
+  if (own && own !== document.body && own !== document.documentElement && !(KIT && own.closest(KIT) && !own.closest('dialog'))) return false;
+  return document.documentElement.scrollWidth <= innerWidth + 1;
+}
 addEventListener('keydown', e => {
   if (!e.isTrusted || e.altKey || e.metaKey) return;
   const el = e.composedPath()[0];
@@ -70,6 +77,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Tab' && !e.ctrlKey) { take(); step(e.shiftKey ? -1 : 1); }
   else if (e.key === 'Enter' && e.ctrlKey && !e.shiftKey) { take(); if (!e.repeat) write(); }
   else if (e.ctrlKey || e.repeat) return;
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && besidePages()) { take(); tell(e.key === 'ArrowLeft' ? 'before' : 'after'); }
   else if (e.key === '/') { take(); tell('find'); }
   else if (e.key === '?') { take(); tell('keys'); }
   else if (e.key === 'z' || e.key === 'Z') {

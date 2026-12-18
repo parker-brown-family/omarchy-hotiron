@@ -495,6 +495,8 @@ Window {
             else if (what === "keys") win.helping = true
             else if (what === "back") win.travel(-1)
             else if (what === "forward") win.travel(1)
+            else if (what === "before") win.step(-1, true)
+            else if (what === "after") win.step(1, true)
             else if (what === "escape") win.bare ? win.bare = false : win.goUp()
             else if (what === "pull") pull()
             else if (what === "link") win.act({ do: "link", url: more.url })
@@ -551,7 +553,7 @@ Window {
         color: win.said ? (win.good ? win.hot : win.bad) : win.dim
         readonly property bool toSend: !!win.page && win.page.unsent > 0
         text: win.said || agentCarry.foot || (agentPill.hovered ? "Click for a new agent in this page's project, or drag it onto a card or the open page to pick that up" : "") || (!win.now ? "Tab  next pile   ·   /  find a page"
-          : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   /  find a page   ·   Alt ←  back   ·   " + (hands.on ? "Esc  camera off" : "Esc  cards")
+          : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   ←  →  page   ·   /  find a page   ·   Alt ←  back   ·   " + (hands.on ? "Esc  camera off" : "Esc  cards")
           : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
       }
       Row {

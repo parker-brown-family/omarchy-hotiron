@@ -18,7 +18,7 @@ Item {
   Timer {
     interval: 5000; repeat: true; triggeredOnStart: true
     running: !!slot.modelData.delight && slot.visible
-    onTriggered: slot.win.request("POST", "act", { do: "agent", id: slot.modelData.id }, function(r) { if (!slot) return; slot.agent = r && r.agent ? r.agent : null; slot.heard = Date.now() })  // a card drawn again since is gone
+    onTriggered: slot.win.request("POST", "act", { do: "doing", id: slot.modelData.id }, function(r) { if (!slot) return; slot.agent = r && r.agent ? r.agent : null; slot.heard = Date.now() })  // a card drawn again since is gone
   }
   function span(ms) {
     var s = Math.max(0, Math.round(ms / 1000))

@@ -535,7 +535,7 @@ class Desk:
             return {}
         elif do == "send":
             return self.send(id, a.get("state"))
-        elif do == "agent":
+        elif do == "doing":  # what a card's agent is doing; "agent" is the agent button, which opens one
             try:
                 return {"agent": self.agent(id)}
             except Exception:

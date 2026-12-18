@@ -136,13 +136,13 @@ class Doors(unittest.TestCase):
         twin = d.store.add(other, who={"agent": "Claude", "session": "a", "window": "1", "pane": "2"})["id"]
         lone = self.dir / "r.html"; lone.write_text("<title>R</title>"); lone = d.store.add(lone)["id"]
         with mock.patch.object(doors, "agent_state", return_value={"state": "idle"}) as ask:
-            self.assertEqual([d.act({"do": "agent", "id": i})["agent"] for i in (id, twin, id)], [{"state": "idle"}] * 3)
+            self.assertEqual([d.act({"do": "doing", "id": i})["agent"] for i in (id, twin, id)], [{"state": "idle"}] * 3)
             self.assertEqual(ask.call_count, 1)
-            self.assertIsNone(d.act({"do": "agent", "id": lone})["agent"]); self.assertEqual(ask.call_count, 1, "a page with no window asks nothing")
+            self.assertIsNone(d.act({"do": "doing", "id": lone})["agent"]); self.assertEqual(ask.call_count, 1, "a page with no window asks nothing")
             d.states = {k: (v[0] - 5, v[1]) for k, v in d.states.items()}
-            d.act({"do": "agent", "id": id}); self.assertEqual(ask.call_count, 2)
+            d.act({"do": "doing", "id": id}); self.assertEqual(ask.call_count, 2)
         with mock.patch.object(doors, "agent_state", side_effect=RuntimeError("anything")):
-            d.states.clear(); self.assertEqual(d.act({"do": "agent", "id": id}), {"agent": None}, "Hotiron never breaks for it")
+            d.states.clear(); self.assertEqual(d.act({"do": "doing", "id": id}), {"agent": None}, "Hotiron never breaks for it")
         d.states = {("1", "a"): (time.time(), {"state": "asleep"})}
         rows = {r["id"]: (r["delight"], r["agent_state"]) for r in d.model()["piles"]["new"]}
         self.assertEqual(rows, {id: (True, {"state": "asleep"}), twin: (True, {"state": "asleep"}), lone: (False, None)}, "a card drawn again starts with the last answer")
