@@ -40,6 +40,31 @@ class Window(unittest.TestCase):
         self.r.click(left - 18, top + self.r.top(page.name) + 10)
         self.r.type(text); self.r.key("ctrl+Return")
 
+    def test_a_page_the_graphics_card_lost_comes_back_drawn_without_it_with_a_half_typed_note(self):
+        # Issue 6. The engine can't be made to lose its context on the rig without filling a real graphics card, which
+        # other programs share; so the rig writes what the engine writes then, again and again, into the window's log.
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        self.note(page, "p:nth-of-type(2)", "Kept"); self.r.until(lambda: words(page) == ["Kept"], 5, "the note in the file")
+        x, y = self.r.where("p", page.name); self.r.click(x, y)
+        left = self.r.js("document.querySelector('p').getBoundingClientRect().x", page.name)
+        top = self.r.js("document.querySelector('p').getBoundingClientRect().y", page.name)
+        self.r.click(left - 18, top + self.r.top(page.name) + 10); self.r.type("Half typed"); time.sleep(.5)
+        drafts = "Object.keys(localStorage).filter(k => k.startsWith('hotiron-draft:')).map(k => localStorage.getItem(k)).join('|')"
+        self.assertEqual(self.r.js(drafts, page.name), "Half typed")
+        window = lambda: subprocess.run(["pgrep", "-f", f"[q]ml .*Main.qml.*{self.r.dir}"], capture_output=True, text=True).stdout.split()
+        was = window(); self.assertEqual(len(was), 1)
+        with open(self.r.dir / "state/hotiron/window.log", "a") as log:
+            for _ in range(12):
+                log.write("[1:2:1218/092000.000:ERROR:shared_context_state.cc(1313)] SharedContextState context lost via Skia OOM.\n"); log.flush(); time.sleep(.03)
+        self.r.until(lambda: window() and window() != was, 25, "the window again")
+        flags = lambda: (Path(f"/proc/{window()[0]}/environ").read_bytes().split(b"QTWEBENGINE_CHROMIUM_FLAGS=")[1].split(b"\0")[0])
+        self.assertIn(b"--disable-gpu", flags(), "the page engine off the card")
+        self.up(page)
+        self.assertEqual(self.r.js(drafts, page.name), "Half typed", "the note being typed is as it was left")
+        self.assertEqual(words(page), ["Kept"])
+        self.assertIn("lost the page's drawing context", (self.r.dir / "out").read_text())
+        self.assertEqual(self.r.complaints(), [])
+
     def test_sending_hands_your_notes_to_the_agent_that_is_waiting(self):
         page = self.r.page("seeds.html", PLAIN)
         agent = self.r.listen("add", page, "--ask", "Right order?", "--wait", **CLAUDE)

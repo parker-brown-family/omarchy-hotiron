@@ -92,6 +92,9 @@ Window {
     request("GET", "state?v=" + model.v, null, function(r) {
       if (!r) return again.start()
       if (r.same) return Qt.callLater(watch)
+      // The graphics card lost the page's drawing context and the page sits blank. Hotiron opens the window again
+      // without the card, on the same page; this one closes the way Ctrl+Q does, so a note being typed is written down.
+      if (r.leave) return win.close()
       if (agentCarry.dragging) return again.start()  // the list holds still under the agent being carried
       var wanted = r.wanted && (!model.wanted || r.wanted[0] !== model.wanted[0]) ? r.wanted[1] : 0, first = model.v === 0
       if (r.late && (!model.late || r.late.id !== model.late.id)) tell(r.late.said, false)
