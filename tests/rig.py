@@ -1,7 +1,7 @@
 """The real window on a private X display, worked with real keys and clicks.
 Nothing reaches the desktop this runs from: Wayland is taken out of the
 environment, and every program the window could start is a stand-in that logs."""
-import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,12 +191,42 @@ class Rig:
         """Where the page begins: under the belt, above the foot."""
         return int(self.size.split("x")[1]) - 44 - self.js("innerHeight", match)
 
-    def stop(self):
-        for p in (self.app, self.x):
-            if p and p.poll() is None:
-                p.terminate()
+    def ours(self):
+        """Every process still running with this rig's state folder in its environment: the window, and any
+        Hotiron a test opened besides the one it started."""
+        mark, found = f"XDG_STATE_HOME={self.dir}/state".encode(), []
+        for d in Path("/proc").iterdir():
+            if d.name.isdigit() and int(d.name) != os.getpid():
                 try:
-                    p.wait(8)
-                except subprocess.TimeoutExpired:
-                    p.kill()
+                    if mark in (d / "environ").read_bytes().split(b"\0"):
+                        found.append(int(d.name))
+                except OSError:
+                    pass
+        return found
+
+    def stop(self):
+        # Every Hotiron this rig started goes before its screen does. A window that starts after the screen has
+        # gone aborts ("could not connect to display"), and Omarchy puts each abort on the person's desktop.
+        if self.app and self.app.poll() is None:
+            self.app.terminate()
+            try:
+                self.app.wait(8)
+            except subprocess.TimeoutExpired:
+                self.app.kill()
+        for sig in [signal.SIGTERM] * 12 + [signal.SIGKILL] * 4:
+            left = self.ours()
+            if not left:
+                break
+            for pid in left:
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    pass
+            time.sleep(0.25)
+        if self.x and self.x.poll() is None:
+            self.x.terminate()
+            try:
+                self.x.wait(8)
+            except subprocess.TimeoutExpired:
+                self.x.kill()
         shutil.rmtree(self.dir, ignore_errors=True)
