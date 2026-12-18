@@ -186,6 +186,15 @@ class Doors(unittest.TestCase):
         rows = {r["id"]: (r["delight"], r["agent_state"]) for r in d.model()["piles"]["new"]}
         self.assertEqual(rows, {id: (True, {"state": "asleep"}), twin: (True, {"state": "asleep"}), lone: (False, None)}, "a card drawn again starts with the last answer")
 
+    def test_a_card_carries_the_first_words_of_its_title_and_the_pill_copies_the_path(self):
+        d, f, id = self.desk()
+        d.store.db.execute("update pages set title='Sea walls, the second survey: north end' where id=?", (id,))
+        row = next(r for r in d.model()["piles"]["new"] if r["id"] == id)
+        self.assertEqual((row["short"], row["title"]), ("Sea walls", "Sea walls, the second survey: north end"))
+        with mock.patch.object(d, "copy") as copy:
+            self.assertTrue(d.act({"do": "path", "id": id})["good"]); copy.assert_called_once_with(str(f))
+            self.assertFalse(d.act({"do": "path", "id": 99999})["good"]); copy.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

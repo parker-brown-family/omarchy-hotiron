@@ -30,15 +30,18 @@ Item {
   }
   readonly property var words: ({ working: "working", blocked: "waiting for you", error: "stopped on an error", done: "done", idle: "idle", resting: "resting", asleep: "asleep", gone: "gone", unknown: "" })
   // One quiet line: "working · Bash · 3 min", "asleep 5 days", "resting since 14:02".
+  // The agent strip across the card's top edge: "working · 3 min", "asleep 5 days", "resting · 14:02". The tool, the
+  // model and the rest wait in the tooltip, so the words fit beside the context. Only a quiet lamp while nothing is known.
   readonly property string doing: {
     var a = agent, now = heard
     if (!a || !words[a.state]) return ""
-    if (a.state === "working") return ["working", a.tool, a.since_ms ? span(now - a.since_ms) : ""].filter(Boolean).join(" · ")
+    if (a.state === "working") return "working" + (a.since_ms ? " · " + span(now - a.since_ms) : "")
     if (a.state === "asleep") return "asleep" + (a.since_ms ? " " + span(now - a.since_ms) : "")
-    if (a.state === "resting") return "resting" + (a.since_ms ? " since " + clock(a.since_ms) : "")
-    if (a.state === "idle" || a.state === "done") return words[a.state] + (a.last_call_ms ? " · last heard " + clock(a.last_call_ms) : "")
+    if (a.state === "resting") return "resting" + (a.since_ms ? " · " + clock(a.since_ms) : "")
+    if (a.state === "idle" || a.state === "done") return words[a.state] + (a.last_call_ms ? " · " + clock(a.last_call_ms) : "")
     return words[a.state]
   }
+  readonly property bool busy: !!agent && (agent.state === "working" || agent.state === "blocked")
   function tokens(n) { return n >= 1000000 ? (n / 1000000).toFixed(n < 10000000 ? 1 : 0) + "M tokens" : n >= 1000 ? Math.round(n / 1000) + "k tokens" : n + " tokens" }
   // The tooltip's rows for the agent: only what Terminal Delight knew.
   readonly property var agentRows: {
@@ -65,24 +68,52 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 160 } }
     // Square at the foot, so the open card has no edge against the page's own row.
     Rectangle { visible: slot.on && !win.wide; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: parent.border.width; rightMargin: parent.border.width } height: 8; color: win.paneFill }
+    // The agent strip, along the top edge: the foot stays clear, so the open card runs straight into its page.
+    Rectangle {
+      id: strip
+      visible: !slot.small
+      x: box.border.width; y: box.border.width; width: box.width - 2 * box.border.width; height: 22
+      topLeftRadius: box.radius - box.border.width; topRightRadius: box.radius - box.border.width
+      color: win.mix(box.color, slot.busy ? win.hot : win.ink, slot.busy ? 0.16 : 0.05)
+      Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: win.line }
+      Rectangle {
+        id: lamp
+        x: 11 - strip.x; anchors.verticalCenter: parent.verticalCenter
+        width: 6; height: 6; radius: 3
+        color: slot.busy ? win.hot : win.mix(win.dim, box.color, 0.35)
+      }
+      Text {
+        anchors { left: lamp.right; leftMargin: 6; right: context.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+        elide: Text.ElideRight; textFormat: Text.PlainText; text: slot.doing
+        color: slot.busy ? win.ink : win.dim; font { family: win.family; pixelSize: 11 }
+      }
+      Text {
+        id: context
+        anchors { right: parent.right; rightMargin: 11 - strip.x; verticalCenter: parent.verticalCenter }
+        text: slot.agent && slot.doing && typeof slot.agent.tokens === "number" ? slot.tokens(slot.agent.tokens) : ""
+        color: win.dim; font { family: win.family; pixelSize: 11 }
+      }
+    }
     Rectangle { visible: !slot.on; width: 26; x: 11; height: 3; radius: 2; color: box.own }
     Text {
       id: where
       visible: !slot.small
-      anchors { left: parent.left; right: number.left; top: parent.top; leftMargin: 11; rightMargin: 6; topMargin: 12 }
+      anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 11; rightMargin: 11; topMargin: 30 }
       elide: Text.ElideRight; textFormat: Text.PlainText; text: slot.modelData.project + " · " + slot.status
       color: win.dim; font { family: win.family; pixelSize: 11; letterSpacing: 1.1; capitalization: Font.AllUppercase }
     }
-    Text {
-      id: number
-      visible: !slot.small && slot.index < 9
-      anchors { right: parent.right; top: parent.top; rightMargin: 11; topMargin: 11 }
-      text: slot.index + 1; color: slot.lit ? win.hot : win.dim; font { family: win.family; pixelSize: 12; bold: true }
+    // Folded, the strip is only its lamp, at the end of the title.
+    Rectangle {
+      visible: slot.small && slot.doing !== ""
+      anchors { right: parent.right; rightMargin: 12; verticalCenter: title.verticalCenter }
+      width: 6; height: 6; radius: 3
+      color: slot.busy ? win.hot : win.mix(win.dim, box.color, 0.35)
     }
     Text {
-      anchors { left: parent.left; right: parent.right; leftMargin: 11; rightMargin: 11 }
-      y: slot.small ? (slot.on ? 9 : 8) : 32
-      textFormat: Text.PlainText; text: slot.modelData.title
+      id: title
+      anchors { left: parent.left; right: parent.right; leftMargin: 11; rightMargin: slot.small ? 26 : 11 }
+      y: slot.small ? (slot.on ? 9 : 8) : 48
+      textFormat: Text.PlainText; text: slot.modelData.short || slot.modelData.title || "Untitled page"
       wrapMode: slot.small ? Text.NoWrap : Text.Wrap; maximumLineCount: slot.small ? 1 : 2; elide: Text.ElideRight
       color: win.ink; font { family: win.family; pixelSize: 14; bold: true }
     }
@@ -104,24 +135,8 @@ Item {
       anchors { right: parent.right; bottom: parent.bottom; rightMargin: 11; bottomMargin: slot.on ? 18 : 11 }
       text: win.age(slot.modelData); color: win.dim; font { family: win.family; pixelSize: 11 }
     }
-    Row {
-      id: agentLine
-      visible: !slot.small && slot.doing !== ""
-      anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 11; bottomMargin: (slot.on ? 18 : 11) + 20 }
-      spacing: 6
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: 6; height: 6; radius: 3
-        color: slot.agent && slot.agent.state === "working" ? win.hot : slot.agent && slot.agent.state === "blocked" ? win.hot : win.mix(win.dim, win.cardFill, 0.35)
-      }
-      Text {
-        width: parent.width - 12; elide: Text.ElideRight
-        textFormat: Text.PlainText; text: slot.doing
-        color: win.dim; font { family: win.family; pixelSize: 11 }
-      }
-    }
     readonly property var tip: { var p = slot.modelData; return { title: p.title || "Untitled page", words: p.ask || "",
-      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? (p.held ? "Not delivered" : "Waiting") : p.status === "sent" ? "In flight" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []).concat(slot.agentRows) } }
+      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? (p.held ? "Not delivered" : "Waiting") : p.status === "sent" ? "In flight" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []).concat(slot.agentRows), keys: slot.index < 9 ? String(slot.index + 1) : "" } }
     onTipChanged: if (over.hovered) win.tipShow(slot, tip)
     HoverHandler { id: over; cursorShape: Qt.PointingHandCursor; onHoveredChanged: hovered ? win.tipShow(slot, box.tip) : win.tipHide(slot) }  // the open one too: its agent is the one you are reading
     TapHandler { onTapped: { win.tipHide(slot); win.show(slot.modelData.id) } }

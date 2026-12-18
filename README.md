@@ -152,6 +152,8 @@ Hotiron itself sends nothing anywhere. Turning hands on for the first time downl
 | Place | Where the window opens, and **Keep it here** (**Ctrl+Shift+H**) | `~/.local/state/hotiron/place.json` |
 | Opens on | While no place is kept: the upright screen, or wherever you are | `~/.config/hotiron/config.toml`, as `screen` |
 
+Each card shows the first words of its page's title, cut at the first comma or colon, and along its top edge a strip with what the agent that made the page is doing and how much it holds, when Terminal Delight can say. The bar over the open page has the whole title, and the page's file: click it to copy where it is. **1** to **9** on the cards open the card in that place; its tooltip says which.
+
 On a wide window the cards stand down the left, and you can drag the edge. That and folding the cards (**F2**) are kept in `window.ini` too.
 
 Put the window where you want it among your tiles, at the size you want, and press **Ctrl+Shift+H**. From then on it opens there, and `hotiron` brings it back there and gives it the keyboard, with the other windows making room. Hotiron keeps its screen, its workspace, the side of the screen it stands on and its height or width. To call it up with a key, add this to `~/.config/hypr/bindings.lua`:

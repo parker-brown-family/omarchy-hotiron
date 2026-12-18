@@ -490,21 +490,53 @@ Window {
     Rectangle {
       id: head
       x: win.wide ? band.width : win.rim; y: win.wide ? win.rim : band.height
-      width: parent.width - x - win.rim; height: band.visible && win.page ? Math.max(56, ask.implicitHeight + 22) : 0
+      width: parent.width - x - win.rim; height: band.visible && win.page ? nameBar.height + Math.max(56, ask.implicitHeight + 22) : 0
       visible: height > 0
       color: win.paneFill
-      Text { id: word; visible: !!ask.text; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } text: "FOR YOU"; color: win.hot; font { family: win.family; pixelSize: 11; letterSpacing: 1.4; bold: true } }
+      readonly property real low: nameBar.height / 2  // the FOR YOU row sits under the name bar
+      // The name bar: the page's project and its whole title (the card has only the first words), and its file, which copies.
+      Item {
+        id: nameBar
+        width: parent.width; height: 34
+        Text {
+          id: barProject
+          anchors { left: parent.left; leftMargin: 18; baseline: barTitle.baseline }
+          width: Math.min(implicitWidth, parent.width * 0.3); elide: Text.ElideRight; textFormat: Text.PlainText
+          text: win.page ? win.page.project : ""; color: win.dim; font { family: win.family; pixelSize: 11; letterSpacing: 1.4; capitalization: Font.AllUppercase }
+        }
+        Text {
+          id: barTitle
+          anchors { left: barProject.right; leftMargin: barProject.text ? 12 : 0; right: file.left; rightMargin: 14; verticalCenter: parent.verticalCenter; verticalCenterOffset: 4 }
+          elide: Text.ElideRight; textFormat: Text.PlainText; text: win.page ? win.page.title || "Untitled page" : ""
+          color: win.ink; font { family: win.family; pixelSize: 13; bold: true }
+        }
+        Rectangle {
+          id: file
+          readonly property string where: win.page ? win.page.path.replace(/^\/home\/[^\/]+/, "~") : ""
+          anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter; verticalCenterOffset: 4 }
+          width: Math.min(290, fileName.implicitWidth + copyMark.implicitWidth + 29); height: 24; radius: 12
+          color: fileMouse.containsMouse ? win.tint(win.ink, 0.14) : win.tint(win.ink, 0.07)
+          border { width: 1; color: win.tint(win.ink, 0.22) }
+          Text { id: fileName; anchors { left: parent.left; leftMargin: 11; right: copyMark.left; rightMargin: 7; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; textFormat: Text.PlainText
+            text: file.where.replace(/^.*\//, ""); color: win.ink; font { family: win.family; pixelSize: 12 } }
+          Text { id: copyMark; anchors { right: parent.right; rightMargin: 11; verticalCenter: parent.verticalCenter } text: "⧉"; color: win.dim; font { family: win.family; pixelSize: 12 } }
+          MouseArea { id: fileMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onClicked: { win.tipHide(file); win.act({ do: "path", id: win.now }) }
+            onContainsMouseChanged: containsMouse ? win.tipShow(file, { title: "Copy where it is", words: file.where }) : win.tipHide(file) }
+        }
+      }
+      Text { id: word; visible: !!ask.text; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter; verticalCenterOffset: head.low } text: "FOR YOU"; color: win.hot; font { family: win.family; pixelSize: 11; letterSpacing: 1.4; bold: true } }
       Text {
         id: ask
-        anchors { left: word.right; leftMargin: 16; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+        anchors { left: word.right; leftMargin: 16; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter; verticalCenterOffset: head.low }
         text: win.page ? win.page.ask : ""; textFormat: Text.PlainText; color: win.ink
         wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; font { family: win.family; pixelSize: 14 }
       }
-      Text { visible: !ask.text && !!win.page; anchors { left: parent.left; leftMargin: 18; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; textFormat: Text.PlainText
+      Text { visible: !ask.text && !!win.page; anchors { left: parent.left; leftMargin: 18; right: way.left; rightMargin: 14; verticalCenter: parent.verticalCenter; verticalCenterOffset: head.low } elide: Text.ElideMiddle; textFormat: Text.PlainText
         text: win.page ? win.page.path.replace(/^\/home\/[^\/]+/, "~") : ""; color: win.dim; font { family: win.family; pixelSize: 12 } }
       Row {
         id: way
-        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter; verticalCenterOffset: head.low }
         spacing: 8
         Pill { win: main; anchors.verticalCenter: parent.verticalCenter; visible: !!win.page && win.page.status !== "done"; label: win.page && win.page.status === "later" ? "unpin" : "pin"
           tip: win.page && win.page.status === "later" ? { title: "Unpin", words: "Puts this page back in the line with the ones that need you.", keys: "Ctrl P" } : { title: "Pin", words: "Takes this page out of the line and keeps it under Pinned, for when you can give it your full attention. Its agent can't put it back.", keys: "Ctrl P" }; onClicked: win.pin() }

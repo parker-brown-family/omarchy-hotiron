@@ -392,7 +392,7 @@ class Window(unittest.TestCase):
 
     def test_a_card_says_what_its_agent_is_doing_and_an_old_or_closed_door_changes_nothing(self):
         """A stand-in for Terminal Delight's side of agent-state. Too old to know the line, or with the door switched off,
-        the card is drawn as it was. An answer puts one quiet line on it, and the next answer changes that line."""
+        the card is drawn as it was. An answer fills the strip along its top edge, and the next answer changes it."""
         d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); asked = []; says = ["err unknown command"]
         srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(8); self.addCleanup(srv.close)
         def serve():
@@ -407,8 +407,8 @@ class Window(unittest.TestCase):
         a = self.r.page("plan.html", PLAIN.replace("Seeds", "Plan")); self.r.cli("add", a, **CLAUDE, TD_SESSION="9", TD_PANE_ID="4", CLAUDE_CODE_SESSION_ID="conv-1")
         b = self.r.page("seeds.html", PLAIN); self.r.cli("add", b)
         self.r.start("open", b); self.up(b)
-        # the second card, a's, below its title: where the line goes
-        card = lambda: subprocess.run(["import", "-window", "root", "-crop", "215x40+255+150", "-depth", "8", "rgb:-"], env=self.r.env, capture_output=True).stdout
+        # the second card, a's: the agent strip along its top edge, under the colour tab, whose heat drifts as the page ages
+        card = lambda: subprocess.run(["import", "-window", "root", "-crop", "215x17+255+97", "-depth", "8", "rgb:-"], env=self.r.env, capture_output=True).stdout
         def answer(said, changes=False):
             says[0] = said; n, was = len(asked), card()
             self.r.until(lambda: len(asked) > n, 12, "the card asking again")
@@ -450,6 +450,15 @@ class Window(unittest.TestCase):
         self.assertGreater(abs(under() - before), 0.01, "the open card's tooltip opened")
         self.r.xdo("mousemove", "20", str(int(self.r.size.split("x")[1]) - 20)); time.sleep(.6)
         self.assertLess(abs(under() - before), 0.005, "and went when left")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_the_file_pill_over_the_page_copies_where_the_page_is(self):
+        """The name bar over the page ends in the page's file, and pressing it puts the whole path on the clipboard."""
+        page = self.r.page("seeds.html", PLAIN.replace("<title>Seeds", "<title>Seeds, the second sowing: beans")); self.r.cli("add", page)
+        self.r.start("open", page); self.up(page)
+        x = int(self.r.size.split("x")[0]) - 12 - 16 - 30  # the pill's right end, inside the frame's rim
+        self.r.click(x, 216 + 21)
+        self.r.until(lambda: (self.r.dir / "clip").exists() and (self.r.dir / "clip").read_text() == str(page), 5, "the path on the clipboard")
         self.assertEqual(self.r.complaints(), [])
 
     @unittest.skipUnless(shutil.which("quickshell"), "no quickshell here")

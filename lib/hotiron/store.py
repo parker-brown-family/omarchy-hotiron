@@ -33,6 +33,19 @@ create virtual table if not exists words using fts5(title, ask, project, body, p
 """
 
 
+# A card's title, the person's rule: the first words of the title, cut at the first punctuation, three words at most,
+# and never ending on a little word. "Hero Hype, the metal cut: round two" is "Hero Hype". The full title stays everywhere else.
+CUT = re.compile(r"[,:;.!?()\[\]{}|/·•…]|\s[-–—]\s|[–—]")
+LITTLE = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "is", "it", "of", "on", "or", "the", "to", "with", "what", "how", "why", "when"}
+
+
+def short_title(title, most=3):
+    words = CUT.split(title.strip().strip("\"'“”‘’«»"), 1)[0].replace("“", "").replace("”", "").replace('"', "").split()[:most]
+    while len(words) > 1 and words[-1].lower() in LITTLE:
+        words.pop()
+    return " ".join(words) or title.strip()
+
+
 # The pile a page is on. Pinned pages wait for the person's full attention, out of the line of the ones that need a look.
 PILES = ("new", "sent", "later", "done")
 # A page is in flight only while its agent has the notes. Notes a door refused are still the person's to deal with.
