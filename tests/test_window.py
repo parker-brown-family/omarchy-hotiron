@@ -571,6 +571,21 @@ class Strike(unittest.TestCase):
         if wait: self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file")
         return older, page, agent
 
+    def test_a_brief_sent_straight_after_its_note_moves_on_after_the_strike(self):
+        # Parker, 2026-12-17: Ctrl+Enter on a brief's note, Ctrl+Shift+Enter at once; the agent took it, the page stayed.
+        home = self.r.dir / "state/hotiron"; home.mkdir(parents=True, exist_ok=True)
+        (home / "window.ini").write_text("[General]\nstrike=2000\n")
+        older = self.r.page("older.html", PLAIN.replace("Seeds", "Older")); self.r.cli("add", older); time.sleep(1.1)
+        page = self.r.page("brief.html", copy=PAGES / "brief.html")
+        agent = self.r.listen("add", page, "--wait", **CLAUDE); self.addCleanup(agent.wait); self.addCleanup(agent.kill)
+        time.sleep(1); self.r.start("open", page); self.up(page)
+        self.r.click(*self.r.where("#sec-finding .note-btn", page.name))
+        self.r.type("What about the east side"); self.r.key("ctrl+Return"); self.r.key("ctrl+shift+Return"); sent = time.time()
+        out, _ = agent.communicate(timeout=12); self.assertIn("What about the east side", out)
+        self.r.until(lambda: self.on(older), 8, "the next page that needs you, after the strike")
+        self.assertGreater(time.time() - sent, 1.5)
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_send_straight_after_a_note_still_sends_it(self):
         # Ctrl+Enter then Ctrl+Shift+Enter at once: the window's count of unsent notes hasn't caught up with
         # the page's own save yet, and that must not stop the send. The desk waits for the file itself.
