@@ -116,6 +116,57 @@ Item {
   }
   // Left behind: its sound and film stop, and then so does the rest of it, until you come back.
   Timer { id: asleep; interval: 2000; onTriggered: if (!root.current) view.lifecycleState = WebEngineView.LifecycleState.Frozen }
+
+  // ---- a page that stopped drawing is woken ----
+  // The engine can stop drawing a page while its window is away (on another workspace, behind a tab) and not start
+  // again when the window comes back: the page shows its last picture and won't scroll until Hotiron is restarted.
+  // So while this page is in front of a window in use, it is asked once a second to draw one frame, and says how many
+  // it has drawn. One that drew nothing since the last ask is woken: hidden and shown to the engine, made Active again,
+  // and moved a pixel and back, which makes it draw anew. One still not drawing two seconds later is loaded again;
+  // its notes are in the file already, and a note half typed waits in the browser for the page to come back.
+  readonly property bool watched: current && ready && win.active && !win.striking
+  property int seen: -1            // frames the page said it had drawn, at the last ask
+  property bool answered: true
+  property int misses: 0
+  property bool woke: false
+  property bool reloaded: false    // loaded again, and hasn't drawn since: a page that is only slow is never loaded over and over
+  property int nudge: 0            // the pixel the view is moved by, for one frame
+  onWatchedChanged: { seen = -1; answered = true; misses = 0; if (watched && current) { asleep.stop(); view.lifecycleState = WebEngineView.LifecycleState.Active } }
+  Timer { id: pulse; interval: 1000; repeat: true; triggeredOnStart: true; running: root.watched; onTriggered: root.listen() }
+  function listen() {
+    if (!answered) return stuck(false)          // the last ask is still unanswered: nothing in the page is running
+    answered = false
+    guest("beat()", function(n) {
+      root.answered = true
+      if (typeof n !== "number" || !root.watched) return
+      if (root.seen >= 0 && n <= root.seen) root.stuck(true)
+      else if (root.seen >= 0) {
+        if (root.woke) { root.woke = false; console.warn("hotiron: page " + root.pageId + " is drawing again"); win.tell("This page had stopped drawing, and was woken", true) }
+        root.misses = 0; root.reloaded = false
+      }
+      root.seen = n
+    })
+  }
+  function stuck(heard) {
+    if (++misses === 1) return wake(heard)
+    if (misses < 3 || reloaded) return
+    console.warn("hotiron: page " + pageId + " still drew nothing after it was woken; loading it again")
+    misses = 0; seen = -1; answered = true; woke = false; reloaded = true
+    load()
+    win.tell("This page had stopped drawing, so it was opened again. Your notes are as you left them", true)
+  }
+  function wake(heard) {
+    // Written down, so the next time leaves evidence of what the engine and the window were doing.
+    console.warn("hotiron: page " + pageId + " drew nothing for a second" + (heard ? "" : " and its script did not answer")
+      + "; window visibility " + win.visibility + ", page lifecycle " + view.lifecycleState + ", engine recommends " + view.recommendedState + "; waking it")
+    woke = true
+    view.visible = false
+    view.lifecycleState = WebEngineView.LifecycleState.Frozen
+    view.lifecycleState = WebEngineView.LifecycleState.Active
+    view.visible = true
+    nudge = 1; unnudge.restart()
+  }
+  Timer { id: unnudge; interval: 120; onTriggered: root.nudge = 0 }
   // A hand's move, in the script world the page can't reach. Places are in the page's own pixels.
   function hand(move, args, then) {
     if (!ready) return then ? then(null) : undefined
@@ -137,7 +188,7 @@ Item {
   WebEngineView {
     id: view
     // Drawn at the screen's own size whatever the frame's size, so the page stays sharp (Main.qml, ui).
-    width: parent.width * win.ui; height: parent.height * win.ui
+    width: parent.width * win.ui - root.nudge; height: parent.height * win.ui
     scale: 1 / win.ui; transformOrigin: Item.TopLeft
     zoomFactor: win.zoom
     // Ctrl and the wheel over the page are the engine's own: take what it chose, so it is kept and shown.

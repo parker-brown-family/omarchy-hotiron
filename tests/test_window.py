@@ -1,5 +1,5 @@
 """The real window, worked with a real mouse and keyboard on a display of its own."""
-import json, os, re, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest
+import json, os, re, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rig import ROOT, Rig
@@ -656,6 +656,52 @@ class Window(unittest.TestCase):
         self.r.js("document.querySelector('#a').play()", page.name); self.assertFalse(self.r.js("document.querySelector('#a').paused", page.name))
         self.r.key("ctrl+Tab"); self.up(other); time.sleep(.6); self.r.key("alt+Left"); time.sleep(1)
         self.assertTrue(self.r.js("document.querySelector('#a').paused", page.name))
+
+    # A page can stop drawing while its window is away and not start again when the window comes back: it shows its last
+    # picture and won't scroll. The rig can't make the engine do that by itself, so it tells the engine to freeze the page
+    # over the debugging port, which leaves the page in the same state: no frames, and the window none the wiser.
+    def cdp(self, page, method, params):
+        tab = next(t for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.r.port}/json")) if t["type"] == "page" and page.name in t["url"])
+        subprocess.run(["node", "-e", "const w=new WebSocket(process.argv[1]);w.onopen=()=>w.send(JSON.stringify({id:1,method:process.argv[2],params:JSON.parse(process.argv[3])}));"
+                        "w.onmessage=m=>{if(JSON.parse(m.data).id===1)w.close()}", tab["webSocketDebuggerUrl"], method, json.dumps(params)], check=True, timeout=20)
+
+    def drawing(self, page):
+        frame = "(()=>{window.drawn=window.drawn||0;requestAnimationFrame(()=>drawn++);return drawn})()"
+        self.r.js(frame, page.name); time.sleep(.4); a = self.r.js(frame, page.name); time.sleep(.4)
+        return a is not None and (self.r.js(frame, page.name) or 0) > a
+
+    def away_and_back(self, seconds):
+        w = self.r.xdo("search", "--name", "^Hotiron$").split()[-1]
+        self.r.xdo("windowunmap", w); time.sleep(seconds); self.r.xdo("windowmap", w); time.sleep(.3); self.r.xdo("windowfocus", w)
+
+    def test_a_page_that_stopped_drawing_while_the_window_was_away_is_woken_when_it_comes_back(self):
+        page = self.r.page("rows.html", PLAIN + "".join(f"<p>Row {i}</p>" for i in range(200))); self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        self.assertTrue(self.drawing(page))
+        w = self.r.xdo("search", "--name", "^Hotiron$").split()[-1]
+        self.r.xdo("windowunmap", w); time.sleep(.5)
+        self.cdp(page, "Page.setWebLifecycleState", {"state": "frozen"}); time.sleep(1.5)
+        self.r.xdo("windowmap", w); time.sleep(.3); self.r.xdo("windowfocus", w)
+        self.r.until(lambda: self.drawing(page), 5, "the page drawing again")
+        self.r.xdo("mousemove", "540", "800"); self.r.xdo("click", "5"); self.r.xdo("click", "5")
+        self.r.until(lambda: self.r.js("scrollY", page.name) > 0, 3, "the page scrolling")
+        self.assertIn("drew nothing for a second", self.r.log()); self.r.until(lambda: "is drawing again" in self.r.log(), 3, "word that it draws again")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_page_that_wont_draw_even_woken_is_opened_again_with_a_half_typed_note(self):
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        self.r.click(*self.r.where("p", page.name))
+        left = self.r.js("document.querySelector('p').getBoundingClientRect().x", page.name)
+        top = self.r.js("document.querySelector('p').getBoundingClientRect().y", page.name)
+        self.r.click(left - 18, top + self.r.top(page.name) + 10); self.r.type("Half typed"); time.sleep(.5)
+        drafts = "Object.keys(localStorage).filter(k => k.startsWith('hotiron-draft:')).map(k => localStorage.getItem(k)).join('|')"
+        self.assertEqual(self.r.js(drafts, page.name), "Half typed")
+        self.r.js("window.before = 1; setTimeout(() => { const t = Date.now() + 6000; while (Date.now() < t); }, 0); 1", page.name)  # nothing in the page runs for six seconds
+        self.away_and_back(.5)
+        self.r.until(lambda: "loading it again" in self.r.log(), 8, "the page loaded again")
+        self.r.until(lambda: self.r.js("document.readyState", page.name) == "complete" and self.r.js("window.before", page.name) is None, 15, "the page anew")
+        self.r.until(lambda: self.drawing(page), 5, "the page drawing")
+        self.assertEqual(self.r.js(drafts, page.name), "Half typed", "the note being typed is as it was left")
+        self.assertEqual(self.r.complaints(), [])
 
 
 class Strike(unittest.TestCase):

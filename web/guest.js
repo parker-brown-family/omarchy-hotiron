@@ -430,9 +430,12 @@ setInterval(() => {
 }, 200);
 
 let layer = null;
+// The window asks once a second for one frame, and hears how many have been drawn: a page that stopped drawing is woken (Reader.qml).
+let beats = 0;
 const up = then => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', then) : then();
 globalThis.hotiron = {
   pull: () => layer ? JSON.stringify(layer.state()) : '', hand: hand(), finish, writing, pasted, lift, back, unzoom, playing, report, gallery,
+  beat: () => { requestAnimationFrame(() => { beats++; }); return beats; },
   rest: () => { report(); document.querySelectorAll('video,audio').forEach(m => m.pause()); },
 };
 
