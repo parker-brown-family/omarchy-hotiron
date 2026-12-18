@@ -246,6 +246,11 @@ Window {
     r.guest("back()", function(s) { var b = null; try { b = JSON.parse(s) } catch (e) {} if (!b) return then(null)
       var z = r.engine.zoomFactor, p = r.engine.mapToItem(room, b.x * z, b.y * z); then({ x: p.x, y: p.y, w: b.w * z, h: b.h * z, seen: b.seen }) })
   }
+  // , and . from wherever the keys are: the page's pictures and films, one after another (web/guest.js, gallery).
+  function gallery(by) { var r = zoomed || reader; if (r) r.guest("gallery(" + by + ")") }
+  function counted(t) { zoom1.count(t) }
+  function unzoomNow() { if (zoom1.up) zoom1.drop() }
+  function unzoom() { zoom1.shut() }
   function landed() { if (zoomed) { zoomed.guest("unzoom()"); zoomed.take() } zoomed = null; whole = false }
   property bool whole: false          // the grown picture on the whole screen
   function carry(file) { hand.file = file; Qt.callLater(hand.go) }
@@ -362,6 +367,7 @@ Window {
       else if (k === Qt.Key_P) { if (!e.isAutoRepeat) win.pin() }
       else if (k === Qt.Key_A) { if (!e.isAutoRepeat) e.modifiers & Qt.ShiftModifier ? agentCarry.fresh() : agentCarry.pickupOpen() }
       else if (k === Qt.Key_Slash) win.finding = true
+      else if (k === Qt.Key_Comma || k === Qt.Key_Period) { if (!e.isAutoRepeat) win.gallery(k === Qt.Key_Period ? 1 : -1) }
       else if (k >= Qt.Key_1 && k <= Qt.Key_9) { var p = win.cards[k - Qt.Key_1]; if (p) win.show(p.id) }
       else if (k === Qt.Key_Escape && win.bare) win.bare = false
       else return

@@ -149,7 +149,7 @@ class Window(unittest.TestCase):
         self.assertTrue(js("document.hasFocus()"), "the keys stayed with the film, not the cards")
         self.r.key("f"); self.r.until(lambda: js("!!document.fullscreenElement"), 5, "the whole screen")
         was = at(); self.r.key("Right"); self.r.until(lambda: abs(at() - was - 5) < .1, 3, "five on, on the whole screen")
-        was = at(); self.r.key("period"); self.r.until(lambda: abs(at() - was - 1 / 30) < .01, 3, "a frame on")
+        was = at(); self.r.key("bracketright"); self.r.until(lambda: abs(at() - was - 1 / 30) < .01, 3, "a frame on")
         self.r.key("Escape"); self.r.until(lambda: not js("!!document.fullscreenElement"), 5, "back in the page")
         time.sleep(.5); self.assertTrue(js("document.hasFocus()"), "Esc out of the whole screen stays on the page")
         self.assertEqual(self.r.complaints(), [])
@@ -442,6 +442,47 @@ class Window(unittest.TestCase):
         self.r.xdo("search", "--name", "^Hotiron$", "windowfocus"); self.r.key("ctrl+q"); self.r.until(lambda: call("started", str(mine[0])) == "no", 10, "the window closing")
         time.sleep(4); self.assertEqual(db.execute("select state from sends").fetchone()[0], "queued")
         says[0] = {"state": "refused", "code": "gone"}; self.r.until(lambda: db.execute("select state from sends").fetchone()[0] == "held", 10, "the late refusal")
+
+    def test_square_brackets_step_a_film_a_frame(self):
+        d = self.r.dir / "pages"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=10:s=640x360:r=25", "-c:v", "libx264", "-pix_fmt", "yuv420p", d / "film.mp4"], check=True)
+        page = self.r.page("film.html", PLAIN + "<video id=v controls preload=auto src=film.mp4 style='width:60%'></video>")
+        self.r.start("open", page); self.up(page)
+        js = lambda code: self.r.js(code, page.name)
+        self.r.until(lambda: js("document.querySelector('#v').readyState >= 1"), 10, "the film's length")
+        js("document.querySelector('#v').currentTime = 4"); js("document.querySelector('#v').focus()")
+        at = lambda: js("document.querySelector('#v').currentTime")
+        self.r.key("bracketleft"); self.r.until(lambda: abs(at() - (4 - 1 / 30)) < .01, 3, "a frame back")
+        self.r.key("bracketright", "bracketright"); self.r.until(lambda: abs(at() - (4 + 1 / 30)) < .01, 3, "two frames on")
+        self.assertTrue(js("document.querySelector('#v').paused"))
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_comma_and_full_stop_walk_the_pictures_and_films_of_the_page(self):
+        d = self.r.dir / "pages"
+        for name, colour in (("a", "#c02020"), ("b", "#20a020"), ("c", "#2040d0")):
+            subprocess.run(["magick", "-size", "900x600", "xc:" + colour, d / f"{name}.png"], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=10:s=640x360:r=25", "-c:v", "libx264", "-pix_fmt", "yuv420p", d / "film.mp4"], check=True)
+        page = self.r.page("gallery.html", "<!doctype html><title>Gallery</title><style>body{margin:40px}img,video{width:300px;display:block;margin:60px 0}</style>"
+                           "<p>Words</p><img id=a src=a.png><img id=b src=b.png><video id=f controls preload=auto src=film.mp4></video><img id=c src=c.png><p style='height:1200px'>")
+        self.r.start("open", page); self.up(page)
+        js = lambda code: self.r.js(code, page.name)
+        self.r.until(lambda: js("document.querySelector('#f').readyState >= 1"), 10, "the film")
+        middle = lambda: self.r.pixel(540, 750)
+        near = lambda want: (lambda got: len(got) == 6 and max(abs(int(got[i:i + 2], 16) - int(want[i + 1:i + 3], 16)) for i in (0, 2, 4)) < 40)(middle())
+        hidden = lambda el: js(f"getComputedStyle(document.getElementById('{el}')).opacity") == "0"
+        def showing(el, colour):
+            self.r.until(lambda: near(colour) and hidden(el), 6, f"{el} over the window")
+            self.assertFalse(js("!!document.fullscreenElement"))
+        def film():
+            self.r.until(lambda: js("document.fullscreenElement && document.fullscreenElement.id") == "f", 6, "the film on the whole screen")
+        self.r.click(*self.r.where("#a", page.name)); showing("a", "#c02020"); time.sleep(.4)
+        self.r.key("period"); showing("b", "#20a020"); self.assertFalse(hidden("a"), "the picture before is back in its page"); time.sleep(.4)
+        time.sleep(6.5)  # the page may fill the screen only at a press made in it, and a press counts for five seconds
+        self.r.key("period"); film(); time.sleep(.6)
+        self.r.key("period"); showing("c", "#2040d0"); time.sleep(.4)
+        self.r.key("comma"); film(); time.sleep(.6)
+        self.r.key("Escape"); self.r.until(lambda: not js("!!document.fullscreenElement"), 5, "back in the page")
+        self.assertEqual(self.r.complaints(), [])
 
     def test_a_picture_fills_the_window_and_goes_back(self):
         page = self.r.page("pics.html", "<!doctype html><title>Pics</title><style>body{margin:40px}img{width:300px}</style><p>Words</p><img id=a src=a.png><p><a href='#x'><img id=linked src=a.png></a><svg id=d width=420 height=160 style='color:#b00'><rect width=420 height=160 fill=currentColor opacity=.4 /><text x=20 y=90 font-size=40>Rain</text></svg><p style='height:1600px'>")

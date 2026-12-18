@@ -61,6 +61,18 @@ function finish() {
   return true;
 }
 
+// ---- a picture grown over the page ----
+// The keyboard stays in the page while a picture fills the window, so a step of the gallery onto a film is a press made
+// here, and a page may fill the screen only at a press made in it. Every key is the picture's: the page under it hears
+// none. The window's own shortcuts (Ctrl, Alt, F11) still reach the window.
+addEventListener('keydown', e => {
+  if (!away || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || e.key === 'F11') return;
+  e.preventDefault(); e.stopImmediatePropagation(); filmed.add(e.code);
+  if (e.repeat) return;
+  if (e.key === ',' || e.key === '.') gallery(e.key === '.' ? 1 : -1);
+  else if (['Escape', 'Enter', ' ', 'z', 'Z'].includes(e.key)) tell('shut');
+}, true);
+
 // ---- a film's own keys, as YouTube has them ----
 // They go to the film on the whole screen, the film that holds the focus, or the passage the keyboard is on when that is
 // one film. Anywhere else the keys stay Hotiron's.
@@ -80,7 +92,7 @@ function filmKey(e, v) {
   if (k === ' ' || k === 'k' || k === 'K') { if (!e.repeat) { if (v.paused || v.ended) v.play().catch(() => {}); else v.pause(); } }
   else if (k === 'ArrowLeft' || k === 'j' || k === 'J') { const d = k === 'ArrowLeft' ? 5 : 10; go(v.currentTime - d, '−' + d + ' s'); }
   else if (k === 'ArrowRight' || k === 'l' || k === 'L') { const d = k === 'ArrowRight' ? 5 : 10; go(v.currentTime + d, '+' + d + ' s'); }
-  else if (k === ',' || k === '.') { v.pause(); go(v.currentTime + (k === '.' ? 1 : -1) / 30, k === '.' ? 'Next frame' : 'Frame before'); }
+  else if (k === '[' || k === ']') { v.pause(); go(v.currentTime + (k === ']' ? 1 : -1) / 30, k === ']' ? 'Next frame' : 'Frame before'); }
   else if (k === '<' || k === '>') {
     const r = v.playbackRate, up = k === '>';
     v.playbackRate = up ? RATES.find(x => x > r + .001) || RATES[RATES.length - 1] : RATES.slice().reverse().find(x => x < r - .001) || RATES[0];
@@ -105,6 +117,13 @@ addEventListener('keydown', e => {
   const v = film();
   if (!v || (!document.fullscreenElement && (typing(e.composedPath()[0]) || writing()))) return;
   if (!filmKey(e, v)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); filmed.add(e.code);
+}, true);
+// , and . are the gallery's wherever the focus is, unless you are typing.
+addEventListener('keydown', e => {
+  if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || (e.key !== ',' && e.key !== '.')) return;
+  if (!document.fullscreenElement && (typing(e.composedPath()[0]) || writing())) return;
+  if (!e.repeat && !gallery(e.key === '.' ? 1 : -1)) return;
   e.preventDefault(); e.stopImmediatePropagation(); filmed.add(e.code);
 }, true);
 for (const what of ['keypress', 'keyup']) addEventListener(what, e => {
@@ -277,6 +296,35 @@ function zoom(el) {
 const lift = () => { if (away && !away.hide) away.hide = away.el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1e9 }); };  // it is in the window's hands now
 const back = () => away && away.el.isConnected ? JSON.stringify(spotOf(away.el)) : '';
 function unzoom() { if (away && away.hide) away.hide.cancel(); away = null; }
+
+// ---- the gallery: , and . walk every picture and film on the page, in page order, round and round ----
+// The list is made here, where the page can't reach, and each one is opened as a click opens it: the window looks up
+// its file, and the page hears no path. A picture grows out of the page; a film fills the screen.
+let shownLast = null;
+const shelf = () => [...document.querySelectorAll('img,svg,canvas,video')].filter(el => !(isDrawing(el) && outer(el) !== el) && sizable(el) &&
+  !el.closest('.notebar,nav,dialog') && !(isDrawing(el) && el.closest(LINKED)));
+function gallery(by) {
+  const all = shelf(), full = document.fullscreenElement;
+  if (!all.length) return false;
+  const now = away && away.el.isConnected ? away.el : full ? (full.tagName === 'VIDEO' ? full : full.querySelector('video')) : held && held === shownLast ? held : null;
+  const at = all.indexOf(now), el = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length];
+  const said = `${all.indexOf(el) + 1} / ${all.length}`, film = el instanceof HTMLVideoElement;
+  if (now instanceof HTMLMediaElement && now !== el) now.pause();
+  shownLast = el;
+  if (film) {
+    unzoom(); tell('shown', { said, film });
+    if (full === el) return true;
+    // A page may fill the screen only at a press made in it. From the cards, where the keys are the window's, the film
+    // is brought into view with the keyboard on it instead, and F fills the screen.
+    el.requestFullscreen().catch(() => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); hold(el); tell('shown', { said: said + '  ·  F fills the screen', film }); });
+    return true;
+  }
+  tell('shown', { said });
+  const open = () => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); hold(null); zoom(el); };
+  if (full) { addEventListener('fullscreenchange', () => requestAnimationFrame(() => requestAnimationFrame(open)), { once: true }); document.exitFullscreen().catch(open); }
+  else open();
+  return true;
+}
 addEventListener('click', e => {
   const el = mediaAt(e.target);
   if (!e.isTrusted || e.button !== 0 || e.defaultPrevented || !el || !(el instanceof HTMLImageElement || isDrawing(el)) || el.closest(LINKED) || (pulled && pulled.gone)) return;
@@ -376,7 +424,7 @@ setInterval(() => {
 let layer = null;
 const up = then => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', then) : then();
 globalThis.hotiron = {
-  pull: () => layer ? JSON.stringify(layer.state()) : '', hand: hand(), finish, writing, pasted, lift, back, unzoom, playing, report,
+  pull: () => layer ? JSON.stringify(layer.state()) : '', hand: hand(), finish, writing, pasted, lift, back, unzoom, playing, report, gallery,
   rest: () => { report(); document.querySelectorAll('video,audio').forEach(m => m.pause()); },
 };
 

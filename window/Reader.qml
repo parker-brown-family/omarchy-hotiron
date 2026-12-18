@@ -179,6 +179,9 @@ Item {
       if (m.what === "up") { root.ready = true; if (root.current && root.wanted) root.take(); return }
       if (m.what === "touch") { root.touched = Date.now(); return }
       if (m.what === "film") { said.show(m.said); return }
+      if (m.what === "shut") { win.unzoom(); return }
+      // A step of the gallery (, and .): a film fills the screen in the page, a picture grows over it as a click does.
+      if (m.what === "shown") { if (!root.current) return; if (m.film) { win.unzoomNow(); said.show(m.said) } else win.counted(m.said); return }
       if (m.what === "attend") { win.act({ do: "attend", id: root.pageId, parts: m.parts }); return }
       if (m.what === "grab") { root.media = {}; root.media[m.key] = {}; root.held = true; return }
       if (m.what === "dropped") { root.held = false; return }
