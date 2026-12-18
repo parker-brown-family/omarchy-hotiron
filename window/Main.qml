@@ -153,12 +153,12 @@ Window {
   function pileOf(id) { for (var k of names) if (model.piles[k].some(function(p) { return p.id === id })) return k; return pile }
   // `into` puts the keyboard in the page; without it the light stays on the belt.
   function show(id, into) {
-    if (live.indexOf(id) < 0) {
-      // The page being sent stays until it is gone, however many are opened meanwhile.
-      var keep = live.filter(function(p, i) { return i < 4 || p === sending })
-      live.forEach(function(old) { if (keep.indexOf(old) < 0) act({ do: "shut", id: old }) })
-      live = [id].concat(keep)
-    }
+    // Kept loaded: the last five shown, newest first, so the page you just left (and its note) is never the one let go.
+    // The page being sent stays until it is gone, however many are opened meanwhile.
+    var others = live.filter(function(p) { return p !== id })
+    var keep = others.filter(function(p, i) { return i < 4 || p === sending })
+    others.forEach(function(old) { if (keep.indexOf(old) < 0) act({ do: "shut", id: old }) })
+    live = [id].concat(keep)
     if (id !== trail[spot]) { trail = trail.slice(0, spot + 1).concat(id).slice(-60); spot = trail.length - 1 }
     sent.out(); if (zoom1.up) zoom1.drop()
     var k = pileOf(id)
