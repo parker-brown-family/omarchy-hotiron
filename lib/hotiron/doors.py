@@ -79,7 +79,11 @@ def ask_delight(page, verb, **more):
         return answer("unknown", "Terminal Delight closed the line before it answered")
     try:
         got = json.loads(said)
-        return answer(str(got["state"]), WHY.get(got.get("code"), str(got.get("why") or "")), str(got.get("code") or ""))
+        state = str(got["state"])
+        if verb == "deliver" and state not in ("delivered", "waiting", "refused", "unknown"):
+            # A newer Terminal Delight saying something this Hotiron can't read: kept for the agent, never queued for ever.
+            return answer("refused", f"Terminal Delight answered \"{state[:40]}\", which this Hotiron doesn't know", "unknown_state")
+        return answer(state, WHY.get(got.get("code"), str(got.get("why") or "")), str(got.get("code") or ""))
     except (ValueError, KeyError, TypeError):
         if said.startswith("{"):
             return answer("unknown", "Terminal Delight's answer was cut short")
@@ -220,6 +224,8 @@ def go(page):
     if page["window"] and (at := delight(page["window"])):
         got = ask_delight(page, "show-agent")
         raised = focus(at[1])
+        if got is None:  # an agent Terminal Delight can't name (no session id): its window comes forward, not its tab
+            return raised, "" if raised else "Terminal Delight is open, but it can't say which tab this agent is in"
         if got["state"] == "shown":
             return True, ""
         return raised, got["why"] if got["code"] != "old" else "Terminal Delight is in front, but this version can't turn to the agent's tab"

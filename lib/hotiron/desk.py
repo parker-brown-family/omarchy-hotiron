@@ -596,7 +596,10 @@ class Desk:
         elif do == "back":
             with self.lock:
                 page = self.store.get(id)
-                self.store.set_status(id, "new")
+                if page["later"] and page["status"] != "done":
+                    self.store.update(id, later=None)  # unpinned: back where it stood, with its agent or needing you
+                else:
+                    self.store.set_status(id, "new")
                 self.store.update(id, label_was=None)
             # Undone: the page says again what it said before it was marked done.
             if page["status"] == "done" and (self.label_now(page) or "").startswith("done"):

@@ -278,7 +278,9 @@ class Store:
 
     def pin(self, id):
         """Put aside for the person's full attention. It stays there, whatever its agent does, until they take it up."""
-        self.update(id, status="new", done=None, later=time.time())
+        page = self.get(id)
+        status = "new" if not page or page["status"] == "done" else page["status"]  # with the agent stays with the agent
+        self.update(id, status=status, done=None, later=time.time())
 
     def forget(self, id):
         """Off the list. The file stays where it is."""

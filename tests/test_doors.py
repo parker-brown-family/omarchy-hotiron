@@ -54,6 +54,16 @@ class Doors(unittest.TestCase):
             with mock.patch.object(doors, "delight", return_value=("/s", 1)), mock.patch.object(doors, "line", return_value=said):
                 self.assertEqual(doors.deliver({**PAGE, "window": "1", "session": "c"}, "k", "hi")["state"], state, said)
 
+    def test_a_state_this_hotiron_doesnt_know_is_kept_never_queued_for_ever(self):
+        with mock.patch.object(doors, "delight", return_value=("/s", 1)), mock.patch.object(doors, "line", return_value='{"state":"accepted"}'):
+            got = doors.deliver({**PAGE, "window": "1", "session": "c"}, "k", "hi")
+        self.assertEqual((got["state"], got["code"]), ("refused", "unknown_state"))
+
+    def test_going_to_an_agent_terminal_delight_cant_name_brings_its_window(self):
+        with mock.patch.object(doors, "delight", return_value=("/s", 7)), mock.patch.object(doors, "focus", return_value=True) as focus:
+            self.assertEqual(doors.go({**PAGE, "window": "1"}), (True, ""))
+        focus.assert_called_once_with(7)
+
     def desk(self):
         with mock.patch.dict(os.environ, XDG_STATE_HOME=str(self.dir)): d = Desk()
         self.addCleanup(d.http.server_close); self.addCleanup(d.store.db.close); d.copy = lambda text: None

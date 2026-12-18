@@ -94,7 +94,7 @@ def through_shell(id):
 
 
 def wait(s, page):
-    id, known_as, agent = page["id"], False, above()
+    id, known_as, agent, begun = page["id"], False, above(), time.time()
     while True:
         if any(started(p) != t for p, t in agent):
             return fail("the program that was waiting has closed, so the answer is kept for: hotiron news")
@@ -104,8 +104,12 @@ def wait(s, page):
                 known_as = True
             if s.take(id, "listener", lambda texts: tell(page, texts)):
                 return 0
-            if s.get(id) is None:
+            now = s.get(id)
+            if now is None:
                 print(f"The person took {page['path']} off their list without an answer.")
+                return 0
+            if now["status"] == "done" and (now["done"] or 0) > begun:
+                print(f"The person marked {page['path']} done without a note.")
                 return 0
         except sqlite3.OperationalError:
             pass  # the list is busy; the next look is in a moment

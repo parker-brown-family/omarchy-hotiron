@@ -166,6 +166,12 @@ class Labels(unittest.TestCase):
         self.assertEqual(self.desk.store.take(id, "news", lambda texts: None), 1)
         self.assertEqual(self.desk.store.label_of(self.desk.store.get(id)), "sent to Codex, 1 note, 2026-12-17 14:00 UTC")
 
+    def test_a_page_with_its_agent_pinned_and_unpinned_is_still_with_its_agent(self):
+        f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
+        id = self.desk.store.add(f)["id"]; self.desk.store.send(id, "words", ["k"])
+        self.desk.act({"do": "pin", "id": id}); self.desk.act({"do": "back", "id": id})
+        self.assertEqual(self.desk.store.get(id)["status"], "sent")
+
     def test_unpinning_leaves_the_label_alone(self):
         f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
         id = self.desk.store.add(f)["id"]; self.desk.act({"do": "done", "id": id}); self.desk.act({"do": "back", "id": id})
