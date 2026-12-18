@@ -169,7 +169,9 @@ Item {
     if (on) doing = "write"
     win.act({ do: "heard" }, function(got) {
       if (got.failed) { root.why = got.said; win.said = "" } else if (!got.text) root.why = "Nothing was heard, so type the note or put your thumb down"
-      if (got.text && r) r.hand("say", [got.text])
+      // Heard words are kept somewhere the person can see: in the note, or, when the note has closed meanwhile, said back.
+      var lost = function() { win.tell("The note closed before your words came: \u201c" + got.text + "\u201d", false) }
+      if (got.text) { if (r) r.hand("say", [got.text], function(put) { if (!put) lost() }); else lost() }
       if (root.doing === "read" && (got.failed || !got.text)) win.tell(root.why, false)
       if (root.doing !== "write") return
       root.doing = "draft"

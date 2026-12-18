@@ -412,7 +412,7 @@ function hand() {
       b.value = [b.value.trim(), words].filter(Boolean).join(' '); b.dispatchEvent(new Event('input', { bubbles: true })); b.focus({ preventScroll: true });
       return true;
     },
-    keep() { const b = notes() && notes().box(); if (!b || !b.value.trim()) return false; notes().keep(); return true; },
+    keep() { const b = notes() && notes().box(); if (!b || !b.value.trim() || pasting.size) return false; notes().keep(); return true; },  // a picture still coming in waits for it
     drop() { const b = notes() && notes().box(); if (!b) return; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); notes().shut(); },
   };
 }
