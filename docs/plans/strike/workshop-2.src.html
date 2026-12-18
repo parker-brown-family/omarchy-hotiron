@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><title>The strike, round two</title><!-- briefing: {"id": "workshop-2", "purpose": "decision", "derives_from": ["workshop.html"]} --><!--BRIEF:head-->
+<style>
+/* This brief's own figures and notes. The house look arrives through BRIEF:head, and it
+   already sizes a drawing: figure svg { display: block; width: 100%; height: auto }. Scope any
+   SVG rule of your own to figure svg; a bare svg { } also resizes the page's own controls. */
+.small{font-size:13px;color:var(--dim)}
+.stagebox{position:relative;width:100%;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:#08090d;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.stagebox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+figure video{width:100%;aspect-ratio:16/10;border-radius:12px;display:block;background:#08090d}
+.trio{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.trio figure{margin:0}
+.trio img,.trio video{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;display:block}
+.trio figcaption{font-size:14px}
+.when{font-family:var(--mono,ui-monospace,monospace);font-size:12px;color:var(--acc)}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.calls figure{margin:0}
+.calls p{margin:.3em 0;font-size:15px}
+.calls .else{color:var(--dim);font-size:14px}
+.read{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.read .tile b{display:block;font-size:28px;color:var(--fgb)}
+.tablebox{overflow-x:auto;max-width:100%}
+table.knobs td:nth-child(2),table.knobs td:nth-child(3){font-family:var(--mono,ui-monospace,monospace);white-space:nowrap}
+</style></head><body>
+<!--brief-content-->
+<header class="top"><div class="wrap"><div class="last-time-strip" id="last-time" data-brief-anchor="last-time"><button class="last-time" type="button" data-dlg="d-last-time"><b>Last time</b> 3 notes · the flicker is fixed, the strike has settings, and it has an answer for a failed send</button></div>
+<dialog id="d-last-time"><div class="dlg-head"><h3>Last time</h3><button class="x" type="button" data-close aria-label="Close">✕</button></div><div class="dlg-body"><table><thead><tr><th>Where</th><th>You said</th><th>What came of it</th></tr></thead><tbody><tr><td><a href="workshop.html#fig-live">01 · the strike, live</a></td><td>haha - love it</td><td>Kept. The strike plays the same at its defaults: 3.8 seconds, three blows.</td></tr><tr><td><a href="workshop.html#fig-live">01 · the strike, live</a></td><td>Very very cool. While we&#x27;ve got the book open on this one, we are going to really open up the config for it so that we can really play with it. I don&#x27;t... Even know what the full range of config would be, speed of strike, number of strikes, total time to break, total time to rebuild, that kind of stuff. And that will give... And then obviously be able to turn it off completely and make it an instant thing with the notification card and the escape. And what do we do if the iron is not struck and we error out? Struck, three notes handed to the quad. Super cool, but what happens? When we have an error, so... I mean, yeah, it&#x27;s cool. Get it in there.</td><td>Done in the player: a Tune panel with eleven settings, an off switch that shows the card at once, and three outcomes (delivered, queued, not delivered). Getting it into the window is the next piece and has not started.</td></tr><tr><td><a href="workshop.html#fig-film">02 · the strike, filmed</a></td><td>werid flickering</td><td>Fixed. It was the recorder, not the strike: the GPU handed back half-drawn frames. The new films are recorded without that race, and the same moment captured twice now matches exactly.</td></tr><tr><td>Outside the notes</td><td>The colours should match the theme: the hot iron is the theme's high-attention colour, blue in Ghostwire, bright green in Deep Quiet.</td><td>Done. Every glow, spark, crack, flash, word and button takes the theme's accent, and the anvil's steel is tinted toward it. Each theme has its own window picture and wallpaper.</td></tr></tbody></table></div></dialog>
+<div class="eyebrow">Briefing · decision · HTML</div><div class="opening" id="top" data-brief-anchor="top"><h1>The strike, round two</h1> <p class="lede">The strike now wears the theme. In Ghostwire the iron, the sparks and the cracks are its teal-blue, and in Deep Quiet they are its green. It has eleven settings and an off switch, and a failed send gets one dull blow on cold iron with red cracks, no smash. The flicker in the film was the recorder, and it is gone. Getting it into the window has not started.</p></div><nav class="sections"></nav></div></header>
+<main class="wrap">
+<section class="pane"><h2 id="sec-play" data-brief-anchor="sec-play"><span class="n">01</span> Play it, and tune it</h2>
+<p>The player is the same one as last time, now in Ghostwire. Press <b>Tune</b> in its bar to change the theme, the outcome and every setting; each change replays the strike, and the panel prints the settings as a block you can copy. Your settings stay in this browser between visits.</p>
+<figure id="fig-live" data-brief-anchor="fig-live"><span class="lbl">01 · the strike, live, with its settings</span>
+<div class="stagebox"><iframe src="strike.html" title="The strike, playing live" loading="eager"></iframe></div>
+<figcaption><b>At its defaults the strike is unchanged: 3.8 seconds, three blows, the next page welded back in.</b></figcaption>
+<p class="small">Drawn live from <a href="strike.html">strike.html</a>. A link can also set it: <a href="strike.html?theme=deep-quiet&amp;strikes=2&amp;clunks=2">strike.html?theme=deep-quiet&amp;strikes=2&amp;clunks=2</a>.</p></figure>
+<figure id="fig-film" data-brief-anchor="fig-film"><span class="lbl">02 · the strike, filmed again</span>
+<video src="media/strike.mp4" controls loop muted playsinline preload="auto"></video>
+<figcaption><b>Recorded again in Ghostwire, with no flicker.</b></figcaption>
+<p class="small">60 frames a second, 1280 × 800. The <a href="media/strike-quarter-speed.mp4">quarter-speed film</a> is the same frames at 15 a second.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-theme" data-brief-anchor="sec-theme"><span class="n">02</span> The theme is the iron</h2>
+<p>Every hot thing in the strike is the theme's accent, the colour the window already uses for whatever needs you. White-hot is that accent pushed toward white, and sparks cool from it toward a dark version of it. The anvil is steel tinted toward the accent. A failed send swaps the accent for the theme's red. Each theme also gets its own picture of the window and its own wallpaper, taken on the hidden test screen.</p>
+<figure id="fig-roles" data-brief-anchor="fig-roles"><span class="lbl">03 · what each theme colours</span>
+<svg viewBox="0 0 720 250" role="img" aria-label="A grid of colour swatches: rows are the hot iron, white-hot, a cooling spark, the anvil's steel and a failed send; columns are Ghostwire, Deep Quiet and faded-relay">
+<g font-size="14" class="ink">
+<text x="0" y="30">hot iron, cracks, flash</text><text x="0" y="74">white-hot core, the word</text><text x="0" y="118">a spark cooling</text><text x="0" y="162">anvil steel</text><text x="0" y="206">not delivered</text>
+<text x="300" y="242" text-anchor="middle">Ghostwire</text><text x="460" y="242" text-anchor="middle">Deep Quiet</text><text x="620" y="242" text-anchor="middle">faded-relay</text>
+</g>
+<g stroke="rgba(255,255,255,.18)">
+<rect x="240" y="10" width="120" height="30" rx="6" fill="#50dcc8"/><rect x="400" y="10" width="120" height="30" rx="6" fill="#a1c57f"/><rect x="560" y="10" width="120" height="30" rx="6" fill="#c08a3e"/>
+<rect x="240" y="54" width="120" height="30" rx="6" fill="#dcf8f4"/><rect x="400" y="54" width="120" height="30" rx="6" fill="#ecf3e5"/><rect x="560" y="54" width="120" height="30" rx="6" fill="#f2e8d8"/>
+<rect x="240" y="98" width="120" height="30" rx="6" fill="#24635a"/><rect x="400" y="98" width="120" height="30" rx="6" fill="#485939"/><rect x="560" y="98" width="120" height="30" rx="6" fill="#563e1c"/>
+<rect x="240" y="142" width="120" height="30" rx="6" fill="#214542"/><rect x="400" y="142" width="120" height="30" rx="6" fill="#303b2b"/><rect x="560" y="142" width="120" height="30" rx="6" fill="#453521"/>
+<rect x="240" y="186" width="120" height="30" rx="6" fill="#e05a68"/><rect x="400" y="186" width="120" height="30" rx="6" fill="#cb9387"/><rect x="560" y="186" width="120" height="30" rx="6" fill="#c05e45"/>
+</g></svg>
+<figcaption><b>One colour from the theme, the accent, sets everything hot; only a failed send uses another.</b></figcaption>
+<p class="small">The swatches are close to what the strike draws; it mixes them in linear light, so the screen shades differ a little. The palettes come from each theme's colors.toml, copied into <a href="media/themes.js">media/themes.js</a> by <a href="shoot.py">shoot.py</a>.</p></figure>
+<div class="trio">
+<figure id="fig-dq" data-brief-anchor="fig-dq"><span class="lbl">04 · Deep Quiet, filmed</span><video src="media/strike-deep-quiet.mp4" controls loop muted playsinline preload="metadata"></video><figcaption>Deep Quiet's green over its brush-and-quiet wallpaper.</figcaption></figure>
+<figure id="fig-dq-still" data-brief-anchor="fig-dq-still"><span class="lbl">05 · Deep Quiet, away with the iron</span><img src="media/beats-themes/deep-quiet-t2.20.jpg" alt="Green-lit glass pieces falling into a painted mountain wallpaper"><figcaption><span class="when">2.20 s</span> The glass falls into the wallpaper with green edges.</figcaption></figure>
+<figure id="fig-fr-still" data-brief-anchor="fig-fr-still"><span class="lbl">06 · faded-relay, strike again</span><img src="media/beats-themes/faded-relay-t1.64.jpg" alt="Amber cracks across the window over a turbine drawing"><figcaption><span class="when">1.64 s</span> faded-relay's amber, last round's colour, over its turbine wallpaper.</figcaption></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-tune" data-brief-anchor="sec-tune"><span class="n">03</span> The settings</h2>
+<p>Eleven settings and two switches. Each would become a key under <code>[strike]</code> in Hotiron's settings file when the strike goes into the window. Pace stretches or squeezes every time at once; the others move one beat.</p>
+<figure id="fig-knobs" data-brief-anchor="fig-knobs"><span class="lbl">07 · every setting</span>
+<div class="tablebox"><table class="knobs"><thead><tr><th>Setting</th><th>Range</th><th>Default</th><th>What it moves</th></tr></thead><tbody>
+<tr><td>on</td><td>yes / no</td><td>yes</td><td>Off skips the strike: the card shows at once, Esc dismisses it, as the window does today.</td></tr>
+<tr><td>words</td><td>yes / no</td><td>yes</td><td>"STRUCK · 3 notes handed to Claude" in the void after the smash.</td></tr>
+<tr><td>clunks</td><td>1–4</td><td>4</td><td>How many times the anvil lands and bounces.</td></tr>
+<tr><td>strikes</td><td>1–5</td><td>3</td><td>Blows of the hammer. The first cracks the glass, the second-to-last splits it into plates, the last smashes it.</td></tr>
+<tr><td>swing</td><td>0.06–0.40 s</td><td>0.16 s</td><td>How long the hammer takes to come down: the speed of a strike.</td></tr>
+<tr><td>gap</td><td>0.20–0.90 s</td><td>0.36 s</td><td>Time from one blow to the next.</td></tr>
+<tr><td>gone</td><td>0.15–1.50 s</td><td>0.47 s</td><td>How long the window stays broken after the smash before the pieces come home.</td></tr>
+<tr><td>rebuild</td><td>0.50–2.50 s</td><td>1.35 s</td><td>The whole return: pieces home, the weld, the window standing up.</td></tr>
+<tr><td>pace</td><td>0.5–2×</td><td>1×</td><td>Every time above at once.</td></tr>
+<tr><td>tilt</td><td>0–75°</td><td>56°</td><td>How far the window lies back. At 0 it stays facing you and the anvil drops straight at the glass.</td></tr>
+<tr><td>shake</td><td>0–2×</td><td>1×</td><td>The jolt on each landing and blow.</td></tr>
+<tr><td>sparks</td><td>0–2×</td><td>1×</td><td>How many sparks each blow throws.</td></tr>
+<tr><td>flash</td><td>0–2×</td><td>1×</td><td>How bright each blow lights the screen.</td></tr>
+</tbody></table></div>
+<figcaption><b>The strike runs anywhere from 0.73 to 18.2 seconds across these ranges.</b></figcaption>
+<p class="small">Measured in the player. Two clunks, two strikes, a 0.3-second void and a 0.9-second rebuild make a 2.6-second strike.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-fail" data-brief-anchor="sec-fail"><span class="n">04</span> When the notes don't go</h2>
+<p>The window already knows four outcomes and words each one on its card. The strike now has a beat for three of them. The cards below use the window's own words.</p>
+<div class="trio">
+<figure id="fig-failed" data-brief-anchor="fig-failed"><span class="lbl">08 · not delivered</span><video src="media/strike-failed.mp4" controls loop muted playsinline preload="metadata"></video><figcaption>The iron comes in cold. One dull blow, few grey sparks, red cracks under the anvil and no smash. The tools lift away, the same page stands back up and the red card says the notes are on the clipboard. 2.3 s.</figcaption></figure>
+<figure id="fig-waiting" data-brief-anchor="fig-waiting"><span class="lbl">09 · queued, then delivered</span><video src="media/strike-waiting.mp4" controls loop muted playsinline preload="metadata"></video><figcaption>The hammer waits raised and the iron breathes in the fire while "IN THE FIRE" says the notes are queued. When the agent takes them, the three blows fall. The film holds for 1.3 s; in the window it would hold for as long as the agent is busy.</figcaption></figure>
+<figure id="fig-off" data-brief-anchor="fig-off"><span class="lbl">10 · strike switched off</span><img src="media/beats-off/t0.00.jpg" alt="The next page with the STRUCK card over it"><figcaption>No strike: the next page and the card at once, as the window does today.</figcaption></figure>
+</div>
+<p>The fourth outcome, "no word yet", is when Hotiron cannot tell whether the agent took the notes. It has no beat yet. I would draw it as the queued beat that never strikes, with the card saying Hotiron keeps asking.</p>
+<div class="trio">
+<figure id="fig-failed-still" data-brief-anchor="fig-failed-still"><span class="lbl">11 · the dull blow</span><img src="media/beats-failed/t1.28.jpg" alt="A dark iron bar struck on the anvil with a few grey sparks"><figcaption><span class="when">1.28 s</span> Cold iron, a dull blow.</figcaption></figure>
+<figure id="fig-failed-card" data-brief-anchor="fig-failed-card"><span class="lbl">12 · not delivered</span><img src="media/beats-failed/t2.20.jpg" alt="The original page with a red NOT DELIVERED card"><figcaption><span class="when">2.20 s</span> The same page, and the red card.</figcaption></figure>
+<figure id="fig-waiting-still" data-brief-anchor="fig-waiting-still"><span class="lbl">13 · in the fire</span><img src="media/beats-waiting/t2.00.jpg" alt="The anvil with glowing iron and an IN THE FIRE card"><figcaption><span class="when">2.00 s</span> The iron waits, glowing, under the card.</figcaption></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-flicker" data-brief-anchor="sec-flicker"><span class="n">05</span> The flicker</h2>
+<p>The live strike never flickered; the film did. The recorder read each frame back from the GPU while antialiasing was on, and on this laptop's NVIDIA driver that read sometimes caught a frame half drawn, with whole sets of glass pieces missing. The recorder now draws at twice the size without antialiasing and scales each frame down, which smooths the edges the same way and has no race.</p>
+<figure id="fig-flicker" data-brief-anchor="fig-flicker"><span class="lbl">14 · the check</span>
+<div class="read">
+<div class="tile"><b>4 of 4</b>moments captured twice came back identical; before the fix they did not</div>
+<div class="tile"><b>113 → 78</b>average brightness across the first 20 frames falls smoothly; it used to jump up and down every frame</div>
+</div>
+<figcaption><b>The new films are the strike as the page draws it.</b></figcaption>
+<p class="small">Checked with <a href="record.mjs">record.mjs</a>, comparing each capture's bytes and each frame's mean brightness.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-weight" data-brief-anchor="sec-weight"><span class="n">06</span> Weight</h2>
+<p>Measured again headless on the laptop's GPU, a GeForce RTX 3080, after the theme and settings work, with every frame waiting for the GPU to finish.</p>
+<figure id="fig-weight" data-brief-anchor="fig-weight"><span class="lbl">15 · frame time</span>
+<div class="read">
+<div class="tile"><b>5.2 ms</b>mean frame (median 4.6 ms)</div>
+<div class="tile"><b>8.9 ms</b>slowest 5% of frames; slowest of all 19 ms</div>
+<div class="tile"><b>0.4 ms</b>median time in the page's own script</div>
+<div class="tile"><b>107–125</b>draw calls, 1,500–2,100 triangles</div>
+</div>
+<figcaption><b>The settings and the theme cost nothing measurable; the strike is as light as last round.</b></figcaption>
+<p class="small">One run of 687 frames (<code>node record.mjs perf gpu</code>). Last round's five runs ranged from a 3.4 to an 8.5 ms median, depending on what else the GPU was doing.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-choices" data-brief-anchor="sec-choices"><span class="n">07</span> Choices you can overturn</h2>
+<p>Five calls your words did not settle.</p>
+<div class="calls">
+<figure id="call-accent" data-brief-anchor="call-accent"><span class="lbl">call · The accent, not the theme's blue</span><p>Ghostwire's accent is a teal-blue (#50dcc8), and the window already uses it for everything hot, so the strike does too.</p><p class="else">Instead: Ghostwire's blue (#4eb8e0) for the strike only, which would set it apart from the rest of the window.</p></figure>
+<figure id="call-dud" data-brief-anchor="call-dud"><span class="lbl">call · A failed send still strikes once</span><p>Last round, a failed send got no strike at all. Now it gets one dull blow on cold iron, so you feel the send happen and see it fail.</p><p class="else">Instead: no strike when it fails, only the red card.</p></figure>
+<figure id="call-wait" data-brief-anchor="call-wait"><span class="lbl">call · Queued notes wait with the hammer raised</span><p>The blows wait for the agent to take the notes, so the smash means they landed.</p><p class="else">Instead: strike at once and let the card say they are queued.</p></figure>
+<figure id="call-last" data-brief-anchor="call-last"><span class="lbl">call · The last strike always smashes</span><p>With one strike, the one blow cracks and smashes together. With five, the middle ones crack further.</p><p class="else">Instead: a separate "smash on" setting.</p></figure>
+<figure id="call-steel" data-brief-anchor="call-steel"><span class="lbl">call · The anvil is tinted, not coloured</span><p>The steel leans toward the accent but stays dark grey, so the iron is the only bright thing on it.</p><p class="else">Instead: an anvil in the theme's lighter background colour, or fully in the accent.</p></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-next" data-brief-anchor="sec-next"><span class="n">08</span> Into the window: not started</h2>
+<p>"Get it in there" is the next piece, and it has not started. The whole Hotiron team is being gathered into one release first, so this round stops at the player. I would build it natively in the window's own 3D (Qt Quick 3D), as <a href="port.md">port.md</a> sets out, not as a web page laid over the window: the window's rules say a page cannot reach the window, and a native strike can use the live window as its picture. The settings above become the <code>[strike]</code> keys, and the outcomes come from the window's own delivery state.</p>
+</section>
+
+<footer><p>Primary artifact: this brief. The player, the recorder, the films and the window pictures sit beside it in docs/plans/strike.</p></footer></main>
+<!-- Names: every label the prose uses (seed 12, block K, C12, an update), each with what it points to. Its mentions get a
+     dotted underline and a hover card. check lists labels still without one in names_undefined. reference/names.md -->
+<script type="application/json" id="brief-names">[]</script>
+<!--/brief-content-->
+<!--BRIEF:notes--></body></html>
