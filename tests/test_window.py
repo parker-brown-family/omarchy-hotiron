@@ -687,8 +687,8 @@ class Settings(unittest.TestCase):
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
         spot = lambda: self.r.pixel(540, 300); plain = spot()
         self.r.click(60, 22); self.r.until(lambda: spot() != plain, 4, "the book, from HOTIRON")
-        self.r.key("Left"); self.r.until(lambda: "strike=" in ini(), 6, "a key in the book it opened")  # it opens on the strike
-        self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
+        self.r.key("Right", "Left"); self.r.until(lambda: "strike=" in ini(), 6, "a key in the book it opened")  # it opens on the spine; → steps in at the strike
+        self.r.key("Escape", "Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
         conf = self.r.dir / "config/hotiron/config.toml"
         self.r.key("F1"); self.r.until(lambda: spot() != plain, 4, "the keys card"); time.sleep(.3)
         self.r.click(849, 58); time.sleep(.6)  # the cog, at the card's top right
@@ -702,8 +702,8 @@ class Settings(unittest.TestCase):
         spot = lambda: self.r.pixel(540, 300); plain = spot()
         self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
         if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "settings.png")
-        # it opens on Sending, at the strike
-        self.r.key("Left", "Left"); self.r.until(lambda: "strike=2000" in ini(), 6, "a shorter strike kept in window.ini")
+        # it opens on the spine at Sending; → steps in at the strike
+        self.r.key("Right", "Left", "Left"); self.r.until(lambda: "strike=2000" in ini(), 6, "a shorter strike kept in window.ini")
         # the next page is Reading: the page size, then the frame
         self.r.key("Tab", "Down", "Right"); self.r.until(lambda: re.search(r"\bui=1\.1\b", ini()), 6, "a bigger frame")
         self.r.key("Return"); self.r.until(lambda: re.search(r"\bui=1\b", ini()), 6, "the frame as made")
@@ -712,9 +712,24 @@ class Settings(unittest.TestCase):
         self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the screen in config.toml")
         self.assertEqual(conf.read_text(), 'screen = "here"\n# mine\n[later]\nx = 1\n[strike]\non = false\n', "nothing else in the file moves")
         self.r.key("Left"); self.r.until(lambda: conf.read_text().startswith('screen = "tall"\n# mine'), 5, "and back")
-        # a click on the spine turns to that page; the strike is on the first
-        self.r.click(95, 117); self.r.key("Right"); self.r.until(lambda: "strike=3000" in ini(), 6, "the strike, on the page the spine turned to")
+        # a click on the spine turns to that page and puts the keys back on the spine; the strike is on the first
+        self.r.click(95, 117); self.r.key("Right", "Right"); self.r.until(lambda: "strike=3000" in ini(), 6, "the strike, on the page the spine turned to")
+        self.r.key("Escape"); time.sleep(.3); self.assertNotEqual(spot(), plain, "Esc in the rows goes back to the spine, the book still open")
         self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_up_and_down_walk_the_spine_and_right_steps_into_the_page(self):
+        conf = self.r.dir / "config/hotiron/config.toml"
+        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
+        # Sending, Reading, Window; back up to Reading and down again: the last page holds, it doesn't wrap
+        self.r.key("Down", "Down", "Up", "Down", "Down", "Down", "Down", "Up", "Up")
+        # on Window: → steps in at Place, ↓ is Opens on, → changes it
+        self.r.key("Right", "Down", "Right"); self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "Opens on, reached along the spine")
+        # ← on a row with nothing to change goes back to the spine; there ↓ walks pages again, so → at Keys changes nothing
+        self.r.key("Up", "Left", "Down", "Right", "Right"); time.sleep(.4)
+        self.assertIn('screen = "here"', conf.read_text())
+        self.r.key("Escape", "Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
         self.assertEqual(self.r.complaints(), [])
 
 

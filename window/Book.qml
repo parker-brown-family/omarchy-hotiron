@@ -8,8 +8,10 @@ import "fuzzy.js" as Fuzzy
 // its name, what it does, and its controls; the whole row is the target. Each setting stays where it was already
 // kept: the strike and the two sizes in window.ini, the place in place.json, the screen in config.toml.
 //
-// With the search empty: ↑ ↓ choose a row, ← → change it, Enter presses its button, Tab and PgDn the next page,
-// Esc closes. With words in it: ↑ ↓ choose a result, Enter goes to it, Esc clears.
+// With the search empty the keys start on the spine: ↑ ↓ walk its pages and the open page follows, → or Enter steps
+// into that page's rows, Esc closes. In the rows: ↑ ↓ choose a row, ← → change it, Enter presses its button, and Esc,
+// or ← on a row with nothing to change, goes back to the spine. Tab and PgDn turn to the next page from either.
+// With words in the search: ↑ ↓ choose a result, Enter goes to it, Esc clears.
 Rectangle {
   id: root
   required property var win
@@ -24,6 +26,7 @@ Rectangle {
   property string page: "sending"
   property int row: 0          // the lit row on the open page
   property int pick: 0         // the lit result while searching
+  property bool inPage: false  // where ↑ ↓ go: the spine's pages, or the open page's rows
   property var info: ({ place: null, screen: "tall", keeps: false, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
   property string news: ""
   property bool newsGood: true
@@ -60,13 +63,16 @@ Rectangle {
   function hold() { box.forceActiveFocus() }
   function hear(r) { if (r.files) info = r; news = r.said || ""; newsGood = r.good !== false }
   function open(id, at) { page = id; row = at || 0; pick = 0; view.contentY = 0 }
+  function walk(by) { var i = pages.findIndex(function(p) { return p.id === root.page }); open(pages[Math.max(0, Math.min(pages.length - 1, i + by))].id) }
+  function take(i) { row = i; inPage = true }
   function turn(by) { var i = pages.findIndex(function(p) { return p.id === root.page }); open(pages[(i + by + pages.length) % pages.length].id) }
   function go(hit) {
     if (!hit) return
     var same = rows.filter(function(r) { return r.page === hit.r.page })
-    open(hit.r.page, same.indexOf(hit.r)); box.text = ""
+    open(hit.r.page, same.indexOf(hit.r)); inPage = true; box.text = ""
   }
-  // A row's own change, from ← → or its controls
+  // A row's own change, from ← → or its controls. A row with nothing to change gives ← back to the spine.
+  function changes(r) { return ["strike", "page", "frame", "screen"].indexOf(r.kind) >= 0 }
   function change(r, by) {
     Qt.callLater(hold)
     if (r.kind === "strike") win.strike = win.strikes[Math.max(0, Math.min(win.strikes.length - 1, strikeAt + by))].ms
@@ -84,7 +90,7 @@ Rectangle {
   function screen(to) { if (info.screen !== to) win.query({ do: "screen", to: to }, hear) }
   function pct(v) { return Math.round(v * 100) + "%" }
 
-  onVisibleChanged: if (visible) { pick = 0; view.contentY = 0 }
+  onVisibleChanged: if (visible) { pick = 0; inPage = false; view.contentY = 0 }
   MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: win.setting = false; onWheel: {} }
 
   Rectangle {
@@ -121,12 +127,19 @@ Rectangle {
             else if (k === Qt.Key_Escape) text = ""
             else return
           }
-          else if (k === Qt.Key_Down || k === Qt.Key_Up) root.row = (root.row + (k === Qt.Key_Down ? 1 : rs.length - 1)) % Math.max(1, rs.length)
-          else if (k === Qt.Key_Left || k === Qt.Key_Right) { if (r) root.change(r, k === Qt.Key_Left ? -1 : 1) }
-          else if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (r) root.press(r) }
           else if (k === Qt.Key_Tab || k === Qt.Key_PageDown) root.turn(1)
           else if (k === Qt.Key_Backtab || k === Qt.Key_PageUp) root.turn(-1)
-          else if (k === Qt.Key_Escape) win.setting = false
+          else if (!root.inPage) {
+            if (k === Qt.Key_Down || k === Qt.Key_Up) root.walk(k === Qt.Key_Down ? 1 : -1)
+            else if (k === Qt.Key_Right || k === Qt.Key_Return || k === Qt.Key_Enter) { if (rs.length) root.take(0) }
+            else if (k === Qt.Key_Escape) win.setting = false
+            else return
+          }
+          else if (k === Qt.Key_Down || k === Qt.Key_Up) root.row = (root.row + (k === Qt.Key_Down ? 1 : rs.length - 1)) % Math.max(1, rs.length)
+          else if (k === Qt.Key_Left && !(r && root.changes(r))) root.inPage = false
+          else if (k === Qt.Key_Left || k === Qt.Key_Right) { if (r) root.change(r, k === Qt.Key_Left ? -1 : 1) }
+          else if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (r) root.press(r) }
+          else if (k === Qt.Key_Escape) root.inPage = false
           else return
           e.accepted = true
         }
@@ -150,8 +163,9 @@ Rectangle {
           readonly property bool lit: !root.searching && root.page === modelData.id
           width: spine.width; height: 34; radius: 6
           color: lit ? win.tint(win.hot, 0.18) : over.hovered ? win.tint(win.hot, 0.08) : "transparent"
+          border { width: 1; color: lit && !root.inPage ? win.tint(win.hot, 0.55) : "transparent" }  // the keys are here
           HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-          TapHandler { onTapped: { box.text = ""; root.open(modelData.id); Qt.callLater(root.hold) } }
+          TapHandler { onTapped: { box.text = ""; root.open(modelData.id); root.inPage = false; Qt.callLater(root.hold) } }
           Text { x: 10; width: 22; anchors.verticalCenter: parent.verticalCenter; text: modelData.glyph; color: lit ? win.hot : win.dim; font { pixelSize: 14 } }
           Text { x: 38; anchors.verticalCenter: parent.verticalCenter; text: modelData.name; color: lit ? win.ink : win.tint(win.ink, 0.78); font { family: win.family; pixelSize: 14; bold: lit } }
         }
@@ -175,7 +189,7 @@ Rectangle {
         Repeater {
           model: root.searching ? root.results : root.pageRows.map(function(r) { return { r: r, marks: null } })
           Line { required property var modelData; required property int index; book: root; item: modelData.r; marks: modelData.marks; at: index
-            lit: root.searching ? root.pick === index : root.row === index }
+            lit: root.searching ? root.pick === index : root.inPage && root.row === index }
         }
         Text { visible: root.news !== "" && !root.searching; width: parent.width; topPadding: 8; text: root.news; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: root.newsGood ? win.hot : win.bad; font { family: win.family; pixelSize: 13 } }
       }
@@ -185,7 +199,8 @@ Rectangle {
       anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
       wrapMode: Text.Wrap; color: win.dim; font { family: win.family; pixelSize: 12 }
       text: root.searching ? "↑ ↓  choose   ·   Enter  go to it   ·   Esc  clear"
-                           : "Type to find   ·   ↑ ↓  choose   ·   ← →  change   ·   Enter  press   ·   Tab  next page   ·   Esc  close"
+                           : root.inPage ? "↑ ↓  choose   ·   ← →  change   ·   Enter  press   ·   Tab  next page   ·   Esc  back to the pages"
+                           : "Type to find   ·   ↑ ↓  pages   ·   →  Enter  into this page   ·   Tab  next page   ·   Esc  close"
     }
   }
 
@@ -202,7 +217,7 @@ Rectangle {
     color: lit ? win.tint(win.hot, 0.08) : over.hovered ? win.tint(win.ink, 0.04) : "transparent"
     border { width: 1; color: lit ? win.tint(win.hot, 0.55) : "transparent" }
     HoverHandler { id: over }
-    TapHandler { onTapped: { if (book.searching) book.go(book.results[line.at]); else book.row = line.at; Qt.callLater(book.hold) } }
+    TapHandler { onTapped: { if (book.searching) book.go(book.results[line.at]); else book.take(line.at); Qt.callLater(book.hold) } }
     Column {
       id: inner
       x: 12; y: 11; width: parent.width - 24 - (tools.width ? tools.width + 16 : 0); spacing: 4
@@ -225,22 +240,22 @@ Rectangle {
       Repeater { model: line.item.kind === "strike" ? win.strikes : []
         Pill { required property var modelData; win: line.win; label: modelData.name; strong: modelData.ms === line.win.strike
           tip: ({ title: modelData.ms ? "Strike for " + modelData.name : "No strike", words: modelData.ms === 0 ? "The next page opens the moment your notes are taken." : modelData.ms < 1000 ? "The anvil drops, and the next page opens." : "The strike plays for " + modelData.name.replace(" s", " seconds") + ", then the next page opens." })
-          onClicked: { book.row = line.at; line.win.strike = modelData.ms; Qt.callLater(book.hold) } } }
+          onClicked: { book.take(line.at); line.win.strike = modelData.ms; Qt.callLater(book.hold) } } }
       Repeater { model: line.item.kind === "page" || line.item.kind === "frame" ? [line.item.kind] : []
         Row { required property string modelData; spacing: 6
           readonly property bool isPage: modelData === "page"
-          Pill { win: line.win; label: "–"; tip: ({ title: parent.isPage ? "Smaller page" : "Smaller frame", keys: parent.isPage ? "Ctrl –" : "Alt –" }); onClicked: { book.row = line.at; book.change(line.item, -1) } }
+          Pill { win: line.win; label: "–"; tip: ({ title: parent.isPage ? "Smaller page" : "Smaller frame", keys: parent.isPage ? "Ctrl –" : "Alt –" }); onClicked: { book.take(line.at); book.change(line.item, -1) } }
           Text { anchors.verticalCenter: parent.verticalCenter; width: 52; horizontalAlignment: Text.AlignHCenter; text: book.pct(parent.isPage ? line.win.zoom : line.win.ui); color: line.win.ink; font { family: line.win.family; pixelSize: 14; bold: true } }
-          Pill { win: line.win; label: "+"; tip: ({ title: parent.isPage ? "Bigger page" : "Bigger frame", keys: parent.isPage ? "Ctrl +" : "Alt +" }); onClicked: { book.row = line.at; book.change(line.item, 1) } }
-          Pill { win: line.win; label: "as made"; enabled: Math.abs((parent.isPage ? line.win.zoom : line.win.ui) - 1) > 0.01; tip: ({ title: parent.isPage ? "Page as made" : "Frame as made", keys: parent.isPage ? "Ctrl 0" : "Alt 0" }); onClicked: { book.row = line.at; book.press(line.item) } }
+          Pill { win: line.win; label: "+"; tip: ({ title: parent.isPage ? "Bigger page" : "Bigger frame", keys: parent.isPage ? "Ctrl +" : "Alt +" }); onClicked: { book.take(line.at); book.change(line.item, 1) } }
+          Pill { win: line.win; label: "as made"; enabled: Math.abs((parent.isPage ? line.win.zoom : line.win.ui) - 1) > 0.01; tip: ({ title: parent.isPage ? "Page as made" : "Frame as made", keys: parent.isPage ? "Ctrl 0" : "Alt 0" }); onClicked: { book.take(line.at); book.press(line.item) } }
         } }
       Repeater { model: line.item.kind === "place" ? [1] : []
         Pill { required property var modelData; win: line.win; strong: line.lit; enabled: book.info.keeps; label: "⏎  Keep it here"
           tip: book.info.keeps ? { title: "Keep it here", words: "The window opens here from now on, this size, on this screen and workspace.", keys: "Ctrl Shift H" } : { title: "Keep it here", words: "Only Hyprland can keep the window's place." }
-          onClicked: { book.row = line.at; book.press(line.item) } } }
+          onClicked: { book.take(line.at); book.press(line.item) } } }
       Repeater { model: line.item.kind === "screen" ? [["tall", "the upright screen", "That is where a page is read. With one screen, it opens there."], ["here", "where you are", "On whichever screen you are using when it opens."]] : []
         Pill { required property var modelData; win: line.win; label: modelData[1]; strong: (book.info.screen === "here") === (modelData[0] === "here")
-          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.row = line.at; book.screen(modelData[0]); Qt.callLater(book.hold) } } }
+          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.screen(modelData[0]); Qt.callLater(book.hold) } } }
     }
   }
 }
