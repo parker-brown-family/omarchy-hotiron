@@ -87,6 +87,16 @@ class Stack(unittest.TestCase):
         got = []; self.s.take(id, "news", got.extend); self.assertEqual(got, ["hello"])
         self.assertEqual(self.s.untaken(), [])
 
+    def test_notes_that_never_reached_the_agent_keep_the_page_in_needs_you(self):
+        id = self.s.add(self.page)["id"]
+        pile = lambda: next(k for k in ("new", "sent", "later", "done") if id in [p["id"] for p in self.s.listing(k)])
+        sent = self.s.send(id, "hello", [])
+        self.assertEqual(pile(), "sent", "on its way, so in flight")
+        self.s.move(sent, "waiting", "held")
+        self.assertEqual((pile(), self.s.counts()["new"], self.s.listing("new")[0]["held"]), ("new", 1, 1), "a door refused it: still the person's")
+        self.s.take(id, "news", lambda _: None)
+        self.assertEqual((pile(), self.s.counts()["sent"], self.s.listing("sent")[0]["held"]), ("sent", 1, 0), "the agent took it at its next look")
+
     def test_an_answer_that_could_not_be_written_out_is_not_delivered(self):
         id = self.s.add(self.page)["id"]
         sent = self.s.send(id, "hello", [])

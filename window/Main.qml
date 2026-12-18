@@ -128,7 +128,7 @@ Window {
   }
 
   // ---- which pile, which project, which card ----
-  readonly property var names: ["new", "sent", "later", "done"]
+  readonly property var names: ["new", "later", "sent", "done"]  // the order of the chips, which Tab walks
   property string pile: "new"
   property string project: ""
   readonly property var projects: {
@@ -217,7 +217,7 @@ Window {
         got.title = title; sentInto = into
         if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
         // The 3D strike, where it is installed, decides the blows from the answer. Without it, the card: taken, the page
-        // is with the agent, and the next one that needs you comes up after the card's strike, or at once.
+        // is in flight, and the next one that needs you comes up after the card's strike, or at once.
         // Notes the window did not know were there, taken all the same, strike now.
         if (got.state === "delivered" && forge.item && !win.striking) forge.item.begin()
         if (win.striking) forge.item.answer(got)
@@ -293,7 +293,7 @@ Window {
   function tipShow(item, t) { tips.show(item, t) }
   function tipHide(item) { tips.hide(item) }
   function notes(n) { return n + (n === 1 ? " note" : " notes") }
-  function about(p) { return [p.project, p.status === "new" ? "needs you" : p.status === "sent" ? "with " + (p.agent || "the agent") : p.status === "later" ? "pinned" : "done", age(p), p.notes ? notes(p.notes) : ""].filter(Boolean).join(" · ") }
+  function about(p) { return [p.project, p.status === "new" ? (p.held ? "needs you, notes not delivered" : "needs you") : p.status === "sent" ? "in flight with " + (p.agent || "the agent") : p.status === "later" ? "pinned" : "done", age(p), p.notes ? notes(p.notes) : ""].filter(Boolean).join(" · ") }
 
   property string said: ""
   property bool good: true
@@ -424,7 +424,7 @@ Window {
       Text {
         anchors { left: name.right; leftMargin: 14; right: tools.left; rightMargin: 12; baseline: name.baseline }
         visible: !win.wide; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 13 }
-        text: [win.model.counts.new + (win.model.counts.new === 1 ? " needs you" : " need you"), win.model.counts.sent ? win.model.counts.sent + " with an agent" : "", win.model.counts.later ? win.model.counts.later + " pinned" : ""].filter(Boolean).join(" · ")
+        text: [win.model.counts.new + (win.model.counts.new === 1 ? " needs you" : " need you"), win.model.counts.later ? win.model.counts.later + " pinned" : "", win.model.counts.sent ? win.model.counts.sent + " in flight" : ""].filter(Boolean).join(" · ")
       }
       Row {
         id: tools
@@ -440,7 +440,7 @@ Window {
         width: parent.width; height: win.folded ? 0 : 30; visible: !win.folded
         leftMargin: 16; rightMargin: 16
         orientation: ListView.Horizontal; spacing: 6
-        model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "sent", name: win.wide ? "Agent" : "With the agent", n: win.model.counts.sent }, { pile: "later", name: "Pinned", n: win.model.counts.later }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.wide ? [] : win.projects)
+        model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "later", name: "Pinned", n: win.model.counts.later }, { pile: "sent", name: "In flight", n: win.model.counts.sent }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.wide ? [] : win.projects)
         delegate: Chip { win: main; last: modelData.pile === "done" && win.projects.length > 0 }
       }
       ListView {
@@ -535,7 +535,7 @@ Window {
       Text {
         visible: !win.now
         anchors.centerIn: parent
-        text: win.pile === "new" ? "Nothing needs you" : win.pile === "sent" ? "No agent has notes to answer" : win.pile === "later" ? "Nothing pinned for your full attention" : "Nothing done yet"
+        text: win.pile === "new" ? "Nothing needs you" : win.pile === "sent" ? "Nothing in flight" : win.pile === "later" ? "Nothing pinned for your full attention" : "Nothing done yet"
         color: win.dim; font { family: win.family; pixelSize: 16 }
       }
       WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: function(e) { win.pageBy(e.angleDelta.y > 0 ? 1 : -1) } }

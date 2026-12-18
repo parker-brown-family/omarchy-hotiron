@@ -26,7 +26,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 
 | | |
 |---|---|
-| **Ctrl+Shift+Enter** | Send your notes to the agent, with the one you are writing. Once it has them, the page goes to *With the agent* and the next page that needs you opens |
+| **Ctrl+Shift+Enter** | Send your notes to the agent, with the one you are writing. Once it has them, the page goes to *In flight* and the next page that needs you opens |
 | **Tab** | The passage on screen, then the next one |
 | **Enter** | Write a note on that passage |
 | **Ctrl+Enter** | Add the note. With none open, start one on what is on screen |
@@ -100,7 +100,7 @@ Hotiron tries these in order, and says which one it was:
 
 Send once, write another note, and send again: only the new one goes, with a line saying so.
 
-Once the agent has your notes, the strike plays and the page goes to *With the agent*, and the page that needs you most opens in its place. Press **Esc** during the strike to stay on the page. Notes that went nowhere are on your clipboard, and the page stays open until you leave it.
+Once the agent has your notes, the strike plays and the page goes to *In flight*, and the page that needs you most opens in its place. Press **Esc** during the strike to stay on the page. Notes that went nowhere are on your clipboard, and the page stays open until you leave it.
 
 ## The page keeps the record
 

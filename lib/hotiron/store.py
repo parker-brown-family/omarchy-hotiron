@@ -35,7 +35,9 @@ create virtual table if not exists words using fts5(title, ask, project, body, p
 
 # The pile a page is on. Pinned pages wait for the person's full attention, out of the line of the ones that need a look.
 PILES = ("new", "sent", "later", "done")
-PILE = "case when p.later is not null and p.status<>'done' then 'later' else p.status end"
+# A page is in flight only while its agent has the notes. Notes a door refused are still the person's to deal with.
+HELD = "exists(select 1 from sends x where x.page=p.id and x.state='held')"
+PILE = f"case when p.later is not null and p.status<>'done' then 'later' when p.status='sent' and {HELD} then 'new' else p.status end"
 
 
 def started(pid):
@@ -288,7 +290,7 @@ class Store:
     def pin(self, id):
         """Put aside for the person's full attention. It stays there, whatever its agent does, until they take it up."""
         page = self.get(id)
-        status = "new" if not page or page["status"] == "done" else page["status"]  # with the agent stays with the agent
+        status = "new" if not page or page["status"] == "done" else page["status"]  # in flight stays in flight
         self.update(id, status=status, done=None, later=time.time())
 
     def forget(self, id):
@@ -297,7 +299,7 @@ class Store:
             self.db.execute(sql, (id,))
 
     def listing(self, tab="new", query="", most=300):
-        cols = f"p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,{PILE} as status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent"
+        cols = f"p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,{PILE} as status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent,{HELD} as held"
         terms = re.findall(r"\w+", query)
         if terms:
             match = " ".join(f'"{t}"*' for t in terms)
