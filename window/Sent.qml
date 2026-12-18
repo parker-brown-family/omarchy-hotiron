@@ -28,7 +28,9 @@ Item {
     NumberAnimation { target: panel; property: "scale"; from: 0.86; to: 1; duration: Math.min(260, Math.max(80, root.length / 3)); easing.type: Easing.OutBack } }
 
   Rectangle { anchors.fill: parent; color: win.tint(win.bg, 0.55) }
-  MouseArea { anchors.fill: parent; onClicked: root.stay(); onWheel: {} }
+  // A send nobody took waits for you, and a click anywhere puts it away. A strike that is moving on is stopped
+  // only by Esc or "Stay here": a stray click on the page behind it is caught here and changes nothing.
+  MouseArea { anchors.fill: parent; onClicked: if (!root.good) root.stay(); onWheel: {} }
   Item {
     id: panel
     anchors.horizontalCenter: parent.horizontalCenter

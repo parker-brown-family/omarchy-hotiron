@@ -624,6 +624,15 @@ class Strike(unittest.TestCase):
         time.sleep(6); self.assertTrue(self.on(page), "Esc keeps the page"); self.assertFalse(self.on(older))
         self.assertIsNotNone(label(page), "it was sent all the same")
 
+    def test_a_click_behind_the_strike_does_not_keep_the_page(self):
+        # Parker, 2026-12-17: a brief sent and taken stayed open, the strike card gone. A click anywhere on the dimmed
+        # page behind the strike used to mean "stay here", so a stray click undid the move-on without a word.
+        older, page, agent = self.ready(3000)
+        self.r.key("ctrl+shift+Return"); agent.communicate(timeout=10); time.sleep(.6)
+        w, h = map(int, self.r.size.split("x")); self.r.click(w * 0.8, h - 90)
+        self.r.until(lambda: self.on(older), 6, "the next page, the click notwithstanding")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_send_nobody_took_stays_until_you_go(self):
         older, page, _ = self.ready(700, listen=False)
         self.r.key("ctrl+shift+Return"); self.r.until(lambda: "wl-copy" in self.r.actions(), 5, "the clipboard")
