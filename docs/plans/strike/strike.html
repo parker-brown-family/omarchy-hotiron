@@ -12,6 +12,7 @@
   #stage canvas { display: block; width: 100%; height: 100%; }
   #flash { position: fixed; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0; }
   .mono { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, monospace; }
+  #hyper { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #word { position: fixed; left: 0; right: 0; top: 41%; text-align: center; pointer-events: none; opacity: 0; color: var(--ink); }
   #word::before { content: ""; position: absolute; left: 50%; top: 50%; width: 70vh; height: 30vh; transform: translate(-50%, -50%); z-index: -1;
     background: radial-gradient(closest-side, rgba(0, 0, 0, .78), rgba(0, 0, 0, .45) 55%, rgba(0, 0, 0, 0)); }
@@ -56,6 +57,7 @@
 <body class="mono">
 <div id="stage"></div>
 <div id="flash"></div>
+<canvas id="hyper"></canvas>
 <div id="word"><b>STRUCK</b><span>3 notes handed to Claude</span></div>
 <div id="card"><h3>STRUCK</h3><p class="line"></p><p class="t">Where the shed goes</p><div class="pills"><span class="pill strong">⏎ Go to the agent</span><span class="pill">Esc Stay here</span></div></div>
 <div id="tune" aria-label="Settings for the strike">
@@ -64,6 +66,9 @@
     <option value="delivered">notes delivered</option><option value="waiting">notes queued, then delivered</option><option value="failed">notes not delivered</option></select><span></span></div>
   <label><input type="checkbox" id="c-on"> the strike is on (off: the card only, at once)</label>
   <label><input type="checkbox" id="c-words"> words in the void</label>
+  <h4>The word</h4>
+  <div class="row"><span>style</span><select id="c-style"></select><span></span></div>
+  <div class="row"><span>hold</span><input id="c-hold" type="range" min="0.5" max="3" step="0.05"><output></output></div>
   <h4>Rhythm</h4>
   <div class="row"><span>clunks</span><input id="c-clunks" type="range" min="1" max="4" step="1"><output></output></div>
   <div class="row"><span>strikes</span><input id="c-strikes" type="range" min="1" max="5" step="1"><output></output></div>
@@ -103,11 +108,11 @@ if (RECORD) document.body.classList.add("record");
 if (Q.has("bare")) document.body.classList.add("bare");
 
 // ── settings: the same keys the window would read from [strike] in config.toml ──
-const DEFAULTS = { on: true, words: true, clunks: 4, strikes: 3, swing: 0.16, gap: 0.36, gone: 0.47, rebuild: 1.35, pace: 1, tilt: 56, shake: 1, sparks: 1, flash: 1 };
+const DEFAULTS = { on: true, words: true, clunks: 4, strikes: 3, swing: 0.16, gap: 0.36, gone: 0.47, rebuild: 1.35, pace: 1, tilt: 56, shake: 1, sparks: 1, flash: 1, style: "both", hold: 1.9 };
 let CFG = { ...DEFAULTS };
 let THEME = Q.get("theme") || "ghostwire", OUTCOME = Q.get("outcome") || "delivered";
 try { const saved = JSON.parse(localStorage.getItem("strike-settings") || "null"); if (saved && !RECORD && !PERF) { CFG = { ...DEFAULTS, ...saved.cfg }; THEME = Q.get("theme") || saved.theme || THEME; OUTCOME = Q.get("outcome") || saved.outcome || OUTCOME; } } catch (e) { /* a page without storage starts from the defaults */ }
-for (const k of Object.keys(DEFAULTS)) if (Q.has(k)) CFG[k] = typeof DEFAULTS[k] === "boolean" ? Q.get(k) !== "0" : +Q.get(k);
+for (const k of Object.keys(DEFAULTS)) if (Q.has(k)) CFG[k] = typeof DEFAULTS[k] === "boolean" ? Q.get(k) !== "0" : typeof DEFAULTS[k] === "string" ? Q.get(k) : +Q.get(k);
 if (!window.THEMES[THEME]) THEME = Object.keys(window.THEMES)[0];
 
 // ── small maths ──
@@ -140,10 +145,11 @@ function timeline() {
   let t = {
     tilt: [.03, .28], fall: .06, lands, iron, hammer, hold: [hammer[1], hammer[1] + hold], strikes, smash, swing: c.swing,
     s1: strikes[0], s2: n >= 2 ? strikes[n - 2] : smash,
-    word: [smash + .18, smash + .18 + Math.max(.3, c.gone + .08)],
+    word: c.style === "today" ? [smash + .18, smash + .18 + Math.max(.3, c.gone + .08)] : [smash + .04, smash + .04 + c.hold],
     back: [back0, back0 + .36 * r, .26 * r], weld: [back0 + .57 * r, back0 + .97 * r], untilt: [back0 + .73 * r, back0 + 1.15 * r], end: back0 + 1.35 * r,
     failed: OUTCOME === "failed", lift: Infinity, card: [Infinity, Infinity],
   };
+  t.end = Math.max(t.end, t.word[1] + .04); // the word stays until it has been read, over the weld
   if (t.failed) { // one dull blow, no smash: the tools lift away and the same page stands back up with the card on it
     t.lift = smash + .28; t.untilt = [smash + .4, smash + .85]; t.end = smash + 1.0; t.card = [smash + .55, Infinity];
     t.word = [Infinity, Infinity]; t.back = [Infinity, Infinity, 1]; t.weld = [Infinity, Infinity]; t.smash = Infinity;
@@ -621,7 +627,7 @@ function placeShard(s, t) {
 
 const flashEl = document.getElementById("flash"), wordEl = document.getElementById("word"), cardEl = document.getElementById("card");
 const scr = new THREE.Vector3();
-const fx = { a: 0, x: 50, y: 50, white: 0, word: 0, scale: 1, ls: .32, calm: false, card: 0 };
+const fx = { a: 0, x: 50, y: 50, white: 0, word: 0, scale: 1, ls: .32, calm: false, card: 0, hyper: 0 };
 function placeFlash(t, center) {
   let a = 0; for (const [t0, k, d] of FLASHES) a += k * CFG.flash * imp(t, t0, d);
   const white = t >= T.smash ? Math.exp(-(t - T.smash) * 14) * Math.min(1, CFG.flash) : 0;
@@ -633,9 +639,192 @@ function placeFlash(t, center) {
   flashEl.style.background = `radial-gradient(circle at ${x}% ${y}%, ${rgba(WHITE, 1)} 0, ${rgba(HOT, .85)} 14%, ${rgba(ACC, .45)} 38%, ${rgba(ACC, 0)} 72%), ${rgba(WHITE, (white * .9).toFixed(3))}`;
 }
 function placeWord(t) {
-  const o = CFG.words ? seg(t, T.word[0], T.word[0] + .12) * (1 - seg(t, T.word[1] - .14, T.word[1])) : 0;
+  paintHyper(t);
+  const o = CFG.words && CFG.style === "today" ? seg(t, T.word[0], T.word[0] + .12) * (1 - seg(t, T.word[1] - .14, T.word[1])) : 0;
   wordEl.style.opacity = o.toFixed(3); fx.word = o;
   if (o > 0) { const u = seg(t, T.word[0], T.word[0] + .35); fx.scale = 1.18 - .18 * eOutC(u); fx.ls = .6 - .28 * eOutC(u); wordEl.style.transform = `scale(${fx.scale.toFixed(4)})`; wordEl.firstElementChild.style.letterSpacing = `${fx.ls.toFixed(3)}em`; }
+}
+// ── the word: STRUCK, held long enough to read, in a loud style of its own, drawn over the world ──
+// Every style is a pure function of t like the rest, so the scrubber and the recorder draw the same frame.
+const hyperEl = document.getElementById("hyper"), hg = hyperEl.getContext("2d");
+const hh = (i, k = 0) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+const WORD = "STRUCK", FACE = "'Noto Sans', system-ui, sans-serif", CAP = .357; // half the cap height of Noto Sans, in ems
+const mixc = (a, b, f, al = 1) => rgba(a.clone().lerp(b, f), al);
+const STYLES = { today: "today's glow", slam: "slam: letters hit the glass", stamp: "hot stamp: struck, then cools", glitch: "glitch: torn signal", burst: "impact frame: comic burst", both: "slam into a burst" };
+function letters(g, S, italic) {
+  g.font = `${italic ? "italic " : ""}900 ${S}px ${FACE}`; g.letterSpacing = "0px";
+  const track = .03 * S, ws = [...WORD].map(ch => g.measureText(ch).width);
+  let x = -(ws.reduce((a, b) => a + b, 0) + track * (WORD.length - 1)) / 2;
+  return [...WORD].map((ch, i) => { const c = x + ws[i] / 2; x += ws[i] + track; return { ch, x: c, w: ws[i] }; });
+}
+function pool(g, rx, ry, a) {
+  if (a <= .003) return;
+  g.save(); g.scale(rx, ry); const p = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  p.addColorStop(0, `rgba(0,0,0,${.8 * a})`); p.addColorStop(.6, `rgba(0,0,0,${.5 * a})`); p.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = p; g.fillRect(-1, -1, 2, 2); g.restore();
+}
+// one letter, extruded back into the screen so its face stands out toward the reader
+function glyph(g, ch, S, o) {
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; const y = CAP * S;
+  for (let k = o.depth; k >= 1; k--) { g.fillStyle = mixc(o.front, o.back, k / o.depth); g.fillText(ch, o.dx * k, y + o.dy * k); }
+  if (o.outline) { g.lineJoin = "round"; g.lineWidth = o.outline; g.strokeStyle = o.outlineColor; g.strokeText(ch, 0, y); }
+  const f = g.createLinearGradient(0, -CAP * S, 0, CAP * S); for (const [s, c] of o.face) f.addColorStop(s, c);
+  g.save(); g.shadowColor = o.glowColor || rgba(ACC, 1); g.shadowBlur = o.glow || 0; g.fillStyle = f; g.fillText(ch, 0, y); g.restore();
+  if (o.sheen > 0) { // a band of light that crosses the face once
+    const b = g.createLinearGradient(-S, -S, S, S), c = o.sheenAt;
+    b.addColorStop(clamp(c - .12), "rgba(255,255,255,0)"); b.addColorStop(clamp(c), `rgba(255,255,255,${o.sheen})`); b.addColorStop(clamp(c + .12), "rgba(255,255,255,0)");
+    g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = b; g.fillText(ch, 0, y); g.restore();
+  }
+  if (o.white > 0) { g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = `rgba(255,255,255,${o.white})`; g.fillText(ch, 0, y); g.restore(); }
+}
+const hotFace = [[0, rgba(WHITE, 1)], [.45, rgba(HOT, 1)], [1, rgba(ACC, 1)]];
+
+function slam(g, u, left, S, W, H) {
+  const L = letters(g, S, true), out = 1 - seg(left, 0, .3), lag = .055, fly = .15;
+  let sx = 0, sy = 0;
+  L.forEach((l, i) => { const k = imp(u, i * lag + fly, 20) * S * .07; sx += k * (hh(i, 1) - .5) * 2; sy += k * (hh(i, 2) - .5) * 2; });
+  g.translate(sx, sy);
+  pool(g, S * 3.8, S * 1.6, (1 - out) * seg(u, 0, .2));
+  const ex = 1 + 5 * eInC(out), breathe = 1 + .012 * Math.sin(u * 5); g.scale(ex * breathe, ex * breathe); g.globalAlpha = 1 - seg(out, .35, 1);
+  const face = [[0, "#ffffff"], [.35, rgba(WHITE, 1)], [.75, rgba(HOT, 1)], [1, rgba(ACC, 1)]];
+  L.forEach((l, i) => {
+    const t0 = i * lag, p = seg(u, t0, t0 + fly); if (p <= 0) return;
+    const land = u - t0 - fly, sq = imp(u, t0 + fly, 16);
+    g.save(); g.translate(l.x, 0);
+    if (land >= 0 && land < .5) { // the ring the letter knocks into the world
+      const r = S * (.45 + 2 * land), a = .8 * Math.exp(-land * 7);
+      g.save(); g.scale(1, .42); g.beginPath(); g.arc(0, S * .9, r, 0, Math.PI * 2); g.lineWidth = S * .05 * Math.exp(-land * 4); g.strokeStyle = rgba(HOT, a); g.stroke(); g.restore();
+    }
+    const s = 4.4 - 3.4 * eInC(p);
+    if (p < 1) for (const [gs, ga] of [[1.35, .22], [1.75, .1]]) { g.save(); g.scale(s * gs, s * gs); g.globalAlpha *= ga * p; g.fillStyle = rgba(HOT, 1); g.textAlign = "center"; g.fillText(l.ch, 0, CAP * S); g.restore(); }
+    g.scale(s * (1 + .14 * sq), s * (1 - .2 * sq)); g.globalAlpha *= seg(p, 0, .35);
+    glyph(g, l.ch, S, { depth: 14, dx: S * .004, dy: S * .011, front: ACC.clone().multiplyScalar(.75), back: EMBER.clone().multiplyScalar(.35), face,
+      outline: S * .018, outlineColor: rgba(new THREE.Color(window.THEMES[THEME].background), 1), glow: S * .22 * (.6 + .4 * Math.exp(-Math.max(0, land) * 3)),
+      sheen: seg(u, .55, .6) * (1 - seg(u, 1.0, 1.05)) * .75, sheenAt: (u - .55) / .5 * 1.3 - .15 + i * .02, white: .8 * sq });
+    g.restore();
+  });
+  return S * .72;
+}
+
+function stamp(g, u, left, S, W, H) {
+  const L = letters(g, S * 1.04, false), hit = .13, drop = seg(u, 0, hit), after = u - hit, fall = 1 - seg(left, 0, .34);
+  const cool = seg(u, hit + .1, hit + 1.5), shake = imp(u, hit, 15) * S * .09, q = Math.floor(u * 40);
+  g.translate(shake * (hh(q, 3) - .5) * 2, shake * (hh(q, 4) - .5) * 2 + H * .9 * eInC(fall)); g.rotate(.35 * eInC(fall) * (hh(9, 9) - .5));
+  pool(g, S * 3.8, S * 1.7, seg(u, 0, .15) * (1 - fall));
+  if (after > 0) { // the dust ring and the embers, off the bottom of the letters
+    for (let i = 0; i < 34; i++) {
+      const a = hh(i, 11) * Math.PI * 2, sp = S * (2.4 + 2.6 * hh(i, 12)), d = 1 - Math.exp(-after * 4), x = Math.cos(a) * sp * d, y = S * .4 + Math.sin(a) * sp * d * .3, al = Math.exp(-after * 3.2);
+      if (al > .02) { g.fillStyle = rgba(HOT, al); g.fillRect(x - S * .012, y - S * .012, S * .024, S * .024); }
+    }
+    for (let i = 0; i < 40; i++) {
+      const life = 1.1 + hh(i, 21) * .6, a = ((after - hh(i, 22) * .9) % life + life) % life, born = after >= hh(i, 22) * .9; if (!born) continue;
+      const x = (hh(i, 23) - .5) * S * 3.4 + Math.sin(a * 5 + i) * S * .06, y = S * .3 - a * S * (.9 + .7 * hh(i, 24)), al = (1 - a / life) * (1 - cool * .6) * (1 - fall);
+      g.fillStyle = mixc(WHITE, ACC, a / life, al); g.beginPath(); g.arc(x, y, S * (.008 + .012 * hh(i, 25)), 0, Math.PI * 2); g.fill();
+    }
+  }
+  const z = 1 + .9 * (1 - eInC(drop)); g.scale(z, z); g.globalAlpha = seg(u, 0, .06) * (1 - seg(fall, .5, 1));
+  const f0 = WHITE.clone().lerp(HOT, clamp(cool * 2)).lerp(ACC, clamp(cool * 2 - 1)), f1 = HOT.clone().lerp(ACC, cool).lerp(EMBER, cool * .4);
+  for (const l of L) {
+    g.save(); g.translate(l.x, 0);
+    glyph(g, l.ch, S * 1.04, { depth: 20, dx: 0, dy: S * .013, front: plate.color.clone().lerp(ACC, .25), back: steelDark.color, face: [[0, rgba(f0, 1)], [1, rgba(f1, 1)]],
+      outline: S * .02, outlineColor: rgba(ACC, .9 - cool * .4), glow: S * (.5 - .32 * cool), white: after >= 0 ? Math.exp(-after * 8) : 0 });
+    g.restore();
+  }
+  return S * .78;
+}
+
+const glitchCv = document.createElement("canvas"), gx = glitchCv.getContext("2d");
+function glitch(g, u, left, S, W, H) {
+  const q = Math.floor(u * 24), enter = eOutC(seg(u, 0, .16)), out = eInC(1 - seg(left, 0, .22));
+  const spike = (u > .62 && u < .72) || (u > 1.24 && u < 1.3) ? .55 : 0, amp = (1 - enter) * 1.2 + spike + out * .8;
+  const scale = g.getTransform().a, bw = S * 4.2, bh = S * 1.5;
+  glitchCv.width = Math.ceil(bw * scale); glitchCv.height = Math.ceil(bh * scale);
+  gx.setTransform(scale, 0, 0, scale, bw / 2 * scale, bh / 2 * scale); gx.clearRect(-bw, -bh, 2 * bw, 2 * bh);
+  const L = letters(gx, S, false); gx.transform(1, 0, -.16, 1, 0, 0);
+  const split = S * (.025 + .12 * amp);
+  gx.globalCompositeOperation = "lighter";
+  for (const [dx, col] of [[-split, BAD], [split, ACC]]) { gx.fillStyle = rgba(col, .85); for (const l of L) { gx.textAlign = "center"; gx.fillText(l.ch, l.x + dx, CAP * S); } }
+  gx.globalCompositeOperation = "source-over"; gx.fillStyle = rgba(WHITE, 1); gx.shadowColor = rgba(ACC, 1); gx.shadowBlur = S * .2;
+  for (const l of L) gx.fillText(l.ch, l.x, CAP * S);
+  gx.shadowBlur = 0; gx.globalCompositeOperation = "source-atop"; gx.fillStyle = "rgba(0,0,0,.32)";
+  for (let y = -bh / 2; y < bh / 2; y += S * .045) gx.fillRect(-bw, y, 2 * bw, S * .016);
+  pool(g, S * 3.6, S * 1.4, enter * (1 - out));
+  g.scale((2.4 - 1.4 * enter) * (1 + .5 * out), (.12 + .88 * enter) * (1 - .97 * out)); g.globalAlpha = seg(u, 0, .05) * (1 - seg(out, .8, 1));
+  const bands = 11;
+  for (let b = 0; b < bands; b++) {
+    const y0 = -bh / 2 + bh * b / bands, h = bh / bands, off = (hh(q, b) - .5) * 2 * S * .5 * amp * (hh(q + b, 5) > .45 ? 1 : .1);
+    g.drawImage(glitchCv, 0, glitchCv.height * b / bands, glitchCv.width, glitchCv.height / bands, -bw / 2 + off, y0, bw, h + .5);
+  }
+  return S * .7;
+}
+
+function burst(g, u, left, S, W, H, lettersToo = true) {
+  if (u < 0) return S * 1.62;
+  const pop = seg(u, 0, .24), out = eInC(1 - seg(left, 0, .2)), q = Math.floor(u * 12), bg = rgba(new THREE.Color(window.THEMES[THEME].background), 1);
+  const R = Math.hypot(W, H) * .62, la = (.9 * (1 - seg(u, .15, .8)) + .28) * (1 - out) * seg(u, 0, .05);
+  g.fillStyle = rgba(WHITE, la); // speed lines, redrawn twelve times a second
+  for (let i = 0; i < 72; i++) {
+    const a = i / 72 * Math.PI * 2 + (hh(i, q) - .5) * .06, r0 = S * (2.6 + 1.8 * hh(i, q + 7)), w = (.006 + .014 * hh(i, 3));
+    g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * .7); g.lineTo(Math.cos(a - w) * R, Math.sin(a - w) * R); g.lineTo(Math.cos(a + w) * R, Math.sin(a + w) * R); g.fill();
+  }
+  const sc = eOutBack(pop, 2.4) * (1 - out); if (sc <= .001) return S * 1.5;
+  g.rotate(-.1 + .02 * u + .5 * out); g.scale(sc, sc);
+  const pts = []; for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, r = i % 2 ? .66 + .08 * hh(i, 31) : 1 + .12 * hh(i, 32); pts.push([Math.cos(a) * S * 2.45 * r, Math.sin(a) * S * 1.3 * r]); }
+  const star = () => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); };
+  g.save(); g.shadowColor = rgba(ACC, 1); g.shadowBlur = S * .5; star(); g.fillStyle = rgba(ACC, 1); g.fill(); g.restore();
+  g.save(); star(); g.clip(); g.fillStyle = rgba(EMBER, .55); const sp = S * .1; // halftone, heavier toward the lower right
+  for (let y = -S * 1.5; y < S * 1.5; y += sp) for (let x = -S * 2.8; x < S * 2.8; x += sp) { const k = clamp((x / S * .3 + y / S * .5 + .3)); if (k > .05) { g.beginPath(); g.arc(x + (y / sp % 2 ? sp / 2 : 0), y, sp * .48 * k, 0, Math.PI * 2); g.fill(); } }
+  g.restore();
+  star(); g.lineJoin = "round"; g.lineWidth = S * .1; g.strokeStyle = bg; g.stroke(); g.lineWidth = S * .035; g.strokeStyle = rgba(WHITE, 1); g.stroke();
+  if (!lettersToo) return S * 1.62;
+  const L = letters(g, S * .98, true);
+  for (const l of L) { g.save(); g.translate(l.x, 0); glyph(g, l.ch, S * .98, inked(S)); g.restore(); }
+  return S * 1.62;
+}
+const inked = S => ({ depth: 9, dx: S * .012, dy: S * .012, front: EMBER.clone().multiplyScalar(.6), back: new THREE.Color(0, 0, 0), face: [[0, "#ffffff"], [1, rgba(WHITE, 1)]],
+  outline: S * .17, outlineColor: rgba(new THREE.Color(window.THEMES[THEME].background), 1), glow: 0 });
+// both: the letters slam onto the glass one by one, and the last one sets off the burst behind them
+function both(g, u, left, S, W, H) {
+  const lag = .05, fly = .14, go = 5 * lag + fly, out = 1 - seg(left, 0, .26);
+  g.save(); burst(g, u - go, left, S * 1.04, W, H, false); g.restore();
+  const L = letters(g, S * .98, true); let sx = 0, sy = 0;
+  L.forEach((l, i) => { const k = imp(u, i * lag + fly, 20) * S * .06; sx += k * (hh(i, 1) - .5) * 2; sy += k * (hh(i, 2) - .5) * 2; });
+  g.save(); g.translate(sx, sy); g.rotate(-.1 + .02 * Math.max(0, u - go));
+  const ex = 1 + 5 * eInC(out); g.scale(ex, ex); g.globalAlpha = 1 - seg(out, .35, 1);
+  L.forEach((l, i) => {
+    const t0 = i * lag, p = seg(u, t0, t0 + fly); if (p <= 0) return;
+    const sq = imp(u, t0 + fly, 16), s = 4.4 - 3.4 * eInC(p);
+    g.save(); g.translate(l.x, 0);
+    if (p < 1) for (const [gs, ga] of [[1.35, .22], [1.75, .1]]) { g.save(); g.scale(s * gs, s * gs); g.globalAlpha *= ga * p; g.fillStyle = rgba(HOT, 1); g.textAlign = "center"; g.fillText(l.ch, 0, CAP * S * .98); g.restore(); }
+    g.scale(s * (1 + .14 * sq), s * (1 - .2 * sq)); g.globalAlpha *= seg(p, 0, .35);
+    glyph(g, l.ch, S * .98, { ...inked(S), white: .9 * sq }); g.restore();
+  });
+  g.restore();
+  return S * 1.66;
+}
+
+function drawHyper(g, t, W, H) {
+  const st = CFG.style; if (!CFG.words || st === "today" || T.failed) return 0;
+  const [w0, w1] = T.word; if (!(t >= w0 && t <= w1)) return 0;
+  const u = t - w0, left = w1 - t, S = Math.min(H * .17, W / 4.6), cy = H * .43;
+  g.save(); g.translate(W / 2, cy);
+  const subY = ({ slam, stamp, glitch, burst, both })[st](g, u, left, S, W, H);
+  g.restore();
+  const sa = seg(u, .3, .5) * seg(left, .12, .3); // the line under the word: who has the notes
+  if (sa > .003) {
+    const fs = Math.max(13, H * .026), txt = wordEl.lastElementChild.textContent, y = cy + subY + fs * 1.3;
+    g.save(); g.globalAlpha = sa; g.font = `600 ${fs}px "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, monospace`; g.letterSpacing = `${fs * .08}px`;
+    const w = g.measureText(txt).width + fs * 1.6; g.fillStyle = "rgba(0,0,0,.62)"; g.beginPath(); g.roundRect(W / 2 - w / 2, y - fs * .95, w, fs * 1.9, fs * .95); g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = rgba(ACC, .7); g.stroke();
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = window.THEMES[THEME].foreground; g.fillText(txt, W / 2, y + fs * .05); g.restore();
+  }
+  return 1;
+}
+function paintHyper(t) {
+  const W = innerWidth, H = innerHeight, d = devicePixelRatio || 1;
+  if (hyperEl.width !== Math.round(W * d) || hyperEl.height !== Math.round(H * d)) { hyperEl.width = Math.round(W * d); hyperEl.height = Math.round(H * d); }
+  hg.setTransform(1, 0, 0, 1, 0, 0); hg.clearRect(0, 0, hyperEl.width, hyperEl.height); hg.setTransform(d, 0, 0, d, 0, 0);
+  fx.hyper = drawHyper(hg, t, W, H);
 }
 // the card's words, as Sent.qml says them today
 const NEWS = { who: "Claude", n: 3, title: "Where the shed goes" };
@@ -669,10 +858,10 @@ function drawReduced(t) {
   flashEl.style.opacity = t >= REDUCED_END ? 0 : a.toFixed(3);
   flashEl.style.background = `radial-gradient(circle at 88% 5%, ${rgba(WHITE, 1)}, ${rgba(ACC, .6)} 30%, ${rgba(ACC, .15)} 80%)`;
   Object.assign(fx, { a: t >= REDUCED_END ? 0 : a, x: 88, y: 5, white: 0, word: 0, calm: true });
-  wordEl.style.opacity = 0;
+  wordEl.style.opacity = 0; paintHyper(-1);
   const showCard = OUTCOME === "failed" && t >= .15; cardEl.style.opacity = showCard ? 1 : 0; fx.card = showCard ? 1 : 0;
 }
-function drawOff() { drawStill(0, OUTCOME === "failed" ? shared.mapA.value : shared.mapB.value); flashEl.style.opacity = 0; wordEl.style.opacity = 0; fx.a = fx.word = 0; placeCard(1); }
+function drawOff() { drawStill(0, OUTCOME === "failed" ? shared.mapA.value : shared.mapB.value); flashEl.style.opacity = 0; wordEl.style.opacity = 0; paintHyper(-1); fx.a = fx.word = 0; placeCard(1); }
 
 function drawFull(t) {
   const end = t >= T.end;
@@ -839,15 +1028,15 @@ const tune = document.getElementById("tune");
 document.getElementById("tuneb").onclick = () => tune.classList.toggle("open");
 const themeSel = document.getElementById("c-theme");
 for (const name of Object.keys(window.THEMES)) themeSel.add(new Option(name, name));
-const FMT = { swing: v => `${v.toFixed(2)} s`, gap: v => `${v.toFixed(2)} s`, gone: v => `${v.toFixed(2)} s`, rebuild: v => `${v.toFixed(2)} s`, pace: v => `${v.toFixed(2)}×`, tilt: v => `${v}°`, shake: v => `${v.toFixed(2)}×`, sparks: v => `${v.toFixed(2)}×`, flash: v => `${v.toFixed(2)}×` };
+const FMT = { hold: v => `${v.toFixed(2)} s`, swing: v => `${v.toFixed(2)} s`, gap: v => `${v.toFixed(2)} s`, gone: v => `${v.toFixed(2)} s`, rebuild: v => `${v.toFixed(2)} s`, pace: v => `${v.toFixed(2)}×`, tilt: v => `${v}°`, shake: v => `${v.toFixed(2)}×`, sparks: v => `${v.toFixed(2)}×`, flash: v => `${v.toFixed(2)}×` };
 function syncPanel() {
   themeSel.value = THEME; document.getElementById("c-outcome").value = OUTCOME;
-  document.getElementById("c-on").checked = CFG.on; document.getElementById("c-words").checked = CFG.words;
-  for (const k of ["clunks", "strikes", "swing", "gap", "gone", "rebuild", "pace", "tilt", "shake", "sparks", "flash"]) {
+  document.getElementById("c-on").checked = CFG.on; document.getElementById("c-words").checked = CFG.words; document.getElementById("c-style").value = CFG.style;
+  for (const k of ["clunks", "strikes", "swing", "gap", "gone", "rebuild", "pace", "tilt", "shake", "sparks", "flash", "hold"]) {
     const el = document.getElementById("c-" + k); el.value = CFG[k]; el.nextElementSibling.textContent = (FMT[k] || String)(CFG[k]);
   }
   document.getElementById("c-total").textContent = CFG.on ? `the strike runs ${T.end.toFixed(2)} s` : "no strike: the card at once";
-  const toml = Object.entries(CFG).map(([k, v]) => `${k} = ${typeof v === "boolean" ? v : +(+v).toFixed(3)}`).join("\n");
+  const toml = Object.entries(CFG).map(([k, v]) => `${k} = ${typeof v === "boolean" ? v : typeof v === "string" ? JSON.stringify(v) : +(+v).toFixed(3)}`).join("\n");
   document.getElementById("c-toml").textContent = `[strike]\n${toml}`;
   try { localStorage.setItem("strike-settings", JSON.stringify({ cfg: CFG, theme: THEME, outcome: OUTCOME })); } catch (e) { /* no storage: the panel still works for this visit */ }
 }
@@ -870,7 +1059,9 @@ themeSel.onchange = async () => { await setTheme(themeSel.value); syncPanel(); p
 document.getElementById("c-outcome").onchange = e => { OUTCOME = e.target.value; changed(); };
 document.getElementById("c-on").onchange = e => { CFG.on = e.target.checked; changed(); };
 document.getElementById("c-words").onchange = e => { CFG.words = e.target.checked; changed(); };
-for (const k of ["clunks", "strikes", "swing", "gap", "gone", "rebuild", "pace", "tilt", "shake", "sparks", "flash"]) {
+const styleSel = document.getElementById("c-style"); for (const [k, v] of Object.entries(STYLES)) styleSel.add(new Option(v, k));
+styleSel.onchange = () => { CFG.style = styleSel.value; changed(); };
+for (const k of ["clunks", "strikes", "swing", "gap", "gone", "rebuild", "pace", "tilt", "shake", "sparks", "flash", "hold"]) {
   const el = document.getElementById("c-" + k);
   el.oninput = () => { CFG[k] = +el.value; el.nextElementSibling.textContent = (FMT[k] || String)(CFG[k]); applyTimeline(); syncPanel(); seek(Math.min(t, END())); };
   el.onchange = () => play(0);
@@ -909,6 +1100,7 @@ function capture(t) {
     for (const b of [2.4 * vh, 1 * vh]) { fg.shadowBlur = b; fg.shadowColor = "#000"; fg.fillText(wordEl.lastElementChild.textContent, W / 2, top + big * 1.2 + 1.4 * vh + small * .6); }
     fg.restore();
   }
+  if (fx.hyper) drawHyper(fg, t, W, H);
   if (fx.card > .003) { // the card, drawn where the page lays it out
     const r = cardEl.getBoundingClientRect(), cs = getComputedStyle(cardEl), col = getComputedStyle(cardEl).borderTopColor;
     fg.save(); fg.globalAlpha = fx.card;
