@@ -1,0 +1,24 @@
+# Status: strike-port
+
+Grade: 7/10 — a new 3D surface at the moment of sending, hard to see wrong on a screen with no GPU, and costly to undo across QML, settings and tests. Four gates, decided by the agent.
+Stage: 8 build
+Turned out to be: <at the end>
+
+- [x] 1 grade
+- [x] 2 tracer round — Xvfb :197: Qt Quick 3D draws on mesa; a live Qt Quick item works as a texture in a built-in and a custom material (the custom one needs a vertex shader to pass UV0, and flips V). Found Qt Quick 3D was not installed; installed qt6-quick3d with omarchy pkg add.
+- [x] 3 gate: product — decided by the agent 2026-12-17 — plan.md
+- [x] 4 gate: architecture — decided by the agent 2026-12-17 — plan.md
+- [x] 5 gate: program design — decided by the agent 2026-12-17 — plan.md
+- [x] 6 gate: slices — decided by the agent 2026-12-17 — plan.md
+- [x] 7 second opinion — skipped: no Codex reviews and no spending for this work
+- [ ] 8 build
+  - [ ] slice 1 — settings, fallback, the window lies down and the anvil drops
+  - [ ] slice 2 — the glass
+  - [ ] slice 3 — the tools and sparks
+  - [ ] slice 4 — outcomes
+  - [ ] slice 5 — docs, Help, frame time
+- [ ] 9 two reviews
+- [ ] 10 completion brief
+
+## For a fresh session
+Branch strike-port, cut from strike at 06f6f89. Keep it on its branch until the release (2963127) ships; never touch ~/Work/omarchy-hotiron. The player docs/plans/strike/strike.html is the reference for every beat.

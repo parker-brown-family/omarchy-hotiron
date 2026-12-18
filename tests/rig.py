@@ -23,8 +23,11 @@ def owner(n):
 
 
 class Rig:
-    def __init__(self, size="1080x1500", light=False, ground=None):
+    def __init__(self, size="1080x1500", light=False, ground=None, strike=False):
         self.dir = Path(tempfile.mkdtemp(prefix="hotiron-rig-"))
+        # The strike (window/Forge.qml) is off unless a test is about it: the rest are about the card it replaces.
+        (self.dir / "config/hotiron").mkdir(parents=True)
+        (self.dir / "config/hotiron/config.toml").write_text("" if strike else "[strike]\non = false\n")
         for d in ("bin", "run", "pages"):
             (self.dir / d).mkdir(mode=0o700)
         for f in FAKES:

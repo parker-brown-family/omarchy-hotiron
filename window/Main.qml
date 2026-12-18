@@ -105,6 +105,9 @@ Window {
     })
   }
   Component.onCompleted: {
+    // The window's parts go into one item, parts, so the strike can draw them into its glass without drawing itself.
+    var kids = []; for (var i = 0; i < contentItem.children.length; i++) kids.push(contentItem.children[i])
+    kids.forEach(function(c) { if (c !== parts && c !== forge) c.parent = parts })
     profile = storage.instance(); keys.forceActiveFocus()
     request("GET", "hello", null, function(r) { if (!r || !r.address) return tell("Something else used this window's ticket first. Close it and open it again", false); address = r.address; watch() })
   }
@@ -192,10 +195,13 @@ Window {
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
     r.finish(function(whole) { if (!whole) { sending = 0; return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
+      if (forge.item) forge.item.begin()                // the strike starts as the notes go; their answer decides the blows
       act({ do: "send", id: id, state: state }, function(got) {
         if (sending === id) sending = 0
-        if (got.failed || now !== id) return
-        got.title = title; sentInto = into; sent.light(got); keys.forceActiveFocus()
+        if (got.failed || now !== id) { if (win.striking) forge.item.answer(null); return }
+        got.title = title; sentInto = into
+        if (win.striking) forge.item.answer(got)
+        else { sent.light(got); keys.forceActiveFocus() }
       })
     }) })
   }
@@ -273,7 +279,7 @@ Window {
   Shortcut { sequences: ["Ctrl+Z"]; enabled: win.undo > 0 && win.said !== ""; onActivated: win.bringBack() }
   Shortcut { sequences: ["Ctrl+K"]; onActivated: { win.helping = false; win.finding = !win.finding } }
   Shortcut { sequences: ["F1"]; onActivated: { win.finding = false; win.helping = !win.helping } }
-  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible; onActivated: win.page && win.page.unsent > 0 || win.reader && win.reader.focused ? win.send() : win.tell("No new notes to send", true) }
+  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible && !win.striking; onActivated: win.page && win.page.unsent > 0 || win.reader && win.reader.focused ? win.send() : win.tell("No new notes to send", true) }
   Shortcut { sequences: ["Alt+Left"]; onActivated: win.travel(-1) }
   Shortcut { sequences: ["Alt+Right"]; onActivated: win.travel(1) }
   Shortcut { sequences: ["Ctrl+P"]; enabled: win.now > 0; onActivated: win.pin() }
@@ -300,6 +306,7 @@ Window {
     focus: true
     Keys.onPressed: function(e) { tips.hide(null)
       var k = e.key
+      if (win.striking) { if (!e.isAutoRepeat) forge.item.skip(); return }
       if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
       else if (win.helping) { if (k === Qt.Key_Escape) win.helping = false; else if (k === Qt.Key_Down || k === Qt.Key_Up) help.scroll(k === Qt.Key_Down ? 60 : -60) }
       else if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
@@ -537,4 +544,22 @@ Window {
   Tip { id: tips; win: main }
   Find { win: main; visible: win.finding; anchors.fill: parent }
   Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
+  // The strike (Forge.qml): sending, drawn as an anvil and a hammer on the window's glass. It loads only where Qt Quick 3D is
+  // installed and [strike] on is not false in config.toml; otherwise the card above says what happened, as it always has.
+  Item { id: parts; anchors.fill: parent }
+  readonly property bool striking: !!forge.item && forge.item.running
+  Loader {
+    id: forge
+    anchors.fill: parent
+    active: !win.model.strike || win.model.strike.on !== false
+    source: "Forge.qml"
+    asynchronous: true                                            // built while the window is already up
+    onLoaded: { item.win = main; item.stage = parts }
+    Connections {
+      target: forge.item
+      ignoreUnknownSignals: true
+      function onAway() { win.onward(win.now, false) }                   // the next page opens under the broken glass
+      function onDone(n) { var went = !!n && n.state === "delivered"; if (n && !went) sent.light(n); if (went && win.sentInto) win.goIn(); else keys.forceActiveFocus() }
+    }
+  }
 }
