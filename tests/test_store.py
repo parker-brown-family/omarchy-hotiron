@@ -21,6 +21,13 @@ class Stack(unittest.TestCase):
         pages.save_loose(self.page, [{**NOTE, **kw}], [{"nid": "h-price", "title": "Price"}], "price.html", False, True)
         self.s.look(self.s.find(self.page)["id"])
 
+    def test_a_page_added_again_by_another_agent_answers_only_that_agent(self):
+        self.s.add(self.page, who={"agent": "Claude", "session": "s-one", "pane": "98", "window": "1", "pid": 4242, "pid_started": "77"})
+        page = self.s.add(self.page, who={"agent": "Codex", "seat": '{"t3": "thread-9"}'})
+        self.assertEqual({k: page[k] for k in ("agent", "session", "pane", "window", "seat", "pid", "pid_started")},
+                         {"agent": "Codex", "session": "", "pane": "", "window": "", "seat": '{"t3": "thread-9"}', "pid": 0, "pid_started": ""})
+        self.assertEqual(self.s.add(self.page)["agent"], "Codex", "a page added with no one named keeps its agent")
+
     def test_found_by_a_word_inside_the_page(self):
         a = self.s.add(self.page, ask="Pick a price")
         for q in ("forty", "dollar", "pick pri", "price.html"):
@@ -186,6 +193,7 @@ class Sidecar(unittest.TestCase):
         import subprocess, textwrap
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
         env = {**os.environ, "XDG_STATE_HOME": d.name + "/state"}
+        os.environ["XDG_STATE_HOME"] = env["XDG_STATE_HOME"]; Store()  # the stack exists already, as on any machine using it
         page = Path(d.name) / "beds.md"; page.write_text("# Beds\n\nDig the long bed.\n")
         lib = str(Path(__file__).resolve().parents[1] / "lib")
         head = f"import sys; sys.path.insert(0, {lib!r})\nfrom pathlib import Path\nfrom hotiron.store import Store\ns = Store()\n"

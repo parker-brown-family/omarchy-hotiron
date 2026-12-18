@@ -54,6 +54,10 @@ def project_of(path):
     return path.parent.name
 
 
+# Where a page's answers go, as an agent adding it leaves it: every field, empty when that agent doesn't have it.
+WHO = {"agent": "", "session": "", "pane": "", "window": "", "seat": "", "pid": 0, "pid_started": ""}
+
+
 def whoami(env=os.environ):
     """The agent running this command, as far as its own environment says."""
     agent = env.get("HOTIRON_AGENT") or ("Claude" if env.get("CLAUDECODE") else
@@ -237,7 +241,9 @@ class Store:
         if path.suffix.lower() not in pages.HTML | pages.MARKDOWN:
             raise ValueError(f"{path.name}: Hotiron takes HTML and Markdown pages")
         now, page = time.time(), self.find(path)
-        who = {k: v for k, v in (who or {}).items() if v}
+        # Whoever adds a page is where its answers go, all of them: a field the new agent doesn't have is emptied,
+        # so the last agent's window or session can't take the person's next notes.
+        who = {**WHO, **{k: v for k, v in who.items() if v}} if who is not None else {}
         if page is None:
             cur = self.db.execute("insert into pages(path,project,folder,added,changed,status,done) values(?,?,?,?,?,?,?)",
                                   (str(path), project_of(path), str(path.parent), now, now, status, now if status == "done" else None))
