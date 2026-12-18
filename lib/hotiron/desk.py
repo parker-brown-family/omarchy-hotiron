@@ -298,20 +298,24 @@ class Desk:
                     raise ValueError("Your last note hasn't reached the file yet, so nothing was sent. If the page was rewritten, press Ctrl+R first")
                 time.sleep(0.1)
         with self.lock:
-            message, page = self.store.compose(id), self.store.get(id)
-            if not message:
+            message, page, held = self.store.compose(id), self.store.get(id), self.store.held(id)
+            if not message and not held:
                 raise ValueError("Nothing new to send. Ctrl+D marks the page done")
             passed = str((state or {}).get("passed") or "").strip()
-            text = message["text"] + (f"\n{passed}\n" if passed else "")
+            # Answers that never arrived go with this one, first, so "the earlier ones" are ones the agent has.
+            text = "".join(r["text"].rstrip() + "\n\n" for r in held) + (message["text"] if message else "") + (f"\n{passed}\n" if passed else "")
             listening = self.store.listening(id)
-            number = self.store.send(id, text, message["keys"])
+            number = self.store.send(id, text, message["keys"] if message else [])
             self.handing.add(number)
         try:
-            got = self.hand(page, number, text, len(message["keys"]), listening)
+            got = self.hand(page, number, text, len(message["keys"]) if message else len(held), listening)
         finally:
             self.handing.discard(number)
         # Only a send an agent took, or that Terminal Delight holds for it, goes on the page as sent.
         if got["state"] in ("delivered", "waiting"):
+            with self.lock:  # what it carried has gone with it; should it be refused later, it is kept whole
+                for r in held:
+                    self.store.move(r["id"], "held", "delivered", via=f"with {number}")
             word = "sent to" if got["state"] == "delivered" else "queued for"
             why = self.relabel(id, f"{word} {got['who']}, {notes_said(got['n'])}, {when()}")
             if why:

@@ -404,9 +404,12 @@ class Store:
     def queued(self):
         return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest from sends where state='queued'")]
 
+    def held(self, id):
+        """What was sent about this page and never arrived, oldest first."""
+        return [dict(r) for r in self.db.execute("select id,text from sends where page=? and state='held' order by id", (id,))]
+
     def kept(self, id):
-        """What was sent about this page and never arrived."""
-        return "\n".join(r["text"] for r in self.db.execute("select text from sends where page=? and state='held' order by id", (id,)))
+        return "\n".join(r["text"] for r in self.held(id))
 
     # ---- where the person's time went ----
     def attend(self, id, parts):
