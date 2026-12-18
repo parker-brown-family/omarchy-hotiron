@@ -700,12 +700,16 @@ class Settings(unittest.TestCase):
         conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[strike]\non = false\n[later]\nx = 1\n")
         spot = lambda: self.r.pixel(540, 300); plain = spot()
         self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
-        # Sending: the strike's length, then the word, the pace and how long the word stays
+        # Sending: the strike's length, then every [strike] setting in config.toml's order: on, words, style, hold,
+        # clunks, strikes, swing, gap, gone, rebuild, pace, tilt, shake, sparks, flash
+        self.r.key("Down", "Down", "Left"); self.r.until(lambda: "words = false" in conf.read_text(), 6, "no words after the smash")
         self.r.key("Down", "Right"); self.r.until(lambda: 'style = "glow"' in conf.read_text(), 6, "the glowing word")
-        self.r.key("Down", "Right"); self.r.until(lambda: "pace = 1.64" in conf.read_text(), 6, "a faster strike")
-        self.r.key("Return"); self.r.until(lambda: "pace = 1.54" in conf.read_text(), 6, "the pace as tuned")
         self.r.key("Down", "Left"); self.r.until(lambda: "hold = 2.0" in conf.read_text(), 6, "the word for less time")
-        self.assertEqual(conf.read_text(), '# mine\n[strike]\nhold = 2.0\npace = 1.54\nstyle = "glow"\non = false\n[later]\nx = 1\n', "nothing else in the file moves")
+        self.r.key("Down", "Left"); self.r.until(lambda: "clunks = 3" in conf.read_text(), 6, "one clunk fewer")
+        self.r.key(*["Down"] * 6, "Right"); self.r.until(lambda: "pace = 1.64" in conf.read_text(), 6, "a faster strike")
+        self.r.key("Return"); self.r.until(lambda: "pace = 1.54" in conf.read_text(), 6, "the pace as tuned")
+        self.r.key("Down", "Right"); self.r.until(lambda: "tilt = 31" in conf.read_text(), 6, "the window lying further back")
+        self.assertEqual(conf.read_text(), '# mine\n[strike]\ntilt = 31\npace = 1.54\nclunks = 3\nhold = 2.0\nstyle = "glow"\nwords = false\non = false\n[later]\nx = 1\n', "nothing else in the file moves")
         self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
         self.assertEqual(self.r.complaints(), [])
 

@@ -773,6 +773,7 @@ class Desk:
             place = " ".join(filter(None, [side, kept["monitor"] + ",", f"workspace {kept['workspace']}"])) + (f", {size[0]} × {size[1]}" if len(size) == 2 else "")
         tilde = lambda f: str(f).replace(str(Path.home()), "~", 1)
         return {"place": place, "screen": config().get("screen", "tall"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")), "tuned": STRIKE,
+                "ranges": {k: r[1:] for k, r in STRIKE_RANGES.items() if len(r) == 3},
                 "files": {"window": tilde(self.store.home / "window.ini"), "place": tilde(self.store.home / "place.json"), "config": tilde(config_file())}}
 
     # ---- staying current ----

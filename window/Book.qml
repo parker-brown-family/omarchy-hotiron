@@ -25,7 +25,7 @@ Rectangle {
   property string page: "sending"
   property int row: 0          // the lit row on the open page
   property int pick: 0         // the lit result while searching
-  property var info: ({ place: null, screen: "tall", keeps: false, tuned: { pace: 1.54, hold: 2.25 }, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
+  property var info: ({ place: null, screen: "tall", keeps: false, tuned: {}, ranges: {}, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
   property string news: ""
   property bool newsGood: true
   readonly property int strikeAt: Math.max(0, win.strikes.findIndex(function(s) { return s.ms === win.strike }))
@@ -37,18 +37,20 @@ Rectangle {
     return [
       { page: "sending", kind: "strike", name: "Strike", kept: "window.ini", keys: "",
         says: "After a send an agent took, how long the strike plays before the next page that needs you opens. A send nobody took always waits for you." },
-      { page: "sending", kind: "style", name: "The word", kept: "config.toml", keys: "",
-        says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." },
-      { page: "sending", kind: "pace", name: "Strike pace", kept: "config.toml", keys: "",
-        says: "How fast the whole strike plays: 2 is twice as fast, 0.5 half. Enter puts it back as tuned." },
-      { page: "sending", kind: "hold", name: "The word stays", kept: "config.toml", keys: "",
-        says: "How long STRUCK stays on screen at pace 1, in seconds. A faster pace shortens it too. Enter puts it back as tuned." },
+      { page: "sending", kind: "flag", as: "on", name: "The strike plays", kept: "config.toml", keys: "",
+        says: "Off: no anvil and no hammer, only the card saying where your notes went. Enter turns it on or off." },
+      { page: "sending", kind: "flag", as: "words", name: "Words after the smash", kept: "config.toml", keys: "",
+        says: "STRUCK, and who has your notes, once the glass breaks. Off, the strike plays without them. Enter turns them on or off." },
+      { page: "sending", kind: "style", as: "style", name: "The word", kept: "config.toml", keys: "",
+        says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." }]
+      .concat(dials.map(function(d) { return { page: "sending", kind: "dial", as: d[0], name: d[1], says: d[2] + " Enter puts it back as tuned.", kept: "config.toml", keys: "" } }))
+      .concat([
       { page: "reading", kind: "page", name: "Page size", kept: "window.ini", keys: "Ctrl +  –  0", says: "The page itself, bigger or smaller: every page you open. Enter puts it back as made." },
       { page: "reading", kind: "frame", name: "Frame size", kept: "window.ini", keys: "Alt +  –  0", says: "The frame round the page, bigger or smaller. The page keeps its own size. Enter puts it back as made." },
       { page: "window", kind: "place", name: "Place", kept: "place.json", keys: "Ctrl Shift H",
         says: info.place ? "It opens at " + info.place + ", and Super H brings it back there." : "No place kept. Put the window where you want it among your tiles, at the size you want, and keep it here." },
       { page: "window", kind: "screen", name: "Opens on", kept: "config.toml", keys: "",
-        says: "While no place is kept: the upright screen, when you have one, or wherever you are. From the next time it opens." }]
+        says: "While no place is kept: the upright screen, when you have one, or wherever you are. From the next time it opens." }])
       .concat(KeyList.rows.filter(function(k) { return k[0] !== "" }).map(function(k) { return { page: "keys", kind: "key", name: k[0], says: k[1], kept: "", keys: "" } }))
       .concat([["window.ini", "The strike, the page and frame sizes, and how the cards are folded", info.files.window],
                ["place.json", "Where the window opens, kept with Ctrl Shift H", info.files.place],
@@ -58,7 +60,7 @@ Rectangle {
 
   readonly property var pageRows: rows.filter(function(r) { return r.page === root.page })
   readonly property var results: searching
-    ? Fuzzy.find(box.text, rows.map(function(r) { return [r.name, r.says, root.named(r.page), r.keys] })).map(function(h) { return { r: rows[h.index], marks: h.marks } })
+    ? Fuzzy.find(box.text, rows.map(function(r) { return [r.name, r.says, root.named(r.page), r.keys, r.as || ""] })).map(function(h) { return { r: rows[h.index], marks: h.marks } })
     : []
 
   function named(id) { var p = pages.find(function(p) { return p.id === id }); return p ? p.name : "" }
@@ -73,6 +75,25 @@ Rectangle {
     var same = rows.filter(function(r) { return r.page === hit.r.page })
     open(hit.r.page, same.indexOf(hit.r)); box.text = ""
   }
+  // The strike's numbers, in the order config.toml lists them: the key, the row's name, what it does, the step ← → takes,
+  // and how the number is written. The ranges come from the window's settings call, from the same table the strike reads.
+  readonly property var dials: [
+    ["hold", "The word stays", "How long STRUCK stays on screen at pace 1, in seconds. A faster pace shortens it too.", 0.25, " s"],
+    ["clunks", "Anvil clunks", "How many times the anvil lands and bounces before the hammer comes.", 1, ""],
+    ["strikes", "Blows", "How many times the hammer strikes. The last one smashes the glass.", 1, ""],
+    ["swing", "Hammer swing", "How long the hammer takes to come down, in seconds.", 0.02, " s"],
+    ["gap", "Between blows", "The pause between one blow and the next, in seconds.", 0.05, " s"],
+    ["gone", "Broken for", "How long the glass stays broken before the pieces come home, in seconds.", 0.1, " s"],
+    ["rebuild", "Rebuild", "The pieces home, the weld, and the window standing up again, in seconds.", 0.1, " s"],
+    ["pace", "Strike pace", "How fast the whole strike plays: 2 is twice as fast, 0.5 half.", 0.1, "×"],
+    ["tilt", "Tilt", "How far the window lies back before the anvil lands, in degrees.", 5, "°"],
+    ["shake", "Shake", "How hard the window shakes at each blow. 0 keeps it still.", 0.1, ""],
+    ["sparks", "Sparks", "How many sparks fly from each blow. 0 is none.", 0.1, ""],
+    ["flash", "Flash", "How bright the flash is at each blow. 0 is none.", 0.1, ""]]
+  function dial(key) { return dials.find(function(d) { return d[0] === key }) }
+  function shown(key, v) { var d = dial(key); return (d[3] >= 1 ? Math.round(v) : v.toFixed(2)) + d[4] }
+  function range(key) { return (info.ranges || {})[key] || null }
+
   // A row's own change, from ← → or its controls
   function change(r, by) {
     Qt.callLater(hold)
@@ -81,7 +102,8 @@ Rectangle {
     else if (r.kind === "frame") win.frameBy(by)
     else if (r.kind === "screen") screen(by < 0 ? "tall" : "here")
     else if (r.kind === "style") strike("style", by < 0 ? "glitch" : "glow")
-    else if (r.kind === "pace" || r.kind === "hold") { var s = steps[r.kind]; strike(r.kind, Math.max(s[1], Math.min(s[2], Math.round((played(r.kind) + by * s[0]) * 100) / 100))) }
+    else if (r.kind === "flag") strike(r.as, by > 0)
+    else if (r.kind === "dial") { var g = range(r.as); if (g) strike(r.as, Math.max(g[0], Math.min(g[1], Math.round((played(r.as) + by * dial(r.as)[3]) * 100) / 100))) }
   }
   // and its button, from Enter
   function press(r) {
@@ -89,16 +111,25 @@ Rectangle {
     if (r.kind === "page") win.zoom = 1
     else if (r.kind === "frame") win.ui = 1
     else if (r.kind === "place") win.query({ do: "home" }, hear)
-    else if (r.kind === "pace" || r.kind === "hold") strike(r.kind, info.tuned[r.kind])
+    else if (r.kind === "flag") strike(r.as, !played(r.as))
+    else if (r.kind === "dial" && info.tuned[r.as] !== undefined) strike(r.as, info.tuned[r.as])
   }
-  // How the strike plays: what the window was handed, each step, and the range config.toml takes
-  readonly property var steps: ({ pace: [0.1, 0.5, 2], hold: [0.25, 0.5, 3] })
-  function played(key) { var s = win.model.strike || {}; return s[key] === undefined ? (info.tuned[key] === undefined ? "glitch" : info.tuned[key]) : s[key] }
+  // How the strike plays: what the window was handed, or as tuned until it has been
+  function played(key) { var s = win.model.strike || {}; return s[key] !== undefined ? s[key] : info.tuned[key] !== undefined ? info.tuned[key] : key === "style" ? "glitch" : key === "on" || key === "words" ? true : 0 }
   function strike(key, to) { if (played(key) !== to) win.query({ do: "strike", key: key, to: to }, hear) }
   function screen(to) { if (info.screen !== to) win.query({ do: "screen", to: to }, hear) }
   function pct(v) { return Math.round(v * 100) + "%" }
 
   onVisibleChanged: if (visible) { pick = 0; view.contentY = 0 }
+  // The lit row stays in sight as ↑ ↓ move it: the Sending page has more rows than fit
+  function reveal(i) {
+    var it = lines.itemAt(i)
+    if (!it) return
+    if (it.y < view.contentY) view.contentY = Math.max(0, it.y - 8)
+    else if (it.y + it.height > view.contentY + view.height) view.contentY = Math.min(Math.max(0, surface.height - view.height), it.y + it.height + 8 - view.height)
+  }
+  onRowChanged: if (!searching) Qt.callLater(reveal, row)
+  onPickChanged: if (searching) Qt.callLater(reveal, pick)
   MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: win.setting = false; onWheel: {} }
 
   Rectangle {
@@ -187,6 +218,7 @@ Rectangle {
           text: (root.pages.find(function(p) { return p.id === root.page }) || {}).says || "" }
         Item { visible: root.searching; width: 1; height: 8 }
         Repeater {
+          id: lines
           model: root.searching ? root.results : root.pageRows.map(function(r) { return { r: r, marks: null } })
           Line { required property var modelData; required property int index; book: root; item: modelData.r; marks: modelData.marks; at: index
             lit: root.searching ? root.pick === index : root.row === index }
@@ -229,7 +261,7 @@ Rectangle {
         Text { visible: book.searching; anchors.verticalCenter: parent.verticalCenter; text: book.named(line.item.page); color: win.dim; font { family: win.family; pixelSize: 11 } }
       }
       Text { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.StyledText; color: line.item.kind === "key" ? win.ink : win.dim; font { family: win.family; pixelSize: 12 }
-        text: Fuzzy.lit(line.item.says, line.marks ? line.marks[1] : [], win.hot) + (line.item.keys ? "  ·  " + Fuzzy.lit(line.item.keys, line.marks ? line.marks[3] : [], win.hot) : "") + (line.item.kept ? "  ·  kept in " + line.item.kept : "") }
+        text: Fuzzy.lit(line.item.says, line.marks ? line.marks[1] : [], win.hot) + (line.item.keys ? "  ·  " + Fuzzy.lit(line.item.keys, line.marks ? line.marks[3] : [], win.hot) : "") + (line.item.kept ? "  ·  kept in " + line.item.kept : "") + (line.item.as ? " as " + Fuzzy.lit(line.item.as, line.marks ? line.marks[4] : [], win.hot) : "") }
       Text { visible: line.item.kind === "file"; width: parent.width; elide: Text.ElideMiddle; textFormat: Text.PlainText; text: line.item.path || ""; color: win.ink; font { family: win.family; pixelSize: 12 } }
     }
     Row {
@@ -251,14 +283,18 @@ Rectangle {
       Repeater { model: line.item.kind === "style" ? [["glitch", "torn signal", "STRUCK tears in like a bad signal, in the theme's colours."], ["glow", "glow", "The quiet word that glows, with the count of notes under it."]] : []
         Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.played("style") === modelData[0]
           tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.row = line.at; book.strike("style", modelData[0]); Qt.callLater(book.hold) } } }
-      Repeater { model: line.item.kind === "pace" || line.item.kind === "hold" ? [line.item.kind] : []
+      Repeater { model: line.item.kind === "flag" ? [[false, "off"], [true, "on"]] : []
+        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.played(line.item.as) === modelData[0]
+          tip: ({ title: line.item.name + ": " + modelData[1] }); onClicked: { book.row = line.at; book.strike(line.item.as, modelData[0]); Qt.callLater(book.hold) } } }
+      Repeater { model: line.item.kind === "dial" ? [line.item.as] : []
         Row { required property string modelData; spacing: 6
-          readonly property bool isPace: modelData === "pace"
           readonly property real now: book.played(modelData)
-          Pill { win: line.win; label: "–"; enabled: parent.now > book.steps[parent.modelData][1]; tip: ({ title: parent.isPace ? "Slower" : "Shorter" }); onClicked: { book.row = line.at; book.change(line.item, -1) } }
-          Text { anchors.verticalCenter: parent.verticalCenter; width: 52; horizontalAlignment: Text.AlignHCenter; text: parent.isPace ? parent.now.toFixed(2) + "×" : parent.now.toFixed(2) + " s"; color: line.win.ink; font { family: line.win.family; pixelSize: 14; bold: true } }
-          Pill { win: line.win; label: "+"; enabled: parent.now < book.steps[parent.modelData][2]; tip: ({ title: parent.isPace ? "Faster" : "Longer" }); onClicked: { book.row = line.at; book.change(line.item, 1) } }
-          Pill { win: line.win; label: "as tuned"; enabled: Math.abs(parent.now - book.info.tuned[parent.modelData]) > 0.001; tip: ({ title: "As tuned", words: parent.isPace ? "The pace Parker tuned in the workshop." : "As long as Parker tuned it in the workshop." }); onClicked: { book.row = line.at; book.press(line.item) } }
+          readonly property var span: book.range(modelData)
+          readonly property real tuned: book.info.tuned[modelData] === undefined ? now : book.info.tuned[modelData]
+          Pill { win: line.win; label: "–"; enabled: !!parent.span && parent.now > parent.span[0]; tip: ({ title: "Less", words: parent.span ? "Down to " + book.shown(parent.modelData, parent.span[0]) : "" }); onClicked: { book.row = line.at; book.change(line.item, -1) } }
+          Text { anchors.verticalCenter: parent.verticalCenter; width: 60; horizontalAlignment: Text.AlignHCenter; text: book.shown(parent.modelData, parent.now); color: line.win.ink; font { family: line.win.family; pixelSize: 14; bold: true } }
+          Pill { win: line.win; label: "+"; enabled: !!parent.span && parent.now < parent.span[1]; tip: ({ title: "More", words: parent.span ? "Up to " + book.shown(parent.modelData, parent.span[1]) : "" }); onClicked: { book.row = line.at; book.change(line.item, 1) } }
+          Pill { win: line.win; label: "as tuned"; enabled: Math.abs(parent.now - parent.tuned) > 0.001; tip: ({ title: "As tuned", words: "As Parker tuned it in the workshop: " + book.shown(parent.modelData, parent.tuned) + "." }); onClicked: { book.row = line.at; book.press(line.item) } }
         } }
       Repeater { model: line.item.kind === "place" ? [1] : []
         Pill { required property var modelData; win: line.win; strong: line.lit; enabled: book.info.keeps; label: "⏎  Keep it here"

@@ -185,7 +185,7 @@ sparks = 1.55    # 0 to 2
 flash = 1.8      # 0 to 2
 ```
 
-A value out of its range is ignored and the default stands. The word, the pace and how long the word stays are also on the settings card's Sending page (Ctrl ,), which changes only that one line of the file.
+A value out of its range is ignored and the default stands. Every one of these is also on the settings card's Sending page (Ctrl ,), within the same ranges: a switch for `on` and `words`, a choice for `style`, and a stepper with "as tuned" for each number. A change there rewrites only that one line of the file.
 
 ## Removing it
 

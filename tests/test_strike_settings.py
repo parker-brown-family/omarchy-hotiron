@@ -1,9 +1,9 @@
 """The strike's settings come from [strike] in config.toml. A value out of its range, of the wrong kind, or under an unknown key is
 dropped and the default stands, so a slip in the file never makes the strike last a minute or never end."""
-import os, sys, tempfile, unittest
+import os, re, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from hotiron.desk import STRIKE, strike_settings, ground, set_strike
+from hotiron.desk import STRIKE, STRIKE_RANGES, strike_settings, ground, set_strike
 
 
 class Settings(unittest.TestCase):
@@ -32,6 +32,20 @@ class Settings(unittest.TestCase):
             f.write_text("[strike]\nnot = = toml\n")
             with self.assertRaises(ValueError): set_strike("hold", 1)
             self.assertEqual(f.read_text(), "[strike]\nnot = = toml\n")
+
+    def test_the_settings_card_offers_every_setting_the_strike_reads(self):
+        book = (Path(__file__).resolve().parents[1] / "window/Book.qml").read_text()
+        rows = re.findall(r'kind: "(?:flag|style)", as: "(\w+)"', book)
+        dials = re.findall(r'^    \["(\w+)", "[^"]+", "[^"]+", [\d.]+, "[^"]*"\]', book, re.M)
+        self.assertEqual(sorted(rows + dials), sorted(STRIKE_RANGES), "every [strike] key has one row on the card")
+        self.assertEqual(len(STRIKE_RANGES), 15)
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["XDG_CONFIG_HOME"] = d; self.addCleanup(os.environ.pop, "XDG_CONFIG_HOME")
+            f = Path(d) / "hotiron/config.toml"
+            set_strike("tilt", 40); set_strike("words", False); set_strike("shake", 1)
+            self.assertEqual(f.read_text(), "[strike]\nshake = 1.0\nwords = false\ntilt = 40\n")
+            for key, slip in (("tilt", 76), ("clunks", 0), ("words", 0), ("tilt", 2.5)):
+                with self.assertRaises(ValueError, msg=(key, slip)): set_strike(key, slip)
 
     def test_values_in_range_are_kept(self):
         got = strike_settings({"strike": {"strikes": 5, "swing": 0.3, "on": False, "tilt": 0}})
