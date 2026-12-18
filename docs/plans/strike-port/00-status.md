@@ -2,7 +2,7 @@
 
 Grade: 7/10 — a new 3D surface at the moment of sending, hard to see wrong on a screen with no GPU, and costly to undo across QML, settings and tests. Four gates, decided by the agent.
 Stage: 10 completion brief
-Turned out to be: <at the end>
+Turned out to be: 7/10, as graded: the tracer round found Qt Quick 3D missing before anything was built on it.
 
 - [x] 1 grade
 - [x] 2 tracer round — Xvfb :197: Qt Quick 3D draws on mesa; a live Qt Quick item works as a texture in a built-in and a custom material (the custom one needs a vertex shader to pass UV0, and flips V). Found Qt Quick 3D was not installed; installed qt6-quick3d with omarchy pkg add.
@@ -15,8 +15,8 @@ Turned out to be: <at the end>
   - [x] slices 1–4 — settings, fallback, glass, tools, sparks, outcomes — 6ecc1ce
   - [x] slice 5 — docs, Help, setup, status line; the strike starts on the key and runs on the wall clock; shaders warmed at start
 - [x] 9 two reviews — by the agent, in the completion brief
-- [ ] 10 completion brief
-- [ ] 10 completion brief
+- [x] 10 completion brief — done.html
+- [x] 10 completion brief — done.html
 
 ## Decided while building (for the completion brief)
 - Queued and "no word yet" get no blow: the window stands back up and today's card shows. The workshop held the hammer up until delivery; the window does not hear about the delivery later, so it cannot wait for it.
