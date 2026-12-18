@@ -19,7 +19,7 @@ Item {
   property bool running: false
   property bool waiting: false              // sent, and no answer yet: the hammer waits over the iron
   property bool skipped: false
-  readonly property var cfg: win.model.strike || ({})
+  readonly property var cfg: (win && win.model && win.model.strike) || ({})
   readonly property bool failed: !!tl && tl.cold
   property bool gone: false                 // the next page has been asked for
   signal away()                             // the glass is gone: open the next page under it
@@ -28,7 +28,8 @@ Item {
   visible: running && !skipped || warming
   // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
   // small and out of sight, soon after the window opens, and the first send starts at once.
-  Timer { interval: 1500; running: true; onTriggered: if (!root.running) { root.tl = root.timeline("good", 0); root.build(); root.warming = true; root.draw(1.7); cool.start() } }
+  // Counted from when the window hands itself over, which a busy machine can delay past the time below.
+  Timer { interval: 1500; running: !!root.win && !!root.stage; onTriggered: if (!root.running) { root.tl = root.timeline("good", 0); root.build(); root.warming = true; root.draw(1.7); cool.start() } }
   Timer { id: cool; interval: 400; onTriggered: { root.warming = false; if (!root.running) root.tl = null } }
   focus: running
 
