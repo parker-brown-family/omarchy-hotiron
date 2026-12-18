@@ -331,6 +331,14 @@ addEventListener('click', e => {
   if (!/^(auto|default|text|)$/.test(own.get(el) ?? getComputedStyle(el).cursor) || String(getSelection()) || (isDrawing(el) && !/^(auto|default|text|zoom-in)$/.test(getComputedStyle(e.target).cursor))) return;  // the page does something of its own with it
   zoom(el);
 });
+// A film pressed on its picture plays, and plays aloud. Pages often mute their films, and the sound button is small.
+// Pressed while it already plays aloud, the press is the film's own, to pause it. Its control bar keeps its presses.
+addEventListener('click', e => {
+  const v = e.composedPath()[0];
+  if (!e.isTrusted || e.button !== 0 || !(v instanceof HTMLVideoElement) || onControls(v, e) || (pulled && pulled.gone)) return;
+  if (!v.paused && !v.ended && !v.muted && v.volume) return;
+  setTimeout(() => { v.muted = false; if (!v.volume) v.volume = 1; if (v.paused || v.ended) v.play().catch(() => {}); });  // after the page's own handlers and the film's
+}, true);
 
 // The two small buttons on whatever the pointer is over: everything can be dragged by one, a drawing grows by the other.
 for (const what of ['pointerover', 'pointermove']) addEventListener(what, e => {

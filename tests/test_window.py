@@ -179,6 +179,23 @@ class Window(unittest.TestCase):
         time.sleep(.5); self.assertTrue(js("document.hasFocus()"), "Esc out of the whole screen stays on the page")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_a_film_clicked_plays_aloud_though_the_page_muted_it(self):
+        d = self.r.dir / "pages"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=30:s=640x360:r=25", "-f", "lavfi", "-i", "sine=d=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", d / "film.mp4"], check=True)
+        page = self.r.page("films.html", PLAIN + "<video id=a muted loop preload=auto src=film.mp4 style='width:60%'></video>"
+                           "<video id=b controls muted autoplay loop preload=auto src=film.mp4 style='width:60%;display:block;margin-top:40px'></video>")
+        self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        js = lambda code: self.r.js(code, page.name)
+        state = lambda v: js(f"(v=>[v.paused,v.muted])(document.querySelector('#{v}'))")
+        self.r.until(lambda: js("document.querySelector('#a').readyState >= 2 && !document.querySelector('#b').paused"), 10, "both films ready, the second playing muted")
+        self.r.click(*self.r.where("#a", page.name))
+        self.r.until(lambda: state("a") == [False, False], 3, "the film with no controls playing aloud")
+        self.r.click(*self.r.where("#b", page.name))
+        self.r.until(lambda: state("b") == [False, False], 3, "the muted film that was playing now playing aloud")
+        time.sleep(.5); self.r.click(*self.r.where("#b", page.name))
+        self.r.until(lambda: state("b") == [True, False], 3, "clicked again while it plays aloud, it pauses")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_slow_to_draw_still_shows_the_note_box_and_lets_the_passage_go(self):
         # A heavy page can hold the animation clock still for minutes. Here it is held all but still on purpose.
         page = self.r.page("kit.html", (PAGES / "kit.html").read_text())

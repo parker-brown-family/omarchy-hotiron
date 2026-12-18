@@ -39,6 +39,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | Drag the agent button onto a project's name, or onto **HOTIRON** | A new agent in that project, or in Hotiron itself, ready for you to type |
 | Click a picture, or **Z** | It fills the window. Again, and it goes back. F11 gives it the whole screen |
 | **,** **.** | The picture or film before or after this one on the page, round and round. With none open, **.** opens the first and **,** the last. **Esc** puts it back |
+| Click a film | It plays with its sound on, even when the page muted it. Clicked while it plays aloud, it pauses |
 | Drag a picture, a film or a sound | Into any other program: a folder, a chat, a post in your browser |
 | **Space** on the cards, **Ctrl+D** anywhere | Done with this page |
 | **Esc**, **Enter** | From the page to the cards, and back in |
