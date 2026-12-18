@@ -558,7 +558,7 @@ class Strike(unittest.TestCase):
     def up(self, page):
         Window.up(self, page)
 
-    def ready(self, strike, listen=True):
+    def ready(self, strike, listen=True, wait=True):
         home = self.r.dir / "state/hotiron"; home.mkdir(parents=True, exist_ok=True)
         (home / "window.ini").write_text(f"[General]\nstrike={strike}\n")
         older, page = self.r.page("older.html", PLAIN.replace("Seeds", "Older")), self.r.page("seeds.html", PLAIN)
@@ -567,8 +567,18 @@ class Strike(unittest.TestCase):
         if agent: self.addCleanup(agent.wait); self.addCleanup(agent.kill)
         else: self.r.cli("add", page)
         time.sleep(1); self.r.start("open", page); self.up(page)
-        Window.note(self, page, "p", "Peas first"); self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file")
+        Window.note(self, page, "p", "Peas first")
+        if wait: self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file")
         return older, page, agent
+
+    def test_a_send_straight_after_a_note_still_sends_it(self):
+        # Ctrl+Enter then Ctrl+Shift+Enter at once: the window's count of unsent notes hasn't caught up with
+        # the page's own save yet, and that must not stop the send. The desk waits for the file itself.
+        older, page, agent = self.ready(0, wait=False)
+        self.r.key("ctrl+shift+Return")
+        out, _ = agent.communicate(timeout=10); self.assertIn("Peas first", out)
+        self.r.until(lambda: self.on(older), 6, "the next page that needs you")
+        self.assertEqual(self.r.complaints(), [])
 
     def on(self, page):
         return self.r.js("document.visibilityState", page.name) == "visible"

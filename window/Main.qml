@@ -292,7 +292,9 @@ Window {
   Shortcut { sequences: ["Ctrl+K"]; onActivated: { win.helping = false; win.finding = !win.finding } }
   Shortcut { sequences: ["F1"]; onActivated: { win.finding = win.setting = false; win.helping = !win.helping } }
   Shortcut { sequences: ["Ctrl+,"]; onActivated: { win.finding = win.helping = false; win.setting = !win.setting } }
-  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible; onActivated: win.page && win.page.unsent > 0 || win.reader && win.reader.focused ? win.send() : win.tell("No new notes to send", true) }
+  // The count of unsent notes trails the page's own save by a moment, so a send right after a note is never refused
+  // on it: the desk waits for the file to hold what is on screen, and says itself when there is nothing new.
+  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible; onActivated: win.page && win.reader ? win.send() : win.tell("No new notes to send", true) }
   Shortcut { sequences: ["Alt+Left"]; onActivated: win.travel(-1) }
   Shortcut { sequences: ["Alt+Right"]; onActivated: win.travel(1) }
   Shortcut { sequences: ["Ctrl+P"]; enabled: win.now > 0; onActivated: win.pin() }
