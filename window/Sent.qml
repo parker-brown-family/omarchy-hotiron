@@ -50,7 +50,7 @@ Item {
       Row {
         spacing: 10
         Pill { win: root.win; visible: !!root.news && !!root.news.can_go; strong: true; label: "⏎  Go to the agent"; tip: ({ title: "Go to the agent", words: "Brings its window and pane to the front, so you can watch it start on your notes.", keys: "Enter" }); onClicked: root.go() }
-        Pill { win: root.win; label: "Esc  Stay here"; tip: root.good ? { title: "Stay here", words: "Back to this page instead of the next one. It stays with the agent.", keys: "Esc" } : { title: "Back to the page", words: "Your notes are on the clipboard. The page stays open.", keys: "Esc" }; onClicked: root.stay() }
+        Pill { win: root.win; label: "Esc  Stay here"; tip: root.good ? { title: "Stay here", words: "Back to this page instead of the next one. It stays in flight.", keys: "Esc" } : { title: "Back to the page", words: "Your notes are on the clipboard. The page stays open.", keys: "Esc" }; onClicked: root.stay() }
       }
       Text { visible: root.good; text: "Next, the page that needs you most"; color: win.dim; font { family: win.family; pixelSize: 11 } }
     }

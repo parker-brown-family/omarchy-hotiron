@@ -95,6 +95,36 @@ def strike_settings(conf):
     return got
 
 
+def set_strike(key, to):
+    """One setting of the strike, from the settings card. Only its one line in config.toml's [strike] changes, or is added."""
+    r = STRIKE_RANGES.get(key)
+    if r is None or isinstance(to, bool) != isinstance(r[0], bool) or strike_settings({"strike": {key: to}})[key] != to:
+        raise ValueError("The strike has no such setting")
+    to = round(float(to), 2) if isinstance(r[0], float) else type(r[0])(to)
+    value = ("true" if to else "false") if isinstance(to, bool) else f'"{to}"' if isinstance(to, str) else repr(to)
+    f = config_file()
+    text = f.read_text() if f.exists() else ""
+    line = f"{key} = {value}"
+    head = re.search(r'(?m)^[ \t]*\[strike\][ \t]*(#.*)?$', text)
+    if head:
+        rest = re.search(r'(?m)^[ \t]*\[', text[head.end():])
+        stop = head.end() + rest.start() if rest else len(text)
+        body, have = text[head.end():stop], re.compile(rf'(?m)^[ \t]*{key}[ \t]*=.*$')
+        body = have.sub(line, body, count=1) if have.search(body) else "\n" + line + body
+        new = text[:head.end()] + body + text[stop:]
+    else:
+        new = text + ("\n" if text and not text.endswith("\n") else "") + ("\n" if text else "") + "[strike]\n" + line + "\n"
+    try:
+        if tomllib.loads(new).get("strike", {}).get(key) != to:
+            raise ValueError
+    except (tomllib.TOMLDecodeError, ValueError, AttributeError):
+        raise ValueError(f"{f} can't be read as settings, so it was left as it is")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f".{f.name}.{os.getpid()}")
+    tmp.write_text(new)
+    os.replace(tmp, f)
+
+
 def ground():
     """The Omarchy wallpaper the strike shows behind the glass, when it is a picture."""
     home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
@@ -686,6 +716,10 @@ class Desk:
         elif do == "screen":
             set_screen(a.get("to"))
             return {**self.settings(), "said": "Next time it opens " + ("on the upright screen, when there is one" if a["to"] == "tall" else "where you are") + ", until you keep a place", "good": True}
+        elif do == "strike":
+            set_strike(a.get("key"), a.get("to"))
+            self.bump()  # the strike's settings travel in the model, so the next send plays them
+            return {**self.settings(), "said": "", "good": True}
         elif do == "hands":
             return self.hands()
         elif do == "hands-off":
@@ -738,7 +772,8 @@ class Desk:
             side, size = home.SAID.get(kept.get("side")), kept.get("size") or []
             place = " ".join(filter(None, [side, kept["monitor"] + ",", f"workspace {kept['workspace']}"])) + (f", {size[0]} × {size[1]}" if len(size) == 2 else "")
         tilde = lambda f: str(f).replace(str(Path.home()), "~", 1)
-        return {"place": place, "screen": config().get("screen", "tall"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")),
+        return {"place": place, "screen": config().get("screen", "tall"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")), "tuned": STRIKE,
+                "ranges": {k: r[1:] for k, r in STRIKE_RANGES.items() if len(r) == 3},
                 "files": {"window": tilde(self.store.home / "window.ini"), "place": tilde(self.store.home / "place.json"), "config": tilde(config_file())}}
 
     # ---- staying current ----
