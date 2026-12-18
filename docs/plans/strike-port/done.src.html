@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><title>Sending strikes the window</title><!-- briefing: {"id": "strike-port", "purpose": "summary", "derives_from": ["../strike/workshop-2.html"]} --><!--BRIEF:head-->
+<style>
+/* This brief's own figures and notes. The house look arrives through BRIEF:head, and it
+   already sizes a drawing: figure svg { display: block; width: 100%; height: auto }. Scope any
+   SVG rule of your own to figure svg; a bare svg { } also resizes the page's own controls. */
+.small{font-size:13px;color:var(--dim)}
+figure video{width:100%;aspect-ratio:16/10;border-radius:12px;display:block;background:#08090d}
+.trio{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.trio figure{margin:0}
+.trio img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;display:block}
+.trio figcaption{font-size:14px}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.calls figure{margin:0}
+.calls p{margin:.3em 0;font-size:15px}
+.calls .else{color:var(--dim);font-size:14px}
+.read{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.read .tile b{display:block;font-size:28px;color:var(--fgb)}
+</style></head><body>
+<!--brief-content-->
+<header class="top"><div class="wrap"><div class="last-time-strip" id="last-time" data-brief-anchor="last-time"><button class="last-time" type="button" data-dlg="d-last-time"><b>Last time</b> 1 note · you said send it, so it is in the window, on its own branch</button></div>
+<dialog id="d-last-time"><div class="dlg-head"><h3>Last time</h3><button class="x" type="button" data-close aria-label="Close">✕</button></div><div class="dlg-body"><table><thead><tr><th>Where</th><th>You said</th><th>What came of it</th></tr></thead><tbody><tr><td><a href="../strike/workshop-2.html#sec-play">01 Play it, and tune it</a></td><td>Perfect, send it.</td><td>Built in the window itself, with both films below. On its own branch until the release ships.</td></tr><tr><td>Outside the notes</td><td>The release pane: keep it on its branch until the release ships.</td><td>Kept on <code>strike-port</code>; the release point is untouched.</td></tr></tbody></table></div></dialog>
+<div class="eyebrow">Briefing · summary · HTML</div><div class="opening" id="top" data-brief-anchor="top"><h1>Sending strikes the window</h1> <p class="lede">Pressing send now strikes the real Hotiron window: it lies down, the anvil drops, the hammer strikes, the glass shatters into your wallpaper and welds back as your next page. Notes that did not go get one dull blow on cold iron and the red card. Two films below show it in the window.</p></div><nav class="sections"></nav></div></header>
+<main class="wrap">
+<section class="pane"><h2 id="sec-film" data-brief-anchor="sec-film"><span class="n">01</span> In the window</h2>
+<p>Both films are the real Hotiron window, filmed on the hidden test screen in Ghostwire's colours, with a real send to a stand-in agent. That screen has no graphics card, so it draws everything on the processor at about 16 frames a second, and the films stutter where your machine will not.</p>
+<figure id="fig-delivered" data-brief-anchor="fig-delivered"><span class="lbl">01 · a delivered send</span>
+<video src="media/window-delivered.mp4" controls loop muted playsinline preload="auto"></video>
+<figcaption><b>The key starts it; the agent's answer decides the blows; it ends on your next page.</b></figcaption>
+<p class="small">The window lies down, the anvil drops, the iron comes, the hammer strikes three times, the glass shatters into the wallpaper, "STRUCK" stands in the void, and the pieces weld back as the next page. 3.8 seconds from the key.</p></figure>
+<div class="trio">
+<figure id="fig-iron" data-brief-anchor="fig-iron"><span class="lbl">02 · the iron on the anvil</span><img src="media/d-2.0.jpg" alt="The tilted window with a teal anvil and a glowing iron bar"><figcaption>The anvil is the workshop's outline, tinted toward the theme.</figcaption></figure>
+<figure id="fig-struck" data-brief-anchor="fig-struck"><span class="lbl">03 · the smash</span><img src="media/d-3.3.jpg" alt="Glass pieces with glowing edges and the word STRUCK"><figcaption>103 pieces of the real window, lit along their broken edges.</figcaption></figure>
+<figure id="fig-weld" data-brief-anchor="fig-weld"><span class="lbl">04 · the weld</span><img src="media/d-4.2.jpg" alt="The next page welded back with glowing seams"><figcaption>The next page, live, welding shut.</figcaption></figure>
+</div>
+<figure id="fig-failed" data-brief-anchor="fig-failed"><span class="lbl">05 · notes that did not go</span>
+<video src="media/window-not-delivered.mp4" controls loop muted playsinline preload="metadata"></video>
+<figcaption><b>Cold iron, red cracks, one dull blow, and the window stands back up on the same page under today's red card.</b></figcaption>
+<p class="small">About 2.7 seconds, then the card exactly as it was, with your notes on the clipboard.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-how" data-brief-anchor="sec-how"><span class="n">02</span> How it works</h2>
+<p>The strike is drawn in the window itself with Qt Quick 3D, from the same numbers and the same break pattern as the workshop player. At the key, the window takes a still picture of itself for the glass; the pieces come home carrying a live picture of the next page. No web page is involved, so a page still cannot reach the window.</p>
+<figure id="fig-flow" data-brief-anchor="fig-flow"><span class="lbl">06 · from the key to the end</span>
+<svg viewBox="0 0 720 230" role="img" aria-label="The key starts the strike; the send's answer splits into three endings: delivered, not delivered, queued">
+<g font-size="14" class="ink">
+<rect class="box struct" x="10" y="85" width="140" height="60" rx="10"/><text x="80" y="111" text-anchor="middle">Ctrl Shift Enter</text><text x="80" y="131" text-anchor="middle" font-size="12">the strike starts</text>
+<path class="wire" d="M150 115 H210" fill="none"/>
+<rect class="box struct" x="210" y="85" width="170" height="60" rx="10"/><text x="295" y="111" text-anchor="middle">anvil, iron, hammer</text><text x="295" y="131" text-anchor="middle" font-size="12">waits for the answer</text>
+<path class="wire" d="M380 115 C420 115 420 35 460 35" fill="none"/><path class="wire" d="M380 115 H460" fill="none"/><path class="wire" d="M380 115 C420 115 420 195 460 195" fill="none"/>
+<rect class="box struct" x="460" y="10" width="250" height="50" rx="10"/><text x="585" y="31" text-anchor="middle">delivered: three blows, smash</text><text x="585" y="49" text-anchor="middle" font-size="12">welds back as the next page</text>
+<rect class="box struct" x="460" y="90" width="250" height="50" rx="10"/><text x="585" y="111" text-anchor="middle">not delivered: one dull blow</text><text x="585" y="129" text-anchor="middle" font-size="12">same page, red card</text>
+<rect class="box struct" x="460" y="170" width="250" height="50" rx="10"/><text x="585" y="191" text-anchor="middle">queued, or no word: no blow</text><text x="585" y="209" text-anchor="middle" font-size="12">same page, today's card</text>
+</g></svg>
+<figcaption><b>One beginning, three endings, and any key or click skips to whichever ending it is.</b></figcaption>
+<p class="small">The code: <a href="../../../window/Forge.qml">window/Forge.qml</a>, its shaders in <a href="../../../window/forge/">window/forge/</a>, and the hand-off in <a href="../../../window/Main.qml">window/Main.qml</a>. Settings are <code>[strike]</code> in <code>~/.config/hotiron/config.toml</code>, listed in the <a href="../../../README.md">README</a>; <code>on = false</code> gives the card alone.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-calls" data-brief-anchor="sec-calls"><span class="n">03</span> Decisions I made</h2>
+<p>You handed me the gates, so I decided each and wrote it down in <a href="plan.md">plan.md</a>. These are the ones you might overturn.</p>
+<div class="calls">
+<figure id="call-quick3d" data-brief-anchor="call-quick3d"><span class="lbl">call · Qt Quick 3D, installed here</span><p>It was not installed: only its spatial-audio part, from another package, sat in that folder. I installed <code>qt6-quick3d</code> (21.6 MB) with <code>omarchy pkg add</code>. Setup now offers it like the page engine. Without it the window shows today's card.</p><p class="else">Undo: <code>omarchy pkg remove qt6-quick3d</code>.</p></figure>
+<figure id="call-start" data-brief-anchor="call-start"><span class="lbl">call · It starts on the key</span><p>The answer takes a moment (0.6 s here), so the window lies down and the anvil lands at once, and the hammer waits over the iron until the answer says which blows to strike.</p><p class="else">Instead: wait for the answer, then play. That left a second of "Sending" first.</p></figure>
+<figure id="call-queued" data-brief-anchor="call-queued"><span class="lbl">call · Queued notes get no blow</span><p>The workshop held the hammer up until queued notes went in. The window is never told when that happens, so it cannot wait; the window stands back up and today's IN THE FIRE card shows.</p><p class="else">Instead: one soft blow, or the full strike, for queued notes.</p></figure>
+<figure id="call-keys" data-brief-anchor="call-keys"><span class="lbl">call · Any key skips</span><p>During the strike every key and click goes to the end. Enter no longer means "go to the agent" there; Ctrl+G still does.</p><p class="else">Instead: Enter skips and goes to the agent.</p></figure>
+<figure id="call-motion" data-brief-anchor="call-motion"><span class="lbl">call · No reduced-motion switch yet</span><p>The window has no way to hear that you asked for less motion, so <code>on = false</code> is that switch for now.</p><p class="else">Instead: read a desktop setting, if Omarchy gains one.</p></figure>
+</div>
+</section>
+
+<section class="pane"><h2 id="sec-proof" data-brief-anchor="sec-proof"><span class="n">04</span> What was proven</h2>
+<figure id="fig-proof" data-brief-anchor="fig-proof"><span class="lbl">07 · the checks</span>
+<div class="read">
+<div class="tile"><b>94 of 94</b>tests pass, on a hidden screen with the real window</div>
+<div class="tile"><b>3 + 5</b>new tests: a delivery, a skip and a failed send in the window; the settings file</div>
+<div class="tile"><b>2 of 3</b>window tests fail with the strike turned off, as they should; the third guards that the red card survives</div>
+<div class="tile"><b>3.85 s</b>from the key to the end of a delivered strike, against 3.8 planned</div>
+</div>
+<figcaption><b>The notes still go exactly once, and only the person's key starts anything.</b></figcaption>
+<p class="small">The tests: <a href="../../../tests/test_strike_window.py">test_strike_window.py</a> and <a href="../../../tests/test_strike_settings.py">test_strike_settings.py</a>. A security read found no new way in: the strike starts only inside the window's own send, reads no page, and takes the wallpaper path from the window's side, only when it is a picture. Settings out of range are dropped, so a slip in the file cannot make it last a minute.</p></figure>
+</section>
+
+<section class="pane"><h2 id="sec-doubts" data-brief-anchor="sec-doubts"><span class="n">05</span> What I doubt</h2>
+<ul>
+<li><b>How fast it is on your graphics card.</b> The hidden screen has none, and I may not open a window on your desktop to measure. On the processor it runs at about 16 frames a second with 3 ms of script a frame; on your card it should be smooth, but that is a guess until you send once.</li>
+<li><b>The first send after opening the window.</b> The shaders are drawn once, small and out of sight, 1.5 seconds after the window opens. Send faster than that and the first frame may stall.</li>
+<li><b>The look of the props.</b> The anvil is the workshop's outline, but the sparks are round sprites, not streaks, and the tongs are plain rods.</li>
+<li><b>One test was flaky once.</b> The clipboard test failed in one full run and passed three times alone; the strike is not loaded in that test.</li>
+</ul>
+</section>
+
+<section class="pane"><h2 id="sec-next" data-brief-anchor="sec-next"><span class="n">06</span> Next</h2>
+<p>It sits on its own branch, <code>strike-port</code>, until the release under review ships; then it is the first thing merged, by the release pane, not me. Once it is in your window, send one page: that first send is the real test of speed. Note anything that should change on this page and it comes back to me.</p>
+<p class="small">The grade was 7 out of 10 and that held: the tracer round found the missing package before anything was built on it.</p>
+</section>
+<footer><p>Primary artifact: this brief. Evidence notes, feedback maps and source are supporting links.</p></footer></main>
+<!-- Names: every label the prose uses (seed 12, block K, C12, an update), each with what it points to. Its mentions get a
+     dotted underline and a hover card. check lists labels still without one in names_undefined. reference/names.md -->
+<script type="application/json" id="brief-names">[]</script>
+<!--/brief-content-->
+<!--BRIEF:notes--></body></html>

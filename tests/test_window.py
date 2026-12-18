@@ -659,7 +659,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.r.complaints(), [])
 
     def test_the_settings_book_turns_its_pages_finds_a_setting_and_keeps_each_where_it_was_kept(self):
-        conf = self.r.dir / "config/hotiron/config.toml"; conf.parent.mkdir(parents=True); conf.write_text("# mine\n[later]\nx = 1\n")
+        conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[later]\nx = 1\n[strike]\non = false\n")  # the rig keeps the 3D strike off
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
         spot = lambda: self.r.pixel(540, 300); plain = spot()
         self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
@@ -672,7 +672,7 @@ class Settings(unittest.TestCase):
         # a search goes to the row it found, on its own page
         self.r.type("opns on"); time.sleep(.4); self.r.key("Return"); time.sleep(.4); self.r.key("Right")
         self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the screen in config.toml")
-        self.assertEqual(conf.read_text(), 'screen = "here"\n# mine\n[later]\nx = 1\n', "nothing else in the file moves")
+        self.assertEqual(conf.read_text(), 'screen = "here"\n# mine\n[later]\nx = 1\n[strike]\non = false\n', "nothing else in the file moves")
         self.r.key("Left"); self.r.until(lambda: conf.read_text().startswith('screen = "tall"\n# mine'), 5, "and back")
         # a click on the spine turns to that page; the strike is on the first
         self.r.click(95, 117); self.r.key("Right"); self.r.until(lambda: "strike=3000" in ini(), 6, "the strike, on the page the spine turned to")

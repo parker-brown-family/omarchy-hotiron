@@ -68,6 +68,42 @@ def notes_said(n):
     return f"{n} note" + ("" if n == 1 else "s")
 
 
+# The strike played when notes are sent, as workshopped in docs/plans/strike. Each key: (default, low, high).
+STRIKE_RANGES = {"on": (True,), "words": (True,), "clunks": (4, 1, 4), "strikes": (3, 1, 5), "swing": (0.16, 0.06, 0.4), "gap": (0.36, 0.2, 0.9),
+                 "gone": (0.47, 0.15, 1.5), "rebuild": (1.35, 0.5, 2.5), "pace": (1.0, 0.5, 2.0), "tilt": (56, 0, 75), "shake": (1.0, 0, 2),
+                 "sparks": (1.0, 0, 2), "flash": (1.0, 0, 2)}
+STRIKE = {k: r[0] for k, r in STRIKE_RANGES.items()}
+
+
+def strike_settings(conf):
+    """[strike] from config.toml. A value of the wrong kind or out of range is dropped, and its default stands."""
+    got, raw = dict(STRIKE), conf.get("strike")
+    if not isinstance(raw, dict):
+        return got
+    for k, v in raw.items():
+        r = STRIKE_RANGES.get(k)
+        if r is None or isinstance(v, bool) != isinstance(r[0], bool):
+            continue
+        if isinstance(v, bool):
+            got[k] = v
+        elif isinstance(v, (int, float)) and (isinstance(r[0], float) or float(v).is_integer()) and r[1] <= v <= r[2]:
+            got[k] = type(r[0])(v)
+    return got
+
+
+def ground():
+    """The Omarchy wallpaper the strike shows behind the glass, when it is a picture."""
+    home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    for f in (home / "omarchy/current/background", Path.home() / ".config/omarchy/current/background"):
+        try:
+            p = f.resolve(strict=True)
+        except OSError:
+            continue
+        if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            return str(p)
+    return None
+
+
 def theme_file():
     home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     for f in (home / "omarchy/current/theme/colors.toml", Path.home() / ".config/omarchy/current/theme/colors.toml"):
@@ -174,7 +210,8 @@ class Desk:
     def model(self):
         with self.lock:
             return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.asks_delight(self.store.listing(k, most=m)) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
-                    "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time(), "fetched": self.fetched}
+                    "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time(), "fetched": self.fetched,
+                    "strike": strike_settings(config()), "ground": ground()}
 
     def wait(self, since):
         end = time.time() + 25

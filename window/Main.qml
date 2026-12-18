@@ -113,6 +113,9 @@ Window {
     })
   }
   Component.onCompleted: {
+    // The window's parts go into one item, parts, so the strike can draw them into its glass without drawing itself.
+    var kids = []; for (var i = 0; i < contentItem.children.length; i++) kids.push(contentItem.children[i])
+    kids.forEach(function(c) { if (c !== parts && c !== forge) c.parent = parts })
     profile = storage.instance(); keys.forceActiveFocus()
     request("GET", "hello", null, function(r) { if (!r || !r.address) Qt.exit(4); else { address = r.address; watch() } })  // no address: nothing here could work, so the next open starts afresh
   }
@@ -201,24 +204,28 @@ Window {
     sending = id
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
-    r.finish(function(whole) { if (!whole) { sending = 0; return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
+    if (forge.item) forge.item.begin()                  // the strike starts on the key; the answer to the send decides the blows
+    r.finish(function(whole) { if (!whole) { sending = 0; if (win.striking) forge.item.answer(null); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
       act({ do: "send", id: id, state: state }, function(got) {
         if (sending === id) sending = 0
-        if (got.failed || now !== id) return
+        if (got.failed || now !== id) { if (win.striking) forge.item.answer(null); return }
         got.title = title; sentInto = into
         if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
-        // Taken: the page is with the agent, and the next one that needs you comes up after the strike, or at once.
-        if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
+        // The 3D strike, where it is installed, decides the blows from the answer. Without it, the card: taken, the page
+        // is with the agent, and the next one that needs you comes up after the card's strike, or at once.
+        if (win.striking) forge.item.answer(got)
+        else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
         else { sent.light(got); keys.forceActiveFocus() }
       })
     }) })
   }
   property int wasAt: 0
   property bool sentInto: false
-  function closeSent() {
-    var id = now; sent.out()
+  function closeSent() { sent.out(); moveOn(sentInto) }
+  function moveOn(into) {
+    var id = now
     if (pile !== "new") { pile = "new"; project = ""; wasAt = 0 }  // sent from another pile: the next is still the one that needs you most
-    onward(id, sentInto)
+    onward(id, into)
   }
   function goToAgent() { var id = now; act({ do: "go", id: id }, function() {}); closeSent() }
   // ---- a picture, a film or a sound, out of its page ----
@@ -294,7 +301,7 @@ Window {
   Shortcut { sequences: ["Ctrl+,"]; onActivated: { win.finding = win.helping = false; win.setting = !win.setting } }
   // The count of unsent notes trails the page's own save by a moment, so a send right after a note is never refused
   // on it: the desk waits for the file to hold what is on screen, and says itself when there is nothing new.
-  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible; onActivated: win.page && win.reader ? win.send() : win.tell("No new notes to send", true) }
+  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible && !win.striking; onActivated: win.page && win.reader ? win.send() : win.tell("No new notes to send", true) }
   Shortcut { sequences: ["Alt+Left"]; onActivated: win.travel(-1) }
   Shortcut { sequences: ["Alt+Right"]; onActivated: win.travel(1) }
   Shortcut { sequences: ["Ctrl+P"]; enabled: win.now > 0; onActivated: win.pin() }
@@ -330,6 +337,7 @@ Window {
     focus: true
     Keys.onPressed: function(e) { tips.hide(null)
       var k = e.key
+      if (win.striking) { if (!e.isAutoRepeat) forge.item.skip(); return }
       if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
       else if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
       else if (win.wide && (k === Qt.Key_Down || k === Qt.Key_J)) win.step(1)
@@ -595,5 +603,23 @@ Window {
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
     Book { id: choices; win: main; visible: win.setting; anchors.fill: parent }
     Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage; camera: hands.on; pill: agentPill; brand: [mark, name] }
+  }
+  // The strike (Forge.qml): sending, drawn as an anvil and a hammer on the window's glass. It loads only where Qt Quick 3D is
+  // installed and [strike] on is not false in config.toml; otherwise the card (Sent.qml) says what happened, as it always has.
+  Item { id: parts; anchors.fill: parent }
+  readonly property bool striking: !!forge.item && forge.item.running
+  Loader {
+    id: forge
+    anchors.fill: parent
+    active: !win.model.strike || win.model.strike.on !== false
+    source: "Forge.qml"
+    asynchronous: true                                            // built while the window is already up
+    onLoaded: { item.win = main; item.stage = parts }
+    Connections {
+      target: forge.item
+      ignoreUnknownSignals: true
+      function onAway() { win.moveOn(false) }                            // the next page opens under the broken glass
+      function onDone(n) { var went = !!n && n.state === "delivered"; if (n && !went) sent.light(n); if (went && win.sentInto) win.goIn(); else keys.forceActiveFocus() }
+    }
   }
 }
