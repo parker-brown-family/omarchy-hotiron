@@ -509,15 +509,23 @@ class Desk:
             said.unlink(missing_ok=True)
 
     def hush(self):
-        """Stop listening and keep nothing. Only ever a recording that was started here."""
+        """Stop listening and keep nothing. Only ever a recording that was started here.
+        The recording stays ours until dictation says it stopped, so a failed stop is said and can be tried again."""
         with self.lock:
-            said, self.said = self.said, None
-        if said:
-            try:
-                self.voxtype("record", "cancel")
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-            said.unlink(missing_ok=True)
+            said = self.said
+        if not said:
+            return ""
+        try:
+            stopped = self.voxtype("record", "cancel").returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            stopped = False
+        if not stopped:
+            return "Dictation may still be listening. Stop it with its own key"
+        with self.lock:
+            if self.said == said:
+                self.said = None
+        said.unlink(missing_ok=True)
+        return ""
 
     # ---- everything the window can ask ----
     def act(self, a):
@@ -615,8 +623,8 @@ class Desk:
         elif do == "heard":
             return {"text": self.heard()}
         elif do == "hush":
-            self.hush()
-            return {}
+            why = self.hush()
+            return {"said": why, "good": False} if why else {}
         elif do == "link":
             here = self.sites.file(a["url"])
             what, where = links.follow(here.as_uri() if here else a["url"])
