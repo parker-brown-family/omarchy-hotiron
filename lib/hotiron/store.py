@@ -3,7 +3,7 @@
 One SQLite file that the window, the bar's count and every agent's command share.
 A page is `new` until you answer it, `sent` while its agent has your notes, and
 `done` when you say so. Nothing leaves the list by itself."""
-import hashlib, json, os, re, sqlite3, subprocess, time
+import hashlib, json, os, re, sqlite3, subprocess, threading, time
 from pathlib import Path
 
 from . import doors, pages
@@ -70,12 +70,21 @@ class Store:
     def __init__(self, home=None):
         self.home = Path(home or pages.state_home())
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.db = sqlite3.connect(self.home / "stack.db", timeout=30, isolation_level=None, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
+        self.own = threading.local()
         self.db.execute("pragma journal_mode=wal")
-        self.db.execute("pragma synchronous=normal")  # a power cut may take the last moment, never the list
         self.db.executescript(SCHEMA)
         self.catch_up()
+
+    @property
+    def db(self):
+        """This thread's own connection. Two threads on one connection share its prepared statements, so a count read
+        by both at once comes back short: the window showed 0 need you while three did."""
+        db = getattr(self.own, "db", None)
+        if db is None:
+            db = self.own.db = sqlite3.connect(self.home / "stack.db", timeout=30, isolation_level=None)
+            db.row_factory = sqlite3.Row
+            db.execute("pragma synchronous=normal")  # a power cut may take the last moment, never the list
+        return db
 
     def catch_up(self):
         """A list made by an earlier version gets what was added since."""
