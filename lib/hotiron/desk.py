@@ -13,6 +13,10 @@ from . import agent, doors, hands, home, links, pages, serve
 from .store import PILES, Store, repository
 
 ROOT = Path(__file__).resolve().parents[2]
+# What the page engine writes, again and again, once the graphics card's memory is full and its drawing context is gone.
+# It never gets the context back while the memory stays full, so the page sits blank: issue 6.
+LOST = re.compile(rb"context lost via|context is marked as lost|context already lost")
+SOFT = "The graphics card's memory is full, so the page is drawn without it until Hotiron opens again. Your notes are as you left them"
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
 MOST_POST = 8 * 1048576
 MOST_PICTURE = 40 * 1048576  # as a file; a third more on its way here
@@ -181,6 +185,9 @@ class Desk:
         self.sites = serve.Sites(self.http.server_port)
         self.eye, self.fetched = hands.Eye(self.http.server_port), None   # bytes of the recogniser here so far, while it is being fetched
         self.said = None                     # where the dictation in progress will be written
+        self.showing = None                  # the page the window last opened
+        self.leave, self.soft = False, False # the window asked to close itself; the page engine drawing without the card
+        self.log_at, self.losses = 0, []     # how far window.log has been read; when the engine last said its context was lost
 
     def listen(self):
         """The same port and key as last time when possible: a page's half-written note is kept under its address."""
@@ -245,7 +252,7 @@ class Desk:
         with self.lock:
             return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.asks_delight(self.store.listing(k, most=m)) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
                     "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time(), "fetched": self.fetched,
-                    "strike": strike_settings(config()), "ground": ground()}
+                    "strike": strike_settings(config()), "ground": ground(), "leave": self.leave}
 
     def wait(self, since):
         end = time.time() + 25
@@ -265,6 +272,7 @@ class Desk:
             if not path.is_file():
                 raise ValueError(f"{path} is gone from the disk")
             self.store.update(id, opened=time.time())
+            self.showing = id
             token = hmac.new(self.key, str(path).encode(), hashlib.sha256).hexdigest()[:32]
             url, nonce = self.sites.open(token, id, path), secrets.token_urlsafe(16)
             try:
@@ -857,22 +865,20 @@ class Desk:
         threading.Thread(target=self.control, args=(sock,), daemon=True).start()
         threading.Thread(target=self.follow, daemon=True).start()
         self.place()
-        env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1"}
-        log = open(self.store.home / "window.log", "w")
-        self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ticket}", str(self.store.home)],
-                                      env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, preexec_fn=lambda me=os.getpid(): die_with_parent(me))
+        (self.store.home / "window.log").write_bytes(b"")
+        self.launch()
         # Open until the person closes it: a window the shell took down when it restarted comes back with the shell.
         was_open = self.store.home / "was-open"
         was_open.touch()
         told = []
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda n, _f: (told.append(n), self.child.terminate()))
-        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # it opens where the person keeps it
-            threading.Thread(target=home.go_home, args=(self.child.pid, self.store.home / "place.json", 10), daemon=True).start()
         self.store.tell_bar()
         while self.child.poll() is None:
             try:
                 self.tick()
+                if not self.soft and self.lost():
+                    self.without_the_card()
             except Exception as e:  # the list must keep answering whatever one file does
                 print(f"hotiron: {e}", file=sys.stderr)
             time.sleep(0.4)
@@ -890,6 +896,51 @@ class Desk:
             except (OSError, subprocess.TimeoutExpired):
                 pass
         return 0 if self.child.returncode in (0, -signal.SIGTERM) else 1
+
+
+    def launch(self):
+        """The window. Once the graphics card has failed it, the page engine draws without the card."""
+        env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1"}
+        if self.soft:
+            env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " --disable-gpu").strip()
+        with open(self.store.home / "window.log", "a") as log:  # appended to, so a window opened again keeps what the last one said
+            self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ticket}", str(self.store.home)],
+                                          env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, preexec_fn=lambda me=os.getpid(): die_with_parent(me))
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # it opens where the person keeps it
+            threading.Thread(target=home.go_home, args=(self.child.pid, self.store.home / "place.json", 10), daemon=True).start()
+
+    def lost(self):
+        """Has the page engine lost its drawing context for good? Ten times in five seconds: one loss it can mend itself."""
+        try:
+            with open(self.store.home / "window.log", "rb") as f:
+                f.seek(self.log_at)
+                new = f.read(4 << 20)
+        except OSError:
+            return False
+        self.log_at += len(new)
+        now = time.time()
+        self.losses = [t for t in self.losses if now - t < 5] + [now] * len(LOST.findall(new))
+        return len(self.losses) >= 10
+
+    def without_the_card(self):
+        """The window again, on the same page, with the page engine off the graphics card. The old one closes itself
+        first, so the browser writes down a note still being typed; one that won't close in time is ended."""
+        print("hotiron: the graphics card lost the page's drawing context; opening the window again without it", file=sys.stderr)
+        self.leave = True
+        self.bump()
+        try:
+            self.child.wait(8)
+        except subprocess.TimeoutExpired:
+            self.child.terminate()
+            try:
+                self.child.wait(5)
+            except subprocess.TimeoutExpired:
+                self.child.kill(); self.child.wait()
+        self.leave, self.soft, self.ticket = False, True, secrets.token_urlsafe(32)
+        self.late = {"id": time.time(), "said": SOFT}
+        if self.showing:
+            self.want(self.showing)
+        self.launch()
 
 
 class Handler(BaseHTTPRequestHandler):
