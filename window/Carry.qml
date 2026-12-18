@@ -5,7 +5,8 @@ import QtQuick.Shapes
 // The agent button in your hand, as on the Do Everything Strap. The letters are the pointer. What a drop would pick
 // up, a card or the open page, is lit with the line that holds the open page, and the light in the A's doorway jumps
 // to its corner and sews it to the words about it. Meanwhile the list holds still, so what is lit is what a drop
-// picks up. Esc puts it back.
+// picks up. On a project's name it opens a new agent in that project; back on itself, one as a click does; on
+// HOTIRON, one in Hotiron itself. Esc puts it back.
 //
 // Only a press or a drop here opens an agent: the window asks its own program, through its own address.
 Item {
@@ -16,6 +17,8 @@ Item {
   required property Item head
   required property Item stage
   property bool camera: false             // while the camera is on, Esc is its own first
+  property Item pill                       // the button itself: dropped back on it, it does what a click does
+  property var brand: []                   // the mark and the word HOTIRON: a new agent in Hotiron itself
   anchors.fill: parent
   z: 70
   visible: dragging
@@ -34,9 +37,9 @@ Item {
     if (id === win.now && win.reader) win.reader.pull(go); else go()  // a note being written goes into the file first
   }
   function pickupOpen() { if (win.now) pickup(win.now); else win.tell("Open a page first, or press Shift A for a new agent", true) }
-  function learn(id) {
+  function learn(id, ask) {
     if (!id || folders[id] !== undefined) return
-    win.query({ do: "agent", id: id, dry: true }, function(r) { if (r.folder) { var f = Object.assign({}, hand.folders); f[id] = r.folder; hand.folders = f } })
+    win.query(Object.assign({ do: "agent", id: typeof id === "number" ? id : 0, dry: true }, ask || {}), function(r) { if (r.folder) { var f = Object.assign({}, hand.folders); f[id] = r.folder; hand.folders = f } })
   }
   Connections { target: hand.win; function onNowChanged() { hand.learn(hand.win.now) } }
 
@@ -50,13 +53,16 @@ Item {
     var now = under(dragAt.x, dragAt.y)
     drop = now
     if (now && now.id) learn(now.id)
+    else if (now && now.ask) learn(now.over, now.ask)
   }
   function dragEnd() {
     look()
     var d = drop
     stop()
-    if (!d) return win.tell("Nothing picked up. Drop it on a card or on the open page", true)
+    if (!d) return win.tell("Nothing picked up. Drop it on a card, the open page or a project's name", true)
     if (d.no) return win.tell(d.no, true)
+    if (d.ask) return win.act(Object.assign({ do: "agent", id: 0 }, d.ask))
+    if (d.fresh) return fresh()
     if (!win.known(d.id)) return win.tell("That page left the list while you carried it there", false)
     pickup(d.id)
   }
@@ -81,6 +87,19 @@ Item {
     return Qt.rect(a.x, head.visible ? a.y : b.y, b.width, b.y + b.height - (head.visible ? a.y : b.y))
   }
   function under(x, y) {
+    // The names first: the list's room for its glow runs up under them.
+    for (var i = 0; i < chipRows.length; i++) {
+      var row = chipRows[i]
+      if (!holds(row, x, y)) continue
+      var q = hand.mapToItem(row.contentItem, x, y), chip = row.itemAt(q.x, q.y)
+      if (chip && chip.modelData) {
+        var c = chip.mapToItem(hand, 0, 0, chip.width - (chip.last ? 14 : 0), chip.height)
+        if (chip.modelData.pile)
+          return { over: "c" + chip.modelData.pile, chip: chip.modelData, box: c, no: "A pile is not a page. Drop it on a card, the open page or a project's name" }
+        return { over: "c" + chip.modelData.name, chip: chip.modelData, box: c, ask: { project: chip.modelData.name },
+                 head: "NEW AGENT IN THIS PROJECT", title: chip.modelData.name }
+      }
+    }
     if (holds(belt, x, y)) {
       var p = hand.mapToItem(belt.contentItem, x, y), slot = belt.itemAt(p.x, p.y)
       if (slot && slot.modelData) {
@@ -90,15 +109,13 @@ Item {
       }
       return null
     }
-    for (var i = 0; i < chipRows.length; i++) {
-      var row = chipRows[i]
-      if (!holds(row, x, y)) continue
-      var q = hand.mapToItem(row.contentItem, x, y), chip = row.itemAt(q.x, q.y)
-      if (chip && chip.modelData) {
-        var c = chip.mapToItem(hand, 0, 0, chip.width - (chip.last ? 14 : 0), chip.height)
-        return { over: "c" + (chip.modelData.pile || chip.modelData.name), chip: chip.modelData, box: c, no: "A pile is not a page. Drop it on a card or on the open page" }
+    if (pill && holds(pill, x, y))
+      return { over: "self", box: pill.mapToItem(hand, 0, 0, pill.width, pill.height), fresh: true, head: "NEW AGENT", title: "Ready for you to type, as a click opens it" }
+    for (var j = 0; j < brand.length; j++)
+      if (holds(brand[j], x, y)) {
+        var m = brand[0].mapToItem(hand, 0, 0), e = brand[brand.length - 1].mapToItem(hand, brand[brand.length - 1].width, brand[brand.length - 1].height)
+        return { over: "hotiron", box: Qt.rect(m.x - 4, m.y - 4, e.x - m.x + 8, e.y - m.y + 8), ask: { hotiron: true }, head: "NEW AGENT IN HOTIRON", title: "Work on Hotiron itself" }
       }
-    }
     if (win.now && win.page && (holds(head, x, y) || holds(stage, x, y)))
       return { over: "p" + win.now, id: win.now, page: win.page, box: pane() }
     return null
@@ -124,10 +141,12 @@ Item {
 
   // ---- what the foot and the words beside the target say ----
   readonly property string foot: dragging ? (drop && drop.id ? "Let go: a new agent picks up " + (drop.page.title || "this page") + "   ·   Esc  put it back"
-      : "Drop it on a card or on the open page   ·   Esc  put it back") : ""
+      : drop && (drop.ask || drop.fresh) ? "Let go: a new agent in " + (folders[drop.over] || (drop.fresh ? home : drop.title)) + "   ·   Esc  put it back"
+      : "Drop it on a card, the open page or a project's name   ·   Esc  put it back") : ""
   readonly property var tag: {
-    if (!drop) return { head: "PICK UP", title: "Drop it on a card or on the open page", lines: [] }
+    if (!drop) return { head: "PICK UP", title: "Drop it on a card, the open page or a project's name", lines: [] }
     if (drop.no) return { head: "", title: drop.no, lines: [] }
+    if (drop.ask || drop.fresh) return { head: drop.head, title: drop.title, lines: [["opens in", folders[drop.over] || (drop.fresh ? home : "")]] }
     var p = drop.page
     return { head: drop.id === win.now ? "PICK UP THE OPEN PAGE" : "PICK UP THIS PAGE", title: p.title || "Untitled page",
       lines: [["opens in", folders[drop.id] || p.project || ""], ["reads", "the page" + (p.notes ? " and " + win.notes(p.notes) : ", no notes yet")]] }
@@ -157,7 +176,7 @@ Item {
     var home = Qt.point(at.x + 6.66 * size, at.y + 13.76 * size)
     if (!spot) { over = ""; sure = false; sewn = 0; light = first ? home : near(light, home, 26, dt); return }
     var fresh = over === "", moved = over !== d.over
-    over = d.over; sure = !!d.id
+    over = d.over; sure = !!(d.id || d.ask || d.fresh)
     if (moved) sewn = 0
     // The words go below what they are about, or above where there is no room; beside it when it is tall.
     var tall = spot.height > height * 0.5

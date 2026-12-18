@@ -594,6 +594,6 @@ Window {
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
     Book { id: choices; win: main; visible: win.setting; anchors.fill: parent }
-    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage; camera: hands.on }
+    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage; camera: hands.on; pill: agentPill; brand: [mark, name] }
   }
 }

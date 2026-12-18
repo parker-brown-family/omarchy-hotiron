@@ -36,6 +36,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | **Ctrl+P** | Pin this page for your full attention, out of the line |
 | **Shift+A** on the cards, or click the agent button | A new agent in Terminal Delight, in this page's project, ready for you to type |
 | **A** on the cards, or drag the agent button onto a card or the page | A new agent that picks that page up, told what it asks and your notes on it. **Esc** while you carry it puts it back |
+| Drag the agent button onto a project's name, or onto **HOTIRON** | A new agent in that project, or in Hotiron itself, ready for you to type |
 | Click a picture, or **Z** | It fills the window. Again, and it goes back. F11 gives it the whole screen |
 | Drag a picture, a film or a sound | Into any other program: a folder, a chat, a post in your browser |
 | **Space** on the cards, **Ctrl+D** anywhere | Done with this page |

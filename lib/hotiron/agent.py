@@ -105,14 +105,12 @@ def vouch():
     return code
 
 
-def where(page):
+def where(page, cwd=None):
     """What the window says before you let go: where it would open, and what it would read."""
-    if not page:
-        return {"folder": short(str(Path.home()))}
-    return {"folder": short(folder(page))}
+    return {"folder": short(cwd or (folder(page) if page else str(Path.home())))}
 
 
-def open_agent(page, notes=None, pickup=False):
+def open_agent(page, notes=None, pickup=False, cwd=None):
     """Open the agent. Returns what to say in the foot, and whether it went."""
     agent = chosen()
     if not agent:
@@ -124,7 +122,7 @@ def open_agent(page, notes=None, pickup=False):
             place = ["--pid", str(at[1])]
     if not shutil.which(td) or doors.run([td, "ctl", "ping", *place], seconds=5)[0] != 0:
         return {"said": "Terminal Delight isn't running, so no agent was opened", "good": False}
-    cwd = folder(page) if page else str(Path.home())
+    cwd = cwd or (folder(page) if page else str(Path.home()))
     run = f"omarchy-agent --inline --agent {shlex.quote(agent)}"
     title = " ".join((page or {}).get("title", "").split()) or "a page"
     if pickup:

@@ -9,7 +9,7 @@ Rectangle {
   readonly property bool hovered: mouse.containsMouse
   readonly property bool away: carry.dragging
   readonly property var tip: ({ title: "Agent", keys: "Shift A",
-    words: "Click: a new agent in Terminal Delight, in this page's project, ready for you to type. Drag it onto a card or the open page and let go: a new agent picks that page up, with your notes on it. On the cards, A picks up the open page.",
+    words: "Click: a new agent in Terminal Delight, in this page's project, ready for you to type. Drag it onto a card or the open page and let go: a new agent picks that page up, with your notes on it. Onto a project's name: a new agent in that project. Onto HOTIRON: one in Hotiron itself. On the cards, A picks up the open page.",
     rows: [["Opens in", carry.home]] })
   implicitWidth: row.implicitWidth + 26; implicitHeight: 30
   width: implicitWidth; height: implicitHeight; radius: 15

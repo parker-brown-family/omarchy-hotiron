@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import agent, doors, hands, home, links, pages, serve
-from .store import PILES, Store
+from .store import PILES, Store, repository
 
 ROOT = Path(__file__).resolve().parents[2]
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
@@ -569,19 +569,29 @@ class Desk:
             went, why = doors.go(page)
             return {} if went and not why else {"said": why, "good": went}
         elif do == "agent":  # the agent button, pressed or dropped: only the window's own address reaches this
+            project, cwd = str(a.get("project") or ""), None
             with self.lock:
-                page = self.store.get(id) if id else None
-                if id and not page:
-                    return {"said": "That page has gone from the list, so no agent was opened", "good": False}
-                notes = self.store.compose(id, every=True) if page and a.get("pickup") and not a.get("dry") else None
+                if project:  # dropped on a project's name: a new agent where that project's newest page is
+                    page = self.store.one("select * from pages where project=? order by added desc limit 1", project)
+                    if not page:
+                        return {"said": f"No page in {project} is left on the list, so no agent was opened", "good": False}
+                    page, id = dict(page), "project:" + project
+                else:
+                    page = self.store.get(id) if id else None
+                    if id and not page:
+                        return {"said": "That page has gone from the list, so no agent was opened", "good": False}
+                if a.get("hotiron"):  # dropped on Hotiron's own name: a new agent in Hotiron itself
+                    page, id, cwd = None, "hotiron", repository(ROOT) or str(ROOT)
+                pickup = bool(a.get("pickup") and page and not project)
+                notes = self.store.compose(id, every=True) if pickup and not a.get("dry") else None
             if a.get("dry"):
-                return agent.where(page)
+                return agent.where(page, cwd)
             with self.lock:  # Terminal Delight can take a while to open one; a second press meanwhile opens no second agent
                 if id in self.opening:
-                    return {"said": "An agent is opening for this already", "good": False}
+                    return {"said": "An agent is opening there already", "good": False}
                 self.opening.add(id)
             try:
-                return agent.open_agent(page, notes and notes["text"], bool(a.get("pickup") and page))
+                return agent.open_agent(page, notes and notes["text"], pickup, cwd)
             finally:
                 with self.lock:
                     self.opening.discard(id)

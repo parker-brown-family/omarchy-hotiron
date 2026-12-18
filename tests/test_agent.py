@@ -185,6 +185,28 @@ class Carried(Rigged):
         self.assertIn(str(self.a), said); self.assertIn("Peas first", said); self.assertIn("Right order?", said)
         self.assertIn(b"Peas first", self.a.read_bytes(), "the page's own notes are as they were")
 
+    def test_dropped_on_a_projects_name_a_new_agent_opens_in_that_project(self):
+        self.drag((562, 62), shot=self.shots() and self.shots() / "agent-carried-project.png")
+        self.r.until(self.tabs, 6, "the request for a tab")
+        a = self.tabs()[0]
+        self.assertEqual(self.arg(a, "--cwd"), str(self.proj.resolve())); self.assertEqual(self.arg(a, "--pane"), "New work")
+        self.assertNotIn("--prompt", self.arg(a, "--run"), "ready for you to type: it picks nothing up")
+
+    def test_dropped_back_on_itself_it_does_what_a_click_does(self):
+        x, y = self.button  # out and back in one carry: not a click
+        self.r.xdo("mousemove", str(x), str(y)); time.sleep(.3); self.r.xdo("mousedown", "1"); time.sleep(.15)
+        for dx, dy in [(-8, 6), (-16, 12), (-24, 18), (-30, 22), (-20, 14), (-10, 6), (0, 0)]:
+            self.r.xdo("mousemove", str(x + dx), str(y + dy)); time.sleep(.05)
+        time.sleep(.5); self.r.xdo("mouseup", "1")
+        self.r.until(self.tabs, 6, "the request for a tab")
+        self.assertEqual(self.arg(self.tabs()[0], "--pane"), "New work")
+
+    def test_dropped_on_hotiron_a_new_agent_opens_in_hotiron_itself(self):
+        self.drag((95, 24))
+        self.r.until(self.tabs, 6, "the request for a tab")
+        a = self.tabs()[0]
+        self.assertEqual(self.arg(a, "--cwd"), str(ROOT)); self.assertNotIn("--prompt", self.arg(a, "--run"))
+
     def test_esc_puts_it_back_and_nothing_opens(self):
         self.drag((363, 150), esc=True)
         time.sleep(1); self.assertEqual(self.tabs(), [])
