@@ -554,7 +554,7 @@ class Window(unittest.TestCase):
         bar = lambda: json.loads((self.r.dir / "state/hotiron/bar.json").read_text())["waiting"]
         self.r.until(lambda: bar() == 1, 5, "one fewer waiting"); self.up(a); self.assertRegex(self.r.cli("list"), r"pinned +.*\n +.*b\.html")
         self.r.cli("add", b, "--ask", "Look again"); self.assertEqual(bar(), 1, "its agent can't put it back in the line")
-        self.r.key("Escape"); self.r.key("Tab"); self.r.key("Tab"); self.up(b); self.r.key("p"); self.r.until(lambda: bar() == 2, 5, "back in the line")
+        self.r.key("Escape"); self.r.key("Tab"); self.up(b); self.r.key("p")  # Pinned is the next pile; self.r.until(lambda: bar() == 2, 5, "back in the line")
 
     def test_a_window_the_graphics_card_turns_down_ends_and_says_so(self):
         # Asking Qt for Direct3D on Linux fails the way a full graphics card does: no surface to draw on.

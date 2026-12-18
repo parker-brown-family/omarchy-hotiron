@@ -9,7 +9,7 @@ Item {
   readonly property bool on: modelData.id === win.now
   readonly property bool lit: on && win.at === "belt"
   readonly property bool small: win.folded
-  readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "with " + (modelData.agent || "the agent") : modelData.status === "later" ? "pinned" : modelData.opened ? "opened" : "new"
+  readonly property string status: modelData.status === "done" ? "done" : modelData.status === "sent" ? "in flight" : modelData.status === "later" ? "pinned" : modelData.held ? "not delivered" : modelData.opened ? "opened" : "new"
   z: on ? 1 : 0
   // What Terminal Delight says the agent that made the page is doing, asked only while this card is on screen.
   // Null when it can't say, and then the card shows nothing about it.
@@ -121,7 +121,7 @@ Item {
       }
     }
     readonly property var tip: { var p = slot.modelData; return { title: p.title || "Untitled page", words: p.ask || "",
-      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? "Waiting" : p.status === "sent" ? "Sent" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []).concat(slot.agentRows) } }
+      rows: [["From", (p.agent || "an agent") + (p.project ? " in " + p.project : "")], [p.status === "new" ? (p.held ? "Not delivered" : "Waiting") : p.status === "sent" ? "In flight" : p.status === "done" ? "Done" : "Pinned", win.age(p)]].concat(p.notes ? [["Notes", p.notes + (p.unsent ? ", " + p.unsent + " not sent yet" : "")]] : []).concat(slot.agentRows) } }
     onTipChanged: if (over.hovered) win.tipShow(slot, tip)
     HoverHandler { id: over; cursorShape: Qt.PointingHandCursor; onHoveredChanged: hovered ? win.tipShow(slot, box.tip) : win.tipHide(slot) }  // the open one too: its agent is the one you are reading
     TapHandler { onTapped: { win.tipHide(slot); win.show(slot.modelData.id) } }
