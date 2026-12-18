@@ -27,9 +27,11 @@ Item {
   property bool warming: false
   visible: running && !skipped || warming
   // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
-  // small and out of sight, soon after the window opens, and the first send starts at once.
+  // small and just off the window's left edge, soon after the window opens, and the first send starts at once.
+  // Off the edge it is still drawn; begin() puts it back. Small is no less than 256 by 160: the glow halves its buffers
+  // six times, and at 64 by 40 the last came out 0 pixels high, which kills the window on OpenGL ES (NVIDIA on Wayland).
   // Counted from when the window hands itself over, which a busy machine can delay past the time below.
-  Timer { interval: 1500; running: !!root.win && !!root.stage; onTriggered: if (!root.running) { root.tl = root.timeline("good", 0); root.build(); root.warming = true; root.draw(1.7); cool.start() } }
+  Timer { interval: 1500; running: !!root.win && !!root.stage; onTriggered: if (!root.running) { root.tl = root.timeline("good", 0); root.build(); root.warming = true; root.draw(1.7); view3d.x = -view3d.width; cool.start() } }
   Timer { id: cool; interval: 400; onTriggered: { root.warming = false; if (!root.running) root.tl = null } }
   focus: running
 
@@ -405,12 +407,12 @@ Item {
 
   View3D {
     id: view3d
-    width: root.warming ? 64 : parent.width; height: root.warming ? 40 : parent.height
+    width: root.warming ? 256 : parent.width; height: root.warming ? 160 : parent.height
     environment: ExtendedSceneEnvironment {
       backgroundMode: SceneEnvironment.Color; clearColor: win.bg
       tonemapMode: SceneEnvironment.TonemapModeNone
       antialiasingMode: SceneEnvironment.MSAA; antialiasingQuality: SceneEnvironment.High
-      glowEnabled: true; glowStrength: 1.1; glowIntensity: 0.9; glowBloom: 0.4; glowHDRMinimumValue: 1.0
+      glowEnabled: view3d.width >= 128 && view3d.height >= 128; glowStrength: 1.1; glowIntensity: 0.9; glowBloom: 0.4; glowHDRMinimumValue: 1.0  // smaller, the glow's last buffer has no height
       glowLevel: ExtendedSceneEnvironment.GlowLevel.One | ExtendedSceneEnvironment.GlowLevel.Two | ExtendedSceneEnvironment.GlowLevel.Three
     }
     PrincipledMaterial { id: steel; baseColor: root.steelc; metalness: 0.15; roughness: 0.42 }  // no world for metal to reflect here, so mostly not metal
