@@ -178,5 +178,31 @@ class Labels(unittest.TestCase):
         self.assertEqual(f.read_text(), "not = = toml")
         self.assertEqual(self.desk.act({"do": "settings"})["screen"], "tall")
 
+
+class Sidecar(unittest.TestCase):
+    """A Markdown page's notes file has two writers in two programs: the window saving notes, an agent relabelling."""
+
+    def test_a_label_written_while_notes_are_saved_loses_no_note(self):
+        import subprocess, textwrap
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        env = {**os.environ, "XDG_STATE_HOME": d.name + "/state"}
+        page = Path(d.name) / "beds.md"; page.write_text("# Beds\n\nDig the long bed.\n")
+        lib = str(Path(__file__).resolve().parents[1] / "lib")
+        head = f"import sys; sys.path.insert(0, {lib!r})\nfrom pathlib import Path\nfrom hotiron.store import Store\ns = Store()\n"
+        notes = head + textwrap.dedent(f"""
+            for i in range(60):
+                s.save_markdown(Path({str(page)!r}), [{{"op": "add", "nid": "beds", "text": f"note {{i}}", "ts": str(i)}}], [])
+        """)
+        labels = head + textwrap.dedent(f"""
+            for i in range(60):
+                s.label({{"path": {str(page)!r}, "kind": "markdown"}}, f"sent to Claude, {{i}}")
+        """)
+        a = subprocess.Popen([sys.executable, "-c", notes], env=env); b = subprocess.Popen([sys.executable, "-c", labels], env=env)
+        self.assertEqual((a.wait(60), b.wait(60)), (0, 0))
+        os.environ["XDG_STATE_HOME"] = d.name + "/state"
+        got, _, _ = Store().notes_of({"path": str(page), "kind": "markdown"})
+        self.assertEqual(len(got["beds"]), 60, "every note the window saved is still there")
+
+
 if __name__ == "__main__":
     unittest.main()

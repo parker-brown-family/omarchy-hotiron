@@ -3,7 +3,7 @@
 One SQLite file that the window, the bar's count and every agent's command share.
 A page is `new` until you answer it, `sent` while its agent has your notes, and
 `done` when you say so. Nothing leaves the list by itself."""
-import hashlib, json, os, re, sqlite3, subprocess, threading, time
+import contextlib, fcntl, hashlib, json, os, re, sqlite3, subprocess, threading, time
 from pathlib import Path
 
 from . import doors, pages
@@ -142,25 +142,36 @@ class Store:
         notes, concurs = pages.read_notes(path.read_bytes())
         return notes or {}, concurs, []
 
-    def save_markdown(self, path, edits, anchors):
+    @contextlib.contextmanager
+    def sidecar(self, path):
+        """A Markdown page's notes file, read, changed and put back whole while no other program can: the window
+        saving a note and an agent's `hotiron news` relabelling the page both write it."""
         f = self.markdown_file(path)
         f.parent.mkdir(exist_ok=True, mode=0o700)
-        d = json.loads(f.read_text()) if f.exists() else {"path": str(path), "notes": {}}
-        notes = d["notes"]
-        for e in edits:
-            if e["op"] == "add":
-                notes.setdefault(e["nid"], []).append({k: e[k] for k in ("text", "title", "ts") if k in e})
-            elif e["op"] == "delete":
-                notes[e["nid"]] = [n for n in notes.get(e["nid"], []) if (n["text"], n.get("ts")) != (e["text"], e.get("ts"))]
-                if not notes[e["nid"]]:
-                    del notes[e["nid"]]
-        # Where each noted passage stood, so a note still names its line when the window is shut.
-        was = {a["nid"]: a for a in d.get("anchors") or []}
-        was.update({a["nid"]: a for a in anchors})
-        d["anchors"] = [a for n, a in was.items() if n in notes]
-        tmp = f.with_suffix(f".{os.getpid()}")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
-        os.replace(tmp, f)
+        with open(f.with_suffix(".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            d = json.loads(f.read_text()) if f.exists() else {"path": str(path), "notes": {}}
+            before = json.dumps(d, sort_keys=True)
+            yield d
+            if json.dumps(d, sort_keys=True) != before:
+                tmp = f.with_suffix(f".{os.getpid()}.{threading.get_ident()}")
+                tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+                os.replace(tmp, f)
+
+    def save_markdown(self, path, edits, anchors):
+        with self.sidecar(path) as d:
+            notes = d.setdefault("notes", {})
+            for e in edits:
+                if e["op"] == "add":
+                    notes.setdefault(e["nid"], []).append({k: e[k] for k in ("text", "title", "ts") if k in e})
+                elif e["op"] == "delete":
+                    notes[e["nid"]] = [n for n in notes.get(e["nid"], []) if (n["text"], n.get("ts")) != (e["text"], e.get("ts"))]
+                    if not notes[e["nid"]]:
+                        del notes[e["nid"]]
+            # Where each noted passage stood, so a note still names its line when the window is shut.
+            was = {a["nid"]: a for a in d.get("anchors") or []}
+            was.update({a["nid"]: a for a in anchors})
+            d["anchors"] = [a for n, a in was.items() if n in notes]
 
     def label_of(self, page):
         """What the person last did with this page, as the page itself carries it. None when it says nothing."""
@@ -175,15 +186,10 @@ class Store:
         path = Path(page["path"])
         if page["kind"] != "markdown":
             return pages.label(path, text, page["kind"] == "plain")
-        f = self.markdown_file(path)
-        d = json.loads(f.read_text()) if f.exists() else {"path": str(path), "notes": {}}
-        if d.get("label") == text or text is None and not f.exists():
+        if text is None and not self.markdown_file(path).exists():
             return
-        d.pop("label", None) if text is None else d.update(label=text)
-        f.parent.mkdir(exist_ok=True, mode=0o700)
-        tmp = f.with_suffix(f".{os.getpid()}")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
-        os.replace(tmp, f)
+        with self.sidecar(path) as d:
+            d.pop("label", None) if text is None else d.update(label=text)
 
     @staticmethod
     def keys(notes, concurs):
