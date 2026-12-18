@@ -319,7 +319,7 @@ Window {
   // Before anything else that Esc means, whatever page is open and whatever it is doing: the camera goes off.
   Shortcut { sequences: ["Escape"]; enabled: hands.on; onActivated: hands.stop("Camera off") }
   Shortcut { sequences: ["Ctrl+M"]; enabled: hands.on; onActivated: hands.speak() }
-  readonly property bool over: zoom1.up || sent.visible || finding || helping   // something lies over the page
+  readonly property bool over: zoom1.up || sent.visible || finding || helping || setting   // something lies over the page
   property bool bare: false
   readonly property bool film: !!reader && reader.full
   visibility: film || whole ? Window.FullScreen : Window.AutomaticVisibility
@@ -594,6 +594,6 @@ Window {
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
     Book { id: choices; win: main; visible: win.setting; anchors.fill: parent }
-    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage }
+    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage; camera: hands.on }
   }
 }

@@ -15,6 +15,7 @@ Item {
   required property var chipRows            // the piles and the projects
   required property Item head
   required property Item stage
+  property bool camera: false             // while the camera is on, Esc is its own first
   anchors.fill: parent
   z: 70
   visible: dragging
@@ -60,7 +61,7 @@ Item {
     pickup(d.id)
   }
   function stop() { dragging = false; drop = null }
-  Shortcut { sequences: ["Escape"]; enabled: hand.dragging; onActivated: hand.stop() }
+  Shortcut { sequences: ["Escape"]; enabled: hand.dragging && !hand.camera; onActivated: hand.stop() }  // the camera goes off first (Main.qml)
 
   function holds(box, x, y) {
     if (!box || !box.visible) return false

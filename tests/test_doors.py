@@ -64,6 +64,20 @@ class Doors(unittest.TestCase):
             self.assertEqual(doors.go({**PAGE, "window": "1"}), (True, ""))
         focus.assert_called_once_with(7)
 
+    def test_a_second_press_while_an_agent_opens_opens_no_second_agent(self):
+        d, _, id = self.desk()
+        from hotiron import agent
+        gate, opened = threading.Event(), []
+        def slow(*a):
+            opened.append(a); gate.wait(5); return {"said": "Opening", "good": True}
+        with mock.patch.object(agent, "open_agent", side_effect=slow):
+            first = threading.Thread(target=d.act, args=({"do": "agent", "id": id, "pickup": True},)); first.start()
+            time.sleep(0.3)
+            self.assertEqual(d.act({"do": "agent", "id": id, "pickup": True})["good"], False)
+            gate.set(); first.join(5)
+            self.assertEqual(d.act({"do": "agent", "id": id})["good"], True, "once it has opened, the button works again")
+        self.assertEqual(len(opened), 2)
+
     def desk(self):
         with mock.patch.dict(os.environ, XDG_STATE_HOME=str(self.dir)): d = Desk()
         self.addCleanup(d.http.server_close); self.addCleanup(d.store.db.close); d.copy = lambda text: None

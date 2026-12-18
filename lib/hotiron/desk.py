@@ -103,6 +103,7 @@ class Desk:
         self.serial, self.changed = 0, {}    # page id -> rewritten since it was drawn
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
+        self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
         self.states = {}                     # (window, agent) -> (when, what Terminal Delight said): one ask for many cards
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
@@ -561,7 +562,15 @@ class Desk:
                 notes = self.store.compose(id, every=True) if page and a.get("pickup") and not a.get("dry") else None
             if a.get("dry"):
                 return agent.where(page)
-            return agent.open_agent(page, notes and notes["text"], bool(a.get("pickup") and page))
+            with self.lock:  # Terminal Delight can take a while to open one; a second press meanwhile opens no second agent
+                if id in self.opening:
+                    return {"said": "An agent is opening for this already", "good": False}
+                self.opening.add(id)
+            try:
+                return agent.open_agent(page, notes and notes["text"], bool(a.get("pickup") and page))
+            finally:
+                with self.lock:
+                    self.opening.discard(id)
         elif do == "picture":
             return self.picture(id, a["data"])
         elif do == "file":
