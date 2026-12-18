@@ -47,7 +47,7 @@ Item {
   function answer(n) {
     if (!running) return
     news = n; waiting = false
-    var p = cfg.pace || 1, rest = tl.hammer[1] + .04 * p, kind = !n ? "none" : n.state === "delivered" ? "good" : n.state === "waiting" || n.state === "unknown" ? "none" : "dud"
+    var p = pk(), rest = tl.hammer[1] + .04 * p, kind = !n ? "none" : n.state === "delivered" ? "good" : n.state === "waiting" || n.state === "unknown" ? "none" : "dud"
     tl = timeline(kind, Math.max(0, t - rest) / p); build(true)
     if (skipped) return finish()
   }
@@ -75,8 +75,10 @@ Item {
   readonly property color steelc: { var c = mixc(win.bg, win.hot, 0.28); return Qt.hsla(c.hslHue < 0 ? 0 : c.hslHue, Math.min(c.hslSaturation, 0.35), 0.27, 1) }
 
   // ---- the timeline, as strike.html builds it ----
+  function pk() { return 1 / (cfg.pace || 1) }    // pace is speed: 2 plays twice as fast, so every time is halved
+  readonly property bool glitchy: cfg.words !== false && cfg.style !== "glow"
   function timeline(kind, hold) {
-    var c = cfg, p = c.pace || 1, good = kind === "good"
+    var c = cfg, p = pk(), good = kind === "good"
     var lands = [0.40, 0.56, 0.67, 0.75].slice(0, c.clunks || 4), last = lands[lands.length - 1]
     var iron = [last - .03, last + .25], hammer = [iron[1] - .10, iron[1] + .06]
     var n = good ? (c.strikes || 3) : kind === "dud" ? 1 : 0, gap = Math.max(c.gap || .36, (c.swing || .16) + .2)
@@ -85,9 +87,10 @@ Item {
     for (var i = 0; i < n; i++) strikes.push(first + i * gap)
     var smash = n ? strikes[n - 1] : hammer[1] + .04 + hold, r = (c.rebuild || 1.35) / 1.35, back0 = smash + (c.gone || .47)
     var x = { tilt: [.03, .28], fall: .06, lands: lands, iron: iron, hammer: hammer, strikes: strikes, smash: smash, swing: c.swing || .16,
-      s1: n ? strikes[0] : 1e6, s2: n >= 2 ? strikes[n - 2] : n ? smash : 1e6, word: [smash + .18, smash + .18 + Math.max(.3, (c.gone || .47) + .08)],
+      s1: n ? strikes[0] : 1e6, s2: n >= 2 ? strikes[n - 2] : n ? smash : 1e6, word: glitchy ? [smash + .04, smash + .04 + (c.hold || 2.25)] : [smash + .18, smash + .18 + Math.max(.3, (c.gone || .47) + .08)],
       back: [back0, back0 + .36 * r, .26 * r], weld: [back0 + .57 * r, back0 + .97 * r], untilt: [back0 + .73 * r, back0 + 1.15 * r], end: back0 + 1.35 * r,
       lift: 1e6, away: smash + .1 }
+    if (good) x.end = Math.max(x.end, x.word[1] + .04)  // the word stays until it has been read, over the weld
     if (kind === "waiting") { x.untilt = [1e6, 1e6]; x.end = 1e6; x.lift = 1e6; x.smash = 1e6; x.away = 1e6; x.word = [1e6, 1e6]; x.back = [1e6, 1e6, 1]; x.weld = [1e6, 1e6] }
     else if (!good) { x.lift = smash + .28; x.untilt = [smash + .4, smash + .85]; x.end = smash + 1.0; x.word = [1e6, 1e6]; x.back = [1e6, 1e6, 1]; x.weld = [1e6, 1e6]; x.smash = 1e6; x.away = 1e6 }
     var sc = function(v) { return Array.isArray(v) ? v.map(sc) : v >= 1e6 ? v : v * p }
@@ -104,6 +107,7 @@ Item {
   function eInOutC(u) { return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2 }
   function eOutBack(u, s) { s = s === undefined ? 1.70158 : s; return 1 + (s + 1) * Math.pow(u - 1, 3) + s * Math.pow(u - 1, 2) }
   function imp(t, t0, k) { return t >= t0 ? Math.exp(-(t - t0) * k) : 0 }
+  function hh(i, k) { var x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x) }
   function rng(seed) { return function() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var x = Math.imul(seed ^ seed >>> 15, 1 | seed); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296 } }
 
   // ---- the break pattern: rays and rings round where the anvil lands, the same seed as the workshop ----
@@ -227,7 +231,7 @@ Item {
   property int fired: 0
   function stageTime(st) { return st.indexOf("land") === 0 ? tl.lands[Math.min(+st.slice(4), tl.lands.length - 1)] : st === "s1" ? tl.s1 : st === "s2" ? tl.s2 : tl.smash }
   function build(again) {
-    var rnd = rng(77), R = function(a, b) { return a + (b - a) * rnd() }, C = cc, p = cfg.pace || 1
+    var rnd = rng(77), R = function(a, b) { return a + (b - a) * rnd() }, C = cc, p = pk()
     var speed = { land: 5, s: 8, smash: 16 }, evMin = {}
     glass.cracks.forEach(function(e) { var t0 = stageTime(e.stage), d = Math.hypot(e.a.x - C.x, e.a.y - C.y); evMin[t0] = Math.min(evMin[t0] === undefined ? 9 : evMin[t0], d) })
     var pos = [], uv0 = [], uv1 = [], col = [], idx = []
@@ -378,10 +382,11 @@ Item {
     tl.lands.forEach(function(tl, i) { fa += [.35, .18, .1, .06][i] * imp(t, tl, 14) })
     tl.strikes.forEach(function(ts, i) { fa += (!good ? .25 : i === tl.strikes.length - 1 ? 1.1 : .7) * imp(t, ts, i === tl.strikes.length - 1 ? 3.5 : 8) })
     flashA = clamp(fa * f); whiteA = good && t >= tl.smash ? Math.exp(-(t - tl.smash) * 14) * Math.min(1, f) : 0
-    var w = cfg.words === false ? 0 : seg(t, tl.word[0], tl.word[0] + .12) * (1 - seg(t, tl.word[1] - .14, tl.word[1]))
+    var w = cfg.words === false || glitchy ? 0 : seg(t, tl.word[0], tl.word[0] + .12) * (1 - seg(t, tl.word[1] - .14, tl.word[1]))
     word.opacity = w; word.scale = 1.18 - .18 * eOutC(seg(t, tl.word[0], tl.word[0] + .35))
     view3d.x = sh.x * 60; view3d.y = -sh.y * 60
-    if (good && !gone && t >= tl.away) { gone = true; away() }
+    drawWord(t, good)
+    if (good && !gone && !warming && t >= tl.away) { gone = true; away() }   // the warm-up's frame never moves the window on
   }
   property real dim: 1
   property real flashA: 0
@@ -555,5 +560,74 @@ Item {
       layer.enabled: true; layer.effect: MultiEffect { shadowEnabled: true; shadowColor: root.acc; shadowBlur: 1; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 } }
     Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.news ? win.notes(root.news.n) + " handed to " + root.news.who : ""; color: win.ink; textFormat: Text.PlainText
       font { family: win.family; pixelSize: root.height * .023 } }
+  }
+
+  // ---- the word, torn: strike.html's glitch(), and the bar that says who has the notes ----
+  FontLoader { id: black; source: "fonts/NotoSans-Black-latin.woff2" }
+  readonly property real wS: Math.min(height * .17, width / 4.6)       // the word's size
+  readonly property real wY: height * .43                              // its middle
+  readonly property real barF: Math.max(16, height * .046)              // the bar's letters
+  function drawWord(t, good) {
+    var u = t - tl.word[0], left = tl.word[1] - t, on = glitchy && good && u >= 0 && left >= 0
+    torn.visible = pool.visible = notesBar.visible = on
+    if (!on) return
+    var enter = eOutC(seg(u, 0, .16)), out = eInC(1 - seg(left, 0, .22)), spike = (u > .62 && u < .72) || (u > 1.24 && u < 1.3) ? .55 : 0
+    var amp = (1 - enter) * 1.2 + spike + out * .8
+    tear.amp = amp; tear.tick = Math.floor(u * 24); tear.split = wS * (.025 + .12 * amp) / tear.width
+    tear.sheen = seg(u, .45, .5) * (1 - seg(u, .95, 1)) * .8; tear.sheenAt = (u - .45) / .5 * 1.3 - .15
+    tornScale.xScale = (2.4 - 1.4 * enter) * (1 + .5 * out); tornScale.yScale = (.12 + .88 * enter) * (1 - .97 * out)
+    torn.opacity = seg(u, 0, .05) * (1 - seg(out, .8, 1)); pool.opacity = enter * (1 - out)
+    if (warming) { torn.opacity = .002; pool.visible = notesBar.visible = false; return }   // drawn once out of sight, so its shader is ready
+    var pop = eOutBack(seg(u, .3, .48), 2.6), kick = imp(u, .48, 18) * barF * .25
+    notesBar.opacity = seg(u, .3, .5) * seg(left, .12, .3); notesBar.scale = Math.max(0, pop)
+    notesBar.x = (width - notesBar.width) / 2 + kick * (hh(Math.floor(u * 40), 6) - .5) * 2
+    barGhost.opacity = .35 * (1 - seg(u, .5, .8))
+  }
+  // a dark pool behind the word, so it reads over anything
+  Shape {
+    id: pool; visible: false; width: root.wS * 7.2; height: width; x: (root.width - width) / 2; y: root.wY - height / 2   // a circle, squashed to an oval
+    transform: Scale { origin.x: pool.width / 2; origin.y: pool.height / 2; yScale: 2.8 / 7.2 }
+    ShapePath { strokeWidth: 0; fillGradient: RadialGradient { centerX: pool.width / 2; centerY: pool.height / 2; centerRadius: pool.width / 2; focalX: centerX; focalY: centerY
+        GradientStop { position: 0; color: Qt.rgba(0, 0, 0, .8) } GradientStop { position: .6; color: Qt.rgba(0, 0, 0, .5) } GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0) } }
+      PathRectangle { width: pool.width; height: pool.width } }
+  }
+  Item {
+    id: plain; width: root.wS * 4.2; height: root.wS * 1.5
+    Text { anchors.centerIn: parent; text: "STRUCK"; color: "white"; font { family: black.font.family; weight: Font.Black; pixelSize: root.wS; letterSpacing: root.wS * .03 } }
+  }
+  ShaderEffectSource { id: plainTex; sourceItem: plain; hideSource: true; width: 1; height: 1; visible: false }
+  Item {
+    id: torn; visible: false; width: plain.width; height: plain.height; x: (root.width - width) / 2; y: root.wY - height / 2
+    transform: Scale { id: tornScale; origin.x: torn.width / 2; origin.y: torn.height / 2 }
+    layer.enabled: true; layer.effect: MultiEffect { shadowEnabled: true; shadowColor: root.acc; shadowBlur: .6; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 }
+    ShaderEffect {
+      id: tear; anchors.fill: parent
+      property variant src: plainTex
+      property real amp: 0
+      property real tick: 0
+      property real split: 0
+      property real slide: root.wS * .5 / width
+      property real skew: .16 * height / width
+      property real sheen: 0
+      property real sheenAt: 0
+      property real across: width * width / (width * width + height * height)
+      property real lines: height / (root.wS * .045)
+      property color acc: root.acc
+      property color bad: win ? win.bad : "red"
+      property color white: "white"
+      fragmentShader: "forge/glitch.frag.qsb"
+    }
+  }
+  // who has the notes: a solid bar in the theme's colour that pops in after the word and shudders once
+  Item {
+    id: notesBar; visible: false; width: barText.implicitWidth + root.barF * 1.5; height: root.barF * 1.7
+    y: root.wY + root.wS * .7 + root.barF * 1.5 - height / 2; rotation: -1.4
+    Rectangle { anchors.fill: parent; radius: root.barF * .3; color: root.acc; border { color: root.whitec; width: root.barF * .1 }
+      layer.enabled: true; layer.effect: MultiEffect { shadowEnabled: true; shadowColor: root.acc; shadowBlur: 1; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 } }
+    Item { id: barGhost; anchors.fill: parent
+      Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: -root.barF * .12; text: barText.text; color: win ? win.bad : "red"; font: barText.font; textFormat: Text.PlainText }
+      Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: root.barF * .12; text: barText.text; color: "white"; font: barText.font; textFormat: Text.PlainText } }
+    Text { id: barText; anchors.centerIn: parent; text: root.news && win ? win.notes(root.news.n) + " handed to " + root.news.who : ""; color: win ? win.bg : "black"; textFormat: Text.PlainText
+      font { family: black.font.family; weight: Font.Black; pixelSize: root.barF; letterSpacing: root.barF * .04 } }
   }
 }

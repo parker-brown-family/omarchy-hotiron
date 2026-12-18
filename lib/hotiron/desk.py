@@ -68,10 +68,11 @@ def notes_said(n):
     return f"{n} note" + ("" if n == 1 else "s")
 
 
-# The strike played when notes are sent, as workshopped in docs/plans/strike. Each key: (default, low, high).
-STRIKE_RANGES = {"on": (True,), "words": (True,), "clunks": (4, 1, 4), "strikes": (3, 1, 5), "swing": (0.16, 0.06, 0.4), "gap": (0.36, 0.2, 0.9),
-                 "gone": (0.47, 0.15, 1.5), "rebuild": (1.35, 0.5, 2.5), "pace": (1.0, 0.5, 2.0), "tilt": (56, 0, 75), "shake": (1.0, 0, 2),
-                 "sparks": (1.0, 0, 2), "flash": (1.0, 0, 2)}
+# The strike played when notes are sent, as workshopped in docs/plans/strike. Each key: (default, low, high), or for a word
+# (default, every word allowed). The defaults are Parker's own, tuned in the workshop's third round. Pace is speed: 2 is twice as fast.
+STRIKE_RANGES = {"on": (True,), "words": (True,), "clunks": (4, 1, 4), "strikes": (2, 1, 5), "swing": (0.35, 0.06, 0.4), "gap": (0.58, 0.2, 0.9),
+                 "gone": (0.5, 0.15, 1.5), "rebuild": (1.95, 0.5, 2.5), "pace": (1.54, 0.5, 2.0), "tilt": (26, 0, 75), "shake": (2.0, 0, 2),
+                 "sparks": (1.55, 0, 2), "flash": (1.8, 0, 2), "style": ("glitch", ("glitch", "glow")), "hold": (2.25, 0.5, 3.0)}
 STRIKE = {k: r[0] for k, r in STRIKE_RANGES.items()}
 
 
@@ -86,6 +87,9 @@ def strike_settings(conf):
             continue
         if isinstance(v, bool):
             got[k] = v
+        elif isinstance(r[0], str):
+            if v in r[1]:
+                got[k] = v
         elif isinstance(v, (int, float)) and (isinstance(r[0], float) or float(v).is_integer()) and r[1] <= v <= r[2]:
             got[k] = type(r[0])(v)
     return got

@@ -9,7 +9,12 @@ from hotiron.desk import STRIKE, strike_settings, ground
 class Settings(unittest.TestCase):
     def test_nothing_set_is_the_workshop_strike(self):
         self.assertEqual(strike_settings({}), STRIKE)
-        self.assertEqual((STRIKE["strikes"], STRIKE["clunks"], STRIKE["pace"], STRIKE["on"]), (3, 4, 1.0, True))
+        self.assertEqual((STRIKE["strikes"], STRIKE["clunks"], STRIKE["pace"], STRIKE["on"], STRIKE["style"], STRIKE["hold"]), (2, 4, 1.54, True, "glitch", 2.25))
+
+    def test_a_style_is_one_the_window_draws(self):
+        self.assertEqual(strike_settings({"strike": {"style": "glow"}})["style"], "glow")
+        for slip in ("burst", "GLITCH", 3, True, ["glitch"]):
+            self.assertEqual(strike_settings({"strike": {"style": slip}})["style"], "glitch", slip)
 
     def test_values_in_range_are_kept(self):
         got = strike_settings({"strike": {"strikes": 5, "swing": 0.3, "on": False, "tilt": 0}})

@@ -169,18 +169,20 @@ Sending strikes the window: it lies down, an anvil drops on it, the hammer strik
 ```toml
 [strike]
 on = true        # false: the card alone
-words = true     # "STRUCK" in the void after the smash
+words = true     # the word after the smash: STRUCK, and who has the notes
+style = "glitch" # "glitch": torn signal; "glow": the quiet glowing word
+hold = 2.25      # 0.5 to 3 s the word stays, at pace 1
 clunks = 4       # 1 to 4: the anvil landing and bouncing
-strikes = 3      # 1 to 5 blows; the last one smashes
-swing = 0.16     # 0.06 to 0.4 s: the hammer coming down
-gap = 0.36       # 0.2 to 0.9 s between blows
-gone = 0.47      # 0.15 to 1.5 s broken before the pieces come home
-rebuild = 1.35   # 0.5 to 2.5 s: the pieces home, the weld, the window standing up
-pace = 1.0       # 0.5 to 2: every time above at once
-tilt = 56        # 0 to 75 degrees the window lies back
-shake = 1.0      # 0 to 2
-sparks = 1.0     # 0 to 2
-flash = 1.0      # 0 to 2
+strikes = 2      # 1 to 5 blows; the last one smashes
+swing = 0.35     # 0.06 to 0.4 s: the hammer coming down
+gap = 0.58       # 0.2 to 0.9 s between blows
+gone = 0.5       # 0.15 to 1.5 s broken before the pieces come home
+rebuild = 1.95   # 0.5 to 2.5 s: the pieces home, the weld, the window standing up
+pace = 1.54      # 0.5 to 2: speed, every time above at once; 2 is twice as fast
+tilt = 26        # 0 to 75 degrees the window lies back
+shake = 2.0      # 0 to 2
+sparks = 1.55    # 0 to 2
+flash = 1.8      # 0 to 2
 ```
 
 A value out of its range is ignored and the default stands.
