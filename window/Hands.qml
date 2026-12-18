@@ -30,8 +30,8 @@ Item {
 
   // ---- on and off ----
   function toggle() { on || phase === "fetching" ? stop("") : phase === "asking" ? phase = "off" : begin() }
-  property int asked: 0                     // each start asked for; a stop makes every answer still coming stale
-  function begin() { var t = ++asked; win.act({ do: "hands" }, function(r) { if (t === root.asked) root.came(r) }) }
+  property int started: 0                   // each start asked for; a stop makes every answer still coming stale
+  function begin() { var t = ++started; win.act({ do: "hands" }, function(r) { if (t === root.started) root.came(r) }) }
   function came(r) {
     if (r.failed) { phase = "off"; return }
     if (r.need) { phase = r.need.fetching ? "fetching" : "asking"; megabytes = r.need.megabytes; already = r.need.near; if (phase === "asking") card.forceActiveFocus(); return }
@@ -46,7 +46,7 @@ Item {
   property bool already: false              // the recogniser is on this machine already
   function fetch() { phase = "fetching"; win.goIn(); win.act({ do: "hands-fetch" }, function(r) { if (root.phase === "fetching") root.came(r) }) }
   function stop(said) {
-    asked++
+    started++
     if (phase === "off") return
     var open = doing
     phase = "off"; given = null; counting = false; voice = false; clear(); report()
