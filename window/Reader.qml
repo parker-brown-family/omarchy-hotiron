@@ -13,6 +13,7 @@ Item {
   property int looks: 0               // so an older look at the page can't undo a newer one
   property real touched: 0            // when the person last pressed something in the page
   readonly property bool full: view.isFullScreen
+  function unfull() { view.triggerWebAction(WebEngineView.ExitFullScreen) }
   readonly property bool focused: view.activeFocus
   property bool wanted: false         // take the keyboard once it is up
   visible: current
@@ -177,6 +178,7 @@ Item {
       try { var m = JSON.parse(text.slice(root.given.nonce.length)) } catch (e) { return }
       if (m.what === "up") { root.ready = true; if (root.current && root.wanted) root.take(); return }
       if (m.what === "touch") { root.touched = Date.now(); return }
+      if (m.what === "film") { said.show(m.said); return }
       if (m.what === "attend") { win.act({ do: "attend", id: root.pageId, parts: m.parts }); return }
       if (m.what === "grab") { root.media = {}; root.media[m.key] = {}; root.held = true; return }
       if (m.what === "dropped") { root.held = false; return }
@@ -194,5 +196,18 @@ Item {
       }
       root.asked(m.what, m)
     }
+  }
+
+  // What a film's key just did, over the film: its speed, its sound, where it went. The window's foot is hidden on the whole screen.
+  Rectangle {
+    id: said
+    function show(t) { words.text = String(t).slice(0, 40); opacity = 1; fade.restart() }
+    anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 32 }
+    width: words.implicitWidth + 36; height: 42; radius: 21
+    color: Qt.rgba(0, 0, 0, 0.72)
+    opacity: 0; visible: opacity > 0
+    Behavior on opacity { NumberAnimation { duration: 160 } }
+    Text { id: words; anchors.centerIn: parent; textFormat: Text.PlainText; color: win.hot; font { family: win.family; pixelSize: 18; bold: true } }
+    Timer { id: fade; interval: 900; onTriggered: said.opacity = 0 }
   }
 }

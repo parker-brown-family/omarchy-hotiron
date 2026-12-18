@@ -129,6 +129,31 @@ class Window(unittest.TestCase):
         self.assertRegex((self.r.dir / "clip").read_text(), r"film\.mp4 0:0")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_a_film_takes_youtubes_keys_and_esc_brings_it_back_from_the_whole_screen(self):
+        d = self.r.dir / "pages"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=30:s=640x360:r=25", "-f", "lavfi", "-i", "sine=d=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", d / "film.mp4"], check=True)
+        page = self.r.page("film.html", PLAIN + "<video id=v controls preload=auto src=film.mp4 style='width:60%'></video>")
+        self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        js = lambda code: self.r.js(code, page.name)
+        self.r.until(lambda: js("document.querySelector('#v').readyState >= 1"), 10, "the film's length")
+        js("document.querySelector('#v').focus()")
+        at = lambda: js("document.querySelector('#v').currentTime")
+        self.r.key("shift+period", "shift+period", "shift+comma")
+        self.assertEqual(js("document.querySelector('#v').playbackRate"), 1.25)
+        self.r.key("l"); self.r.until(lambda: abs(at() - 10) < .1, 3, "ten seconds on")
+        self.r.key("Left"); self.r.until(lambda: abs(at() - 5) < .1, 3, "five back")
+        self.r.key("6"); self.r.until(lambda: abs(at() - 18) < .1, 3, "six tenths in")
+        self.r.key("m"); self.assertTrue(js("document.querySelector('#v').muted"))
+        self.r.key("space"); self.r.until(lambda: not js("document.querySelector('#v').paused"), 3, "playing")
+        self.r.key("k"); self.r.until(lambda: js("document.querySelector('#v').paused"), 3, "paused")
+        self.assertTrue(js("document.hasFocus()"), "the keys stayed with the film, not the cards")
+        self.r.key("f"); self.r.until(lambda: js("!!document.fullscreenElement"), 5, "the whole screen")
+        was = at(); self.r.key("Right"); self.r.until(lambda: abs(at() - was - 5) < .1, 3, "five on, on the whole screen")
+        was = at(); self.r.key("period"); self.r.until(lambda: abs(at() - was - 1 / 30) < .01, 3, "a frame on")
+        self.r.key("Escape"); self.r.until(lambda: not js("!!document.fullscreenElement"), 5, "back in the page")
+        time.sleep(.5); self.assertTrue(js("document.hasFocus()"), "Esc out of the whole screen stays on the page")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_slow_to_draw_still_shows_the_note_box_and_lets_the_passage_go(self):
         # A heavy page can hold the animation clock still for minutes. Here it is held all but still on purpose.
         page = self.r.page("kit.html", (PAGES / "kit.html").read_text())

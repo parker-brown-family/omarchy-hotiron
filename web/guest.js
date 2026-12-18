@@ -61,6 +61,58 @@ function finish() {
   return true;
 }
 
+// ---- a film's own keys, as YouTube has them ----
+// They go to the film on the whole screen, the film that holds the focus, or the passage the keyboard is on when that is
+// one film. Anywhere else the keys stay Hotiron's.
+function film() {
+  const full = document.fullscreenElement;
+  if (full) return full.tagName === 'VIDEO' ? full : full.querySelector('video');
+  const own = document.activeElement;
+  if (own && own.tagName === 'VIDEO') return own;
+  const all = held ? (held.tagName === 'VIDEO' ? [held] : held.querySelectorAll('video')) : [];
+  return all.length === 1 ? all[0] : null;
+}
+const RATES = [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2];
+function filmKey(e, v) {
+  const k = e.key, say = said => tell('film', { said }), long = v.duration, known = isFinite(long);
+  const go = (t, said) => { v.currentTime = Math.max(0, known ? Math.min(t, long) : t); say(said); };
+  const near = !!document.fullscreenElement || document.activeElement === v;  // ↑ ↓ scroll the page unless the film is right there
+  if (k === ' ' || k === 'k' || k === 'K') { if (!e.repeat) { if (v.paused || v.ended) v.play().catch(() => {}); else v.pause(); } }
+  else if (k === 'ArrowLeft' || k === 'j' || k === 'J') { const d = k === 'ArrowLeft' ? 5 : 10; go(v.currentTime - d, '−' + d + ' s'); }
+  else if (k === 'ArrowRight' || k === 'l' || k === 'L') { const d = k === 'ArrowRight' ? 5 : 10; go(v.currentTime + d, '+' + d + ' s'); }
+  else if (k === ',' || k === '.') { v.pause(); go(v.currentTime + (k === '.' ? 1 : -1) / 30, k === '.' ? 'Next frame' : 'Frame before'); }
+  else if (k === '<' || k === '>') {
+    const r = v.playbackRate, up = k === '>';
+    v.playbackRate = up ? RATES.find(x => x > r + .001) || RATES[RATES.length - 1] : RATES.slice().reverse().find(x => x < r - .001) || RATES[0];
+    say(v.playbackRate + '×');
+  }
+  else if (k === 'm' || k === 'M') { v.muted = !v.muted; say(v.muted ? 'Sound off' : 'Sound on'); }
+  else if ((k === 'ArrowUp' || k === 'ArrowDown') && near) {
+    v.muted = false; v.volume = Math.round(Math.min(1, Math.max(0, v.volume + (k === 'ArrowUp' ? .05 : -.05))) * 100) / 100;
+    say('Volume ' + Math.round(v.volume * 100) + '%');
+  }
+  else if (k === 'f' || k === 'F') { if (!e.repeat) (document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen()).catch(() => {}); }
+  else if (/^[0-9]$/.test(k)) { if (known) go(long * k / 10, k * 10 + '%'); }
+  else if (k === 'Home') go(0, 'Start');
+  else if (k === 'End') { if (known) go(long, 'End'); }
+  else return false;
+  return true;
+}
+// A key the film took is the film's from down to up, so a button inside its controls never sees the rest of the press.
+const filmed = new Set();
+addEventListener('keydown', e => {
+  if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;
+  const v = film();
+  if (!v || (!document.fullscreenElement && (typing(e.composedPath()[0]) || writing()))) return;
+  if (!filmKey(e, v)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); filmed.add(e.code);
+}, true);
+for (const what of ['keypress', 'keyup']) addEventListener(what, e => {
+  if (!filmed.has(e.code)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (what === 'keyup') filmed.delete(e.code);
+}, true);
+
 // Left and right go to the page before or after this one on the cards, unless something in the page uses them: a
 // control, a film or a scroller that holds the focus, or a page wider than the window.
 function besidePages() {

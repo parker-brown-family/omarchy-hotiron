@@ -325,6 +325,8 @@ Window {
   Shortcut { sequences: ["Ctrl+H"]; enabled: hands.phase !== "off" || win.now > 0; onActivated: hands.toggle() }
   // Before anything else that Esc means, whatever page is open and whatever it is doing: the camera goes off.
   Shortcut { sequences: ["Escape"]; enabled: hands.on; onActivated: hands.stop("Camera off") }
+  // A film on the whole screen goes back into its page. The engine leaves this key to the window that holds it.
+  Shortcut { sequences: ["Escape"]; enabled: win.film && !hands.on; onActivated: win.reader.unfull() }
   Shortcut { sequences: ["Ctrl+M"]; enabled: hands.on; onActivated: hands.speak() }
   readonly property bool over: zoom1.up || sent.visible || finding || helping || setting   // something lies over the page
   property bool bare: false
