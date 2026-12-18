@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Parker Brown",
   "license": "MIT",
-  "description": "A reader for the pages your agents make. They wait in one searchable stack, your notes are saved into the file, and Enter sends them back to the agent",
+  "description": "A reader for the pages your agents make. They wait in one searchable stack, your notes are saved into the file, and Ctrl+Shift+Enter sends them back to the agent",
   "kinds": ["bar-widget", "service"],
   "entryPoints": { "barWidget": "BarWidget.qml", "service": "Service.qml" },
   "barWidget": {
