@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import agent, doors, hands, home, links, pages, reading, serve
+from . import agent, doors, hands, home, links, pages, serve
 from .store import PILES, Store
 
 ROOT = Path(__file__).resolve().parents[2]

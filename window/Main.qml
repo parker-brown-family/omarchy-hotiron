@@ -14,6 +14,9 @@ Window {
   title: "Hotiron"
   readonly property var main: win     // what the parts are given: inside them "win" is their own
   color: bg
+  // A window the graphics card turns down (its memory full, say) never shows, yet its program would live on and take
+  // every page handed to it. It ends instead, so the program behind it can say why and the next open starts afresh.
+  onSceneGraphError: function(error, message) { console.error("hotiron: the window cannot draw: " + message); Qt.exit(3) }
 
   property string address: Qt.application.arguments[Qt.application.arguments.length - 2]  // a ticket at first, good for one use
   readonly property string home: Qt.application.arguments[Qt.application.arguments.length - 1]

@@ -507,6 +507,16 @@ class Window(unittest.TestCase):
         self.r.cli("add", b, "--ask", "Look again"); self.assertEqual(bar(), 1, "its agent can't put it back in the line")
         self.r.key("Escape"); self.r.key("Tab"); self.r.key("Tab"); self.up(b); self.r.key("p"); self.r.until(lambda: bar() == 2, 5, "back in the line")
 
+    def test_a_window_the_graphics_card_turns_down_ends_and_says_so(self):
+        # Asking Qt for Direct3D on Linux fails the way a full graphics card does: no surface to draw on.
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page)
+        r = subprocess.run([ROOT / "bin/hotiron", "open", page], env={**self.r.env, "QSG_RHI_BACKEND": "d3d11", "QSG_RENDER_LOOP": "threaded"},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("notify-send -a Hotiron Hotiron could not draw its window", self.r.actions())
+        # Nothing is left holding the place, so the next open brings a window that works.
+        self.r.start("open", page); self.up(page)
+
     def test_a_page_left_behind_falls_silent(self):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=60", self.r.dir / "pages/a.wav"], check=True)
         page = self.r.page("song.html", PLAIN + "<audio id=a src=a.wav controls></audio>"); other = self.r.page("beds.html", PLAIN.replace("Seeds", "Beds"))
