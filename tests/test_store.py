@@ -1,4 +1,4 @@
-import os, sys, tempfile, unittest
+import os, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from hotiron import pages
@@ -190,6 +190,22 @@ class Labels(unittest.TestCase):
         with self.assertRaises(ValueError): desk.set_screen("tall")
         self.assertEqual(f.read_text(), "not = = toml")
         self.assertEqual(self.desk.act({"do": "settings"})["screen"], "tall")
+
+
+class Waiting(unittest.TestCase):
+    def test_an_agent_waiting_hears_when_the_page_is_marked_done_without_a_note(self):
+        import subprocess, threading
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        env = {**os.environ, "XDG_STATE_HOME": d.name + "/state", "HOTIRON_HOME": ""}
+        page = Path(d.name) / "plan.html"; page.write_text("<title>Plan</title><p>one</p></body>")
+        bin = Path(__file__).resolve().parents[1] / "bin/hotiron"
+        waiting = subprocess.Popen([bin, "add", page, "--wait"], env=env, stdout=subprocess.PIPE, text=True)
+        os.environ["XDG_STATE_HOME"] = env["XDG_STATE_HOME"]; s = Store()
+        end = time.time() + 10
+        while not s.find(page) and time.time() < end: time.sleep(0.1)
+        time.sleep(1); s.set_status(s.find(page)["id"], "done")
+        out, _ = waiting.communicate(timeout=10)
+        self.assertIn("marked", out); self.assertIn("done without a note", out)
 
 
 class Sidecar(unittest.TestCase):
