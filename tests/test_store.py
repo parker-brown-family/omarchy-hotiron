@@ -2,7 +2,7 @@ import os, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from hotiron import pages
-from hotiron.store import Store
+from hotiron.store import Store, short_title
 
 NOTE = {"op": "add", "nid": "h-price", "text": "Too high", "title": "Price", "ts": "2026-12-17 10:00"}
 
@@ -150,6 +150,25 @@ class Stack(unittest.TestCase):
     def test_only_pages(self):
         with self.assertRaises(ValueError): self.s.add(self.write("run.sh", "rm"))
 
+
+
+class ShortTitle(unittest.TestCase):
+    """A card shows the first words of its title, cut at the first punctuation, and never ends on a little word."""
+
+    def test_cut_at_the_first_punctuation(self):
+        for title, card in (("Hero Hype, the metal cut: round two, the sax levels", "Hero Hype"), ("Launch: what is left", "Launch"),
+                            ("Sea walls — draft two", "Sea walls"), ("Hands-free: the camera", "Hands-free"), ("Tide (draft)", "Tide")):
+            self.assertEqual(short_title(title), card)
+
+    def test_three_words_at_most_and_no_little_word_last(self):
+        self.assertEqual(short_title("Four cuts in under four minutes"), "Four cuts")
+        self.assertEqual(short_title("Fire Word imagery for the hall"), "Fire Word imagery")
+        self.assertEqual(short_title("Sending strikes the window"), "Sending strikes")
+
+    def test_quotes_go_and_an_empty_title_stays_empty(self):
+        self.assertEqual(short_title('"Rain" over the bay'), "Rain over")
+        self.assertEqual(short_title("   "), "")
+        self.assertEqual(short_title("2026-12-18 launch"), "2026-12-18 launch")
 
 
 class Labels(unittest.TestCase):

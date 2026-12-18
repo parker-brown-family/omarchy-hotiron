@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import agent, doors, hands, home, links, pages, serve
-from .store import PILES, Store, repository
+from .store import PILES, Store, repository, short_title
 
 ROOT = Path(__file__).resolve().parents[2]
 # What the page engine writes, again and again, when the graphics card won't draw for it, and the page sits blank:
@@ -234,6 +234,7 @@ class Desk:
         for r in rows:
             r["delight"] = r["id"] in known
             r["agent_state"] = self.states.get(known.get(r["id"]), (0, None))[1]
+            r["short"] = short_title(r["title"])  # what the card says; the bar over the page keeps the whole title
         return rows
 
     def agent(self, id):
@@ -763,6 +764,13 @@ class Desk:
                 return {"said": "Only Hyprland can keep the window's place", "good": False}
             said, good = home.remember(self.child.pid, self.store.home / "place.json")
             return {**self.settings(), "said": said, "good": good}
+        elif do == "path":  # the file pill over the open page
+            with self.lock:
+                page = self.store.get(id)
+            if not page:
+                return {"said": "That page has gone", "good": False}
+            self.copy(page["path"])
+            return {"said": "Copied " + page["path"].replace(str(Path.home()), "~", 1), "good": True}
         elif do == "copy":
             with self.lock:
                 page = self.store.get(id)
