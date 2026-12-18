@@ -247,5 +247,31 @@ class Words(unittest.TestCase):
         self.assertEqual(agent.folder({**page, "pid_started": "1"}), str(Path.home()), "a number reused by another program is not the agent")
 
 
+
+class Asked(unittest.TestCase):
+    """When Terminal Delight asks the person after all, the foot says why and what ends it."""
+    def opened(self, reply, started):
+        import tempfile
+        from unittest import mock
+        d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d)
+        (d / "terminal-delight").write_text(f"#!/bin/sh\n[ \"$2\" = ping ] && exit 0\necho {reply!r}\n")
+        (d / "omarchy-shell").write_text(f"#!/bin/sh\necho {started}\n")
+        for f in d.iterdir():
+            f.chmod(0o755)
+        env = {"HOTIRON_DELIGHT": str(d / "terminal-delight"), "HOTIRON_AGENT_OPENS": "claude", "PATH": f"{d}:{os.environ['PATH']}"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(agent, "vouch", lambda: "0" * 32):
+            return agent.open_agent(None, cwd=str(d))
+
+    def test_a_press_taken_says_it_is_opening(self):
+        self.assertTrue(self.opened("4242 opening", "yes")["said"].startswith("Opening an agent in"))
+
+    def test_a_shell_with_an_older_hotiron_is_named_with_its_restart(self):
+        said = self.opened("4242 queued", "yes")["said"]
+        self.assertIn("asking you first", said); self.assertIn("omarchy-restart-shell", said)
+
+    def test_a_window_the_shell_did_not_open_says_to_open_it_from_the_launcher(self):
+        said = self.opened("4242 queued", "no")["said"]
+        self.assertIn("didn't open this window", said); self.assertNotIn("restart", said)
+
 if __name__ == "__main__":
     unittest.main()

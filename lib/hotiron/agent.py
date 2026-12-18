@@ -144,4 +144,15 @@ def open_agent(page, notes=None, pickup=False, cwd=None):
     m = re.match(r"(\d+)", out)
     if m and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         doors.focus(int(m[1]))  # its window comes to you, wherever it is
+    if "queued" in out.split():  # "opening" when it took the press; "queued" when it asks the person first
+        return {"said": "Terminal Delight is asking you first: " + asked_why(), "good": True}
     return {"said": (f"Opening an agent to pick up: {title}" if pickup else f"Opening an agent in {short(cwd)}"), "good": True}
+
+
+def asked_why():
+    """Why Terminal Delight didn't take the press as one, and what ends its question.
+    A shell that started this window but never confirms the press loaded Hotiron before the shell
+    learned to answer; only a restart reads it afresh, since the shell's plugin reload keeps old code."""
+    if doors.run(["omarchy-shell", "hotiron", "started", str(os.getpid())], seconds=5)[1] != "yes":
+        return "the desktop shell didn't open this window. Close it and open Hotiron from the launcher"
+    return "the desktop shell has an older Hotiron loaded. Restart it with: omarchy-restart-shell"
