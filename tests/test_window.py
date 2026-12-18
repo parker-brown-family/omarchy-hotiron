@@ -361,6 +361,30 @@ class Window(unittest.TestCase):
         self.assertLessEqual(len(since), 3, "every five seconds, not more")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_the_open_cards_tooltip_says_what_its_agent_is_doing(self):
+        """The page you are reading is the one whose agent you most want to know about, so its card explains itself too."""
+        d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); asked = []
+        srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(8); self.addCleanup(srv.close)
+        def serve():
+            while True:
+                try: c, _ = srv.accept()
+                except OSError: return
+                with c:
+                    said = c.makefile().readline().strip()
+                    if said == "whoami": c.sendall(b"ok 9 77\n"); continue
+                    asked.append(said); c.sendall(b'{"state":"read","agent":{"state":"working","tool":"Bash","tokens":142000,"model":"OPUS 5.5"}}\n')
+        threading.Thread(target=serve, daemon=True).start()
+        a = self.r.page("plan.html", PLAIN.replace("Seeds", "Plan")); self.r.cli("add", a, **CLAUDE, TD_SESSION="9", TD_PANE_ID="4", CLAUDE_CODE_SESSION_ID="conv-1")
+        self.r.start("open", a); self.up(a); self.r.until(lambda: asked, 8, "the open card asking"); time.sleep(1)
+        # how bright the page's bar is where the tooltip opens: the glass card lifts it, and the window's slow glow barely moves it
+        under = lambda: float(subprocess.run(["import", "-window", "root", "-crop", "280x36+45+230", "-format", "%[fx:mean]", "info:-"], env=self.r.env, capture_output=True, text=True).stdout)
+        self.r.xdo("mousemove", "20", str(int(self.r.size.split("x")[1]) - 20)); time.sleep(.6); before = under()
+        self.r.xdo("mousemove", "120", "150"); time.sleep(1.2)
+        self.assertGreater(abs(under() - before), 0.01, "the open card's tooltip opened")
+        self.r.xdo("mousemove", "20", str(int(self.r.size.split("x")[1]) - 20)); time.sleep(.6)
+        self.assertLess(abs(under() - before), 0.005, "and went when left")
+        self.assertEqual(self.r.complaints(), [])
+
     @unittest.skipUnless(shutil.which("quickshell"), "no quickshell here")
     def test_the_shell_starts_the_window_and_vouches_for_that_process_only(self):
         page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page)
