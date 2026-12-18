@@ -613,6 +613,13 @@ class Desk:
         self.hush()
         sock.close()
         (runtime() / "desk.sock").unlink(missing_ok=True)
+        if self.child.returncode == 3:  # Main.qml: the graphics card would not let the window draw
+            said = "The graphics card would not give the window anywhere to draw, which happens when its memory is full. Open Hotiron again in a moment."
+            print(f"hotiron: {said}", file=sys.stderr)
+            try:
+                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron could not draw its window", said], capture_output=True, timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         return 0 if self.child.returncode in (0, -signal.SIGTERM) else 1
 
 
