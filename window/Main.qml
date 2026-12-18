@@ -114,7 +114,7 @@ Window {
   }
   Component.onCompleted: {
     profile = storage.instance(); keys.forceActiveFocus()
-    request("GET", "hello", null, function(r) { if (!r || !r.address) return tell("Something else used this window's ticket first. Close it and open it again", false); address = r.address; watch() })
+    request("GET", "hello", null, function(r) { if (!r || !r.address) Qt.exit(4); else { address = r.address; watch() } })  // no address: nothing here could work, so the next open starts afresh
   }
   // The window standing still is written down, with what the machine was doing.
   Timer {

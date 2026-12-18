@@ -486,17 +486,25 @@ class Desk:
         """Omarchy's own dictation hears the note. Hotiron never opens the microphone itself."""
         if not shutil.which("voxtype"):
             raise ValueError("Dictation isn't set up here, so type the note")
+        said = runtime() / f"said-{secrets.token_hex(8)}.txt"
         with self.lock:
+            if self.said:
+                raise ValueError("Your dictation is busy with something else, so type the note")
+            self.said = said  # claimed: a second press meanwhile is turned away
+        try:
             try:
                 state = json.loads(self.voxtype("status", "--format", "json").stdout)["class"]
             except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
                 state = None
-            if self.said or state != "idle":
+            if state != "idle":
                 raise ValueError("Your dictation is busy with something else, so type the note" if state else "Dictation isn't running, so type the note")
-            said = runtime() / f"said-{secrets.token_hex(8)}.txt"
             if self.voxtype("record", "start", f"--file={said}").returncode:
                 raise ValueError("Dictation wouldn't start, so type the note")
-            self.said = said
+        except BaseException:
+            with self.lock:
+                if self.said == said:
+                    self.said = None
+            raise
 
     def heard(self):
         with self.lock:
@@ -779,11 +787,12 @@ class Desk:
         self.hush()
         sock.close()
         (runtime() / "desk.sock").unlink(missing_ok=True)
-        if self.child.returncode == 3:  # Main.qml: the graphics card would not let the window draw
-            said = "The graphics card would not give the window anywhere to draw, which happens when its memory is full. Open Hotiron again in a moment."
+        said = {3: "The graphics card would not give the window anywhere to draw, which happens when its memory is full. Open Hotiron again in a moment.",
+                4: "The window couldn't make itself known to Hotiron, so it closed. Open Hotiron again."}.get(self.child.returncode)
+        if said:  # Main.qml ended it for a reason the person should hear
             print(f"hotiron: {said}", file=sys.stderr)
             try:
-                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron could not draw its window", said], capture_output=True, timeout=5)
+                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron could not draw its window" if self.child.returncode == 3 else "Hotiron's window closed", said], capture_output=True, timeout=5)
             except (OSError, subprocess.TimeoutExpired):
                 pass
         return 0 if self.child.returncode in (0, -signal.SIGTERM) else 1

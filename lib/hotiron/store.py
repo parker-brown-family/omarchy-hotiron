@@ -415,7 +415,7 @@ class Store:
     def attend(self, id, parts):
         """Seconds a passage was on screen while they were there, and seconds they spent writing on it."""
         for part, p in parts.items():
-            self.db.execute("insert into attention values(?,?,?,?,?,?,?) on conflict(page,part) do update set title=excluded.title, words=excluded.words, "
+            self.db.execute("insert into attention values(?,?,?,?,?,?,?) on conflict(page,part) do update set title=excluded.title, words=case when excluded.words > 0 then excluded.words else words end, "
                             "seen=seen+excluded.seen, wrote=wrote+excluded.wrote, at=excluded.at",
                             (id, str(part)[:200], str(p.get("title") or "")[:200], int(p.get("words") or 0), max(0, min(3600, int(p.get("seen") or 0))), max(0, min(3600, int(p.get("wrote") or 0))), time.time()))
 

@@ -28,6 +28,13 @@ class Stack(unittest.TestCase):
                          {"agent": "Codex", "session": "", "pane": "", "window": "", "seat": '{"t3": "thread-9"}', "pid": 0, "pid_started": ""})
         self.assertEqual(self.s.add(self.page)["agent"], "Codex", "a page added with no one named keeps its agent")
 
+    def test_writing_on_a_passage_keeps_how_long_it_is(self):
+        id = self.s.add(self.page)["id"]
+        self.s.attend(id, {"h-price": {"title": "Price", "words": 120, "seen": 30}})
+        self.s.attend(id, {"h-price": {"title": "Price", "words": 0, "wrote": 12}})
+        got = self.s.attention(id)[0]
+        self.assertEqual((got["words"], got["seen"], got["wrote"]), (120, 30, 12))
+
     def test_found_by_a_word_inside_the_page(self):
         a = self.s.add(self.page, ask="Pick a price")
         for q in ("forty", "dollar", "pick pri", "price.html"):
