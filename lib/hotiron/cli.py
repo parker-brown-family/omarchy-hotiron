@@ -23,6 +23,7 @@ from .store import Store, started, whoami
 
 ENTRY = "hotiron.desktop"
 WEBENGINE = "/usr/lib/qt6/qml/QtWebEngine/qmldir"
+QUICK3D = "/usr/lib/qt6/qml/QtQuick3D/qmldir"
 
 
 def data_home():
@@ -143,6 +144,7 @@ def setup(s, html, undo):
     print(f"Launcher entry   {entry()}")
     ready = os.path.exists(WEBENGINE)
     print("Page engine      " + ("installed" if ready else "missing. Install it with: omarchy pkg add qt6-webengine"))
+    print("The strike       " + ("installed" if os.path.exists(QUICK3D) else "not installed, so a card says what happened. For the anvil: omarchy pkg add qt6-quick3d"))
     link = Path.home() / ".local/bin/hotiron"
     here = Path(__file__).resolve().parents[2] / "bin/hotiron"
     if not link.exists() and not link.is_symlink():

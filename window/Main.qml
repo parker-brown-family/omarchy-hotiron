@@ -194,8 +194,8 @@ Window {
     sending = id
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
-    r.finish(function(whole) { if (!whole) { sending = 0; return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
-      if (forge.item) forge.item.begin()                // the strike starts as the notes go; their answer decides the blows
+    if (forge.item) forge.item.begin()                  // the strike starts on the key; the answer to the send decides the blows
+    r.finish(function(whole) { if (!whole) { sending = 0; if (win.striking) forge.item.answer(null); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
       act({ do: "send", id: id, state: state }, function(got) {
         if (sending === id) sending = 0
         if (got.failed || now !== id) { if (win.striking) forge.item.answer(null); return }

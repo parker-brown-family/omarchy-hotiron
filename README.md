@@ -89,6 +89,27 @@ On a wide window the cards stand down the left, and you can drag the edge. It op
 screen = "here"
 ```
 
+Sending strikes the window: it lies down, an anvil drops on it, the hammer strikes the iron, the glass shatters into your wallpaper and welds back as the next page, in your theme's colours. It needs `qt6-quick3d` (`omarchy pkg add qt6-quick3d`, 21 MB); without it, a card says what happened. Any key or click skips it. Its settings, with their defaults:
+
+```toml
+[strike]
+on = true        # false: the card alone
+words = true     # "STRUCK" in the void after the smash
+clunks = 4       # 1 to 4: the anvil landing and bouncing
+strikes = 3      # 1 to 5 blows; the last one smashes
+swing = 0.16     # 0.06 to 0.4 s: the hammer coming down
+gap = 0.36       # 0.2 to 0.9 s between blows
+gone = 0.47      # 0.15 to 1.5 s broken before the pieces come home
+rebuild = 1.35   # 0.5 to 2.5 s: the pieces home, the weld, the window standing up
+pace = 1.0       # 0.5 to 2: every time above at once
+tilt = 56        # 0 to 75 degrees the window lies back
+shake = 1.0      # 0 to 2
+sparks = 1.0     # 0 to 2
+flash = 1.0      # 0 to 2
+```
+
+A value out of its range is ignored and the default stands.
+
 ## Removing it
 
 ```bash

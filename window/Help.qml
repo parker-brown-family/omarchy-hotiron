@@ -6,7 +6,7 @@ Rectangle {
   required property var win
   color: Qt.rgba(win.bg.r * 0.5, win.bg.g * 0.5, win.bg.b * 0.5, 0.82)
   readonly property var rows: [
-    ["Ctrl Shift Enter", "Send your notes to the agent, with the one you are writing"], ["Alt P I O S", "In a note on sound or video: play, start here, end here, keep this still"], ["Ctrl G", "Go to the agent that made this page"], ["Ctrl P", "Pin this page for your full attention, out of the line. On the cards, P does it too"], ["Ctrl D", "Done with this page. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
+    ["Ctrl Shift Enter", "Send your notes to the agent, with the one you are writing"], ["Any key", "While the strike plays: skip to the end. A click does it too"], ["Alt P I O S", "In a note on sound or video: play, start here, end here, keep this still"], ["Ctrl G", "Go to the agent that made this page"], ["Ctrl P", "Pin this page for your full attention, out of the line. On the cards, P does it too"], ["Ctrl D", "Done with this page. On the belt, Space does it too"], ["Ctrl Z", "Take that back"],
     ["", ""],
     ["Tab", "The passage on screen, then the next. Shift Tab goes back"], ["Enter", "Write a note on that passage. Ctrl Enter starts on the one on screen"], ["Ctrl Enter", "Add the note you are writing"], ["Ctrl V", "Paste a picture into a note"],
     ["Click, or Z", "A picture fills the window. Again, and it goes back"], ["Drag", "A picture, film or sound, out of the page into any program. The small button on it does it too"],

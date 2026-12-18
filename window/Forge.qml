@@ -24,16 +24,21 @@ Item {
   property bool gone: false                 // the next page has been asked for
   signal away()                             // the glass is gone: open the next page under it
   signal done(var news)                     // over: anything but a delivery keeps its card
-  visible: running && !skipped
+  property bool warming: false
+  visible: running && !skipped || warming
+  // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
+  // small and out of sight, soon after the window opens, and the first send starts at once.
+  Timer { interval: 1500; running: true; onTriggered: if (!root.running) { root.tl = root.timeline("good", 0); root.build(); root.warming = true; root.draw(1.7); cool.start() } }
+  Timer { id: cool; interval: 400; onTriggered: { root.warming = false; if (!root.running) root.tl = null } }
   focus: running
 
   // The person sent: the window lies down and the anvil and the iron come at once, whatever the answer will be.
   function begin() {
+    cool.stop(); warming = false
     tl = timeline("waiting", 0); build()
     frozen.scheduleUpdate()
-    news = null; gone = false; skipped = false; waiting = true; running = true; t = 0
+    news = null; gone = false; skipped = false; waiting = true; running = true; t = 0; started = Date.now()
     draw(0)                                 // the first frame drawn is the window, never the props where they were left
-    clock.from = 0; clock.to = 600; clock.duration = 600000; clock.restart()
     forceActiveFocus()
   }
   // The answer decides the blows: three for a delivery, one dull one when the notes did not go, none while they wait.
@@ -44,17 +49,17 @@ Item {
     var p = cfg.pace || 1, rest = tl.hammer[1] + .04 * p, kind = !n ? "none" : n.state === "delivered" ? "good" : n.state === "waiting" || n.state === "unknown" ? "none" : "dud"
     tl = timeline(kind, Math.max(0, t - rest) / p); build(true)
     if (skipped) return finish()
-    clock.stop(); clock.from = t; clock.to = tl.end; clock.duration = Math.max(1, (tl.end - t) * 1000); clock.start()
   }
-  function skip() { if (!running) return; skipped = true; if (!waiting) { clock.stop(); finish() } }
+  function skip() { if (!running) return; skipped = true; if (!waiting) finish() }
   function finish() {
     var n = news
-    clock.stop()
     if (tl && tl.good && !gone) { gone = true; away() }
     running = false; waiting = false; tl = null
     done(n)
   }
-  NumberAnimation { id: clock; target: root; property: "t"; onFinished: if (!root.waiting) root.finish() }
+  // Time is the clock on the wall, read each frame: a slow machine drops frames, and the strike still takes as long as it says.
+  property double started: 0
+  FrameAnimation { running: root.running && !root.skipped; onTriggered: { root.t = (Date.now() - root.started) / 1000; if (!root.waiting && root.tl && root.t >= root.tl.end) root.finish() } }
   onTChanged: if (running && tl) draw(t)
   Keys.onPressed: function(e) { e.accepted = true; if (!e.isAutoRepeat) skip() }
   MouseArea { anchors.fill: parent; enabled: root.running; onPressed: root.skip(); onWheel: {} }
@@ -395,11 +400,11 @@ Item {
 
   // ---- the frozen window, and the live one it comes back as ----
   ShaderEffectSource { id: frozen; sourceItem: root.stage; live: false; width: 1; height: 1 }
-  ShaderEffectSource { id: alive; sourceItem: root.stage; live: root.running; width: 1; height: 1 }
+  ShaderEffectSource { id: alive; sourceItem: root.stage; live: root.running && !!root.tl && root.t >= Math.min(root.tl.back[0], root.tl.end) - 0.25; width: 1; height: 1 }  // only once the pieces come home
 
   View3D {
     id: view3d
-    width: parent.width; height: parent.height
+    width: root.warming ? 64 : parent.width; height: root.warming ? 40 : parent.height
     environment: ExtendedSceneEnvironment {
       backgroundMode: SceneEnvironment.Color; clearColor: win.bg
       tonemapMode: SceneEnvironment.TonemapModeNone

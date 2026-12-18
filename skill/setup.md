@@ -10,6 +10,10 @@ You are doing this for the person. Ask before each step that changes something o
    ```bash
    omarchy pkg add qt6-webengine
    ```
+   And, if they want sending to strike the window with an anvil and a hammer (21 MB; without it, a card says what happened):
+   ```bash
+   omarchy pkg add qt6-quick3d
+   ```
 3. **The command and the launcher entry.** This also says what is still missing:
    ```bash
    ~/.config/omarchy/plugins/brownfamilysports.hotiron/bin/hotiron setup

@@ -1,7 +1,7 @@
 # Status: strike-port
 
 Grade: 7/10 — a new 3D surface at the moment of sending, hard to see wrong on a screen with no GPU, and costly to undo across QML, settings and tests. Four gates, decided by the agent.
-Stage: 8 build
+Stage: 10 completion brief
 Turned out to be: <at the end>
 
 - [x] 1 grade
@@ -11,14 +11,19 @@ Turned out to be: <at the end>
 - [x] 5 gate: program design — decided by the agent 2026-12-17 — plan.md
 - [x] 6 gate: slices — decided by the agent 2026-12-17 — plan.md
 - [x] 7 second opinion — skipped: no Codex reviews and no spending for this work
-- [ ] 8 build
-  - [ ] slice 1 — settings, fallback, the window lies down and the anvil drops
-  - [ ] slice 2 — the glass
-  - [ ] slice 3 — the tools and sparks
-  - [ ] slice 4 — outcomes
-  - [ ] slice 5 — docs, Help, frame time
-- [ ] 9 two reviews
+- [x] 8 build
+  - [x] slices 1–4 — settings, fallback, glass, tools, sparks, outcomes — 6ecc1ce
+  - [x] slice 5 — docs, Help, setup, status line; the strike starts on the key and runs on the wall clock; shaders warmed at start
+- [x] 9 two reviews — by the agent, in the completion brief
 - [ ] 10 completion brief
+- [ ] 10 completion brief
+
+## Decided while building (for the completion brief)
+- Queued and "no word yet" get no blow: the window stands back up and today's card shows. The workshop held the hammer up until delivery; the window does not hear about the delivery later, so it cannot wait for it.
+- The strike starts on the key, before the answer; the hammer waits over the iron until it comes. On the rig the answer came at 0.6 to 0.7 s.
+- The strike runs on the wall clock: Qt's animation clock slowed to a quarter speed while frames were slow.
+- The rig turns the strike off unless a test is about it.
+- Steel is mostly non-metal (metalness 0.15): Qt Quick 3D has nothing for metal to reflect here, and it drew black.
 
 ## For a fresh session
 Branch strike-port, cut from strike at 06f6f89. Keep it on its branch until the release (2963127) ships; never touch ~/Work/omarchy-hotiron. The player docs/plans/strike/strike.html is the reference for every beat.
