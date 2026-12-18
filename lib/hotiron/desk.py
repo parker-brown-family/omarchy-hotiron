@@ -13,10 +13,13 @@ from . import agent, doors, hands, home, links, pages, serve
 from .store import PILES, Store, repository
 
 ROOT = Path(__file__).resolve().parents[2]
-# What the page engine writes, again and again, once the graphics card's memory is full and its drawing context is gone.
-# It never gets the context back while the memory stays full, so the page sits blank: issue 6.
-LOST = re.compile(rb"context lost via|context is marked as lost|context already lost")
-SOFT = "The graphics card's memory is full, so the page is drawn without it until Hotiron opens again. Your notes are as you left them"
+# What the page engine writes, again and again, when the graphics card won't draw for it, and the page sits blank:
+# a context it lost once the card's memory was full (issue 6), or one it could never make (on 2026-12-18 it fell back
+# to Vulkan, failed to start Skia there, and said so 400,000 times in three minutes with most of the card free).
+LOST = re.compile(rb"context lost via|context is marked as lost|context already lost"
+                  rb"|Failed to initialize Skia for SharedContextState|SharedImageStub: unable to create context")
+SOFT = "The graphics card wouldn't draw the page, so it is drawn without the card until Hotiron opens again. Your notes are as you left them"
+MOST_LOG = 32 << 20  # window.log is emptied past this: an engine repeating itself would otherwise fill the disk
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
 MOST_POST = 8 * 1048576
 MOST_PICTURE = 40 * 1048576  # as a file; a third more on its way here
@@ -877,7 +880,7 @@ class Desk:
         while self.child.poll() is None:
             try:
                 self.tick()
-                if not self.soft and self.lost():
+                if self.lost() and not self.soft:  # read even once off the card, so the log is still kept small
                     self.without_the_card()
             except Exception as e:  # the list must keep answering whatever one file does
                 print(f"hotiron: {e}", file=sys.stderr)
@@ -910,14 +913,18 @@ class Desk:
             threading.Thread(target=home.go_home, args=(self.child.pid, self.store.home / "place.json", 10), daemon=True).start()
 
     def lost(self):
-        """Has the page engine lost its drawing context for good? Ten times in five seconds: one loss it can mend itself."""
+        """Has the page engine lost its drawing context for good, or never had one? Ten times in five seconds: one loss
+        it can mend itself."""
+        log = self.store.home / "window.log"
         try:
-            with open(self.store.home / "window.log", "rb") as f:
+            with open(log, "rb") as f:
                 f.seek(self.log_at)
                 new = f.read(4 << 20)
+            self.log_at += len(new)
+            if self.log_at > MOST_LOG:  # the window appends, so it carries on writing at the start
+                os.truncate(log, 0); self.log_at = 0
         except OSError:
             return False
-        self.log_at += len(new)
         now = time.time()
         self.losses = [t for t in self.losses if now - t < 5] + [now] * len(LOST.findall(new))
         return len(self.losses) >= 10
@@ -925,7 +932,7 @@ class Desk:
     def without_the_card(self):
         """The window again, on the same page, with the page engine off the graphics card. The old one closes itself
         first, so the browser writes down a note still being typed; one that won't close in time is ended."""
-        print("hotiron: the graphics card lost the page's drawing context; opening the window again without it", file=sys.stderr)
+        print("hotiron: the graphics card lost the page's drawing context, or never gave it one; opening the window again without it", file=sys.stderr)
         self.leave = True
         self.bump()
         try:
