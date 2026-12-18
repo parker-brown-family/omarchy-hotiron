@@ -14,13 +14,24 @@ class OneWindow(unittest.TestCase):
     def setUp(self):
         self.r = Rig(); self.addCleanup(self.r.stop)
         self.r.env["HYPRLAND_INSTANCE_SIGNATURE"] = "rig"  # so the window is brought forward, through the stand-in hyprctl
-        conf = self.r.dir / "shell"; conf.mkdir()
+        self.conf = conf = self.r.dir / "shell"; conf.mkdir()
         (conf / "shell.qml").write_text(f'import QtQuick\nimport Quickshell\nShellRoot {{ Loader {{ source: "file://{ROOT}/Service.qml" }} }}\n')
-        self.qs = subprocess.Popen(["quickshell", "-p", str(conf)], env=self.r.env, stdout=open(self.r.dir / "qs", "w"), stderr=subprocess.STDOUT)
-        self.addCleanup(self.qs.wait); self.addCleanup(self.qs.terminate)
-        call = lambda *a: subprocess.run(["quickshell", "ipc", "-p", str(conf), "call", "hotiron", *a], env=self.r.env, capture_output=True, text=True).stdout.strip()
-        self.r.until(lambda: call("started", "1") == "no", 12, "the shell")
+        self.shell()
         (self.r.dir / "bin/omarchy-shell").write_text(f'#!/bin/sh\nexec quickshell ipc -p {conf} call "$@"\n')
+
+    def shell(self):
+        """Start the Omarchy shell's part of Hotiron, as the desktop does when it logs in or restarts its shell."""
+        log = open(self.r.dir / "qs", "a"); self.addCleanup(log.close)
+        self.qs = qs = subprocess.Popen(["quickshell", "-p", str(self.conf)], env=self.r.env, stdout=log, stderr=subprocess.STDOUT)
+        self.addCleanup(qs.wait); self.addCleanup(qs.terminate)
+        call = lambda *a: subprocess.run(["quickshell", "ipc", "-p", str(self.conf), "call", "hotiron", *a], env=self.r.env, capture_output=True, text=True).stdout.strip()
+        self.r.until(lambda: call("started", "1") == "no", 12, "the shell")
+
+    def restart(self):
+        """What omarchy-restart-shell does: ask the shell to quit, then start a new one."""
+        subprocess.run(["quickshell", "kill", "-p", str(self.conf)], env=self.r.env, capture_output=True, timeout=30)
+        self.qs.wait(15)
+        self.shell()
 
     def click(self, page):
         """What a Ctrl+Click in Terminal Delight comes to."""
@@ -66,6 +77,24 @@ class OneWindow(unittest.TestCase):
         self.r.until(lambda: self.showing(c), 20, "the page from the late click")
         self.assertEqual(len(self.windows()), 1)
         self.assertEqual(subprocess.run(["pgrep", "-fc", f"Main.qml.*{self.r.dir}"], capture_output=True, text=True).stdout.strip(), "1")
+
+    def test_a_window_the_shell_took_down_comes_back_with_the_shell(self):
+        """omarchy-restart-shell kills the program behind the window, as on 18 December at 00:34. The window stayed up
+        with nothing behind it, showing the list as it was, while pages came in all night. Now it goes with that program
+        and comes back with the next shell; a window the person closed stays shut."""
+        a = self.r.page("Beans.html", PAGE.format("Beans"))
+        self.assertEqual(self.click(a).wait(30), 0)
+        self.r.until(self.windows, 20, "the window")
+        self.restart()
+        self.r.until(lambda: not self.windows(), 15, "the window going with the shell")
+        self.r.until(self.windows, 20, "the window back with the shell")
+
+        # The person closes it: the next shell leaves it shut.
+        self.r.xdo("search", "--name", "^Hotiron$", "windowfocus"); time.sleep(0.5); self.r.key("ctrl+q")
+        self.r.until(lambda: not self.windows(), 15, "the window closing")
+        self.r.until(lambda: not (self.r.dir / "state/hotiron/was-open").exists(), 10, "the window saying it was closed")
+        self.restart(); time.sleep(5)
+        self.assertEqual(self.windows(), [], "a window the person closed came back with the shell")
 
 
 if __name__ == "__main__":

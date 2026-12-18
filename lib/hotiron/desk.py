@@ -825,9 +825,13 @@ class Desk:
         env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1"}
         log = open(self.store.home / "window.log", "w")
         self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ticket}", str(self.store.home)],
-                                      env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+                                      env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, preexec_fn=lambda me=os.getpid(): die_with_parent(me))
+        # Open until the person closes it: a window the shell took down when it restarted comes back with the shell.
+        was_open = self.store.home / "was-open"
+        was_open.touch()
+        told = []
         for s in (signal.SIGTERM, signal.SIGINT):
-            signal.signal(s, lambda *_: self.child.terminate())
+            signal.signal(s, lambda n, _f: (told.append(n), self.child.terminate()))
         if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # it opens where the person keeps it
             threading.Thread(target=home.go_home, args=(self.child.pid, self.store.home / "place.json", 10), daemon=True).start()
         self.store.tell_bar()
@@ -840,6 +844,8 @@ class Desk:
         self.hush()
         sock.close()
         (runtime() / "desk.sock").unlink(missing_ok=True)
+        if not told and self.child.returncode >= 0:  # closed by the person, or by the window for a reason it says below
+            was_open.unlink(missing_ok=True)
         said = {3: "The graphics card would not give the window anywhere to draw, which happens when its memory is full. Open Hotiron again in a moment.",
                 4: "The window couldn't make itself known to Hotiron, so it closed. Open Hotiron again."}.get(self.child.returncode)
         if said:  # Main.qml ended it for a reason the person should hear
@@ -972,6 +978,15 @@ def claim():
     except OSError:
         os.close(fd)
         return None
+
+
+def die_with_parent(parent):
+    """In the window's process, before it starts: go when this program goes. The shell kills this program outright when
+    it restarts, and a window left behind shows the list as it was and can't save a note (18 December, 00:34 to morning)."""
+    import ctypes
+    ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    if os.getppid() != parent:  # gone already, between the fork and here
+        os._exit(1)
 
 
 def show(id=None, patience=90):

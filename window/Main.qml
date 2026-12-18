@@ -414,6 +414,13 @@ Window {
 
       Mark { id: mark; x: 16; y: 11; height: 22; body: win.ink; iron: win.hot }
       Text { id: name; x: mark.x + mark.width + 10; y: 14; text: "HOTIRON"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.6; bold: true } }
+      MouseArea {  // the mark and the name open the settings, where a person looks first for them
+        id: brandPress
+        x: mark.x - 6; y: 5; width: name.x + name.width + 6 - x; height: 34
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        onClicked: { win.tipHide(brandPress); win.finding = win.helping = false; win.setting = !win.setting }
+        onContainsMouseChanged: containsMouse ? win.tipShow(brandPress, { title: "Settings", words: "How long the strike plays after a send, the size of the frame and the page, and where the window opens.", keys: "Ctrl ," }) : win.tipHide(brandPress)
+      }
       Text {
         anchors { left: name.right; leftMargin: 14; right: tools.left; rightMargin: 12; baseline: name.baseline }
         visible: !win.wide; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 13 }

@@ -683,6 +683,19 @@ class Settings(unittest.TestCase):
         self.r.key("Escape"); self.r.until(lambda: low() == plain, 4, "the card closed")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_the_settings_open_from_the_name_at_the_top_left_and_from_the_cog_on_the_keys_card(self):
+        ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
+        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        self.r.click(60, 22); self.r.until(lambda: spot() != plain, 4, "the book, from HOTIRON")
+        self.r.key("Left"); self.r.until(lambda: "strike=" in ini(), 6, "a key in the book it opened")  # it opens on the strike
+        self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
+        conf = self.r.dir / "config/hotiron/config.toml"
+        self.r.key("F1"); self.r.until(lambda: spot() != plain, 4, "the keys card"); time.sleep(.3)
+        self.r.click(849, 58); time.sleep(.6)  # the cog, at the card's top right
+        self.r.type("opns on"); time.sleep(.4); self.r.key("Return"); time.sleep(.4); self.r.key("Right")  # only the book does this
+        self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the book, from the cog on the keys card")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_the_settings_book_turns_its_pages_finds_a_setting_and_keeps_each_where_it_was_kept(self):
         conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[later]\nx = 1\n[strike]\non = false\n")  # the rig keeps the 3D strike off
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""

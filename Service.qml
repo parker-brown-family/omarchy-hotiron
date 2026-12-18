@@ -47,6 +47,14 @@ Item {
   }
   Timer { id: later; interval: 5000; onTriggered: count.reload() }
 
+  // The window was open when the last shell went: a restart or a plugin reload took it down, not the person,
+  // so it opens again. Read once, as the shell starts; the window clears it when the person closes it.
+  FileView {
+    path: root.stateDir + "/was-open"
+    printErrors: false
+    onLoaded: if (!reader.running) root.open("")
+  }
+
   // Nothing here may lead to a send or open an agent: any program can call these.
   IpcHandler {
     target: "hotiron"
