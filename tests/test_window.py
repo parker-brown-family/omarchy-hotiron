@@ -696,6 +696,19 @@ class Settings(unittest.TestCase):
         self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the book, from the cog on the keys card")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_the_settings_book_sets_how_the_strike_plays_in_config_toml(self):
+        conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[strike]\non = false\n[later]\nx = 1\n")
+        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
+        # Sending: the strike's length, then the word, the pace and how long the word stays
+        self.r.key("Down", "Right"); self.r.until(lambda: 'style = "glow"' in conf.read_text(), 6, "the glowing word")
+        self.r.key("Down", "Right"); self.r.until(lambda: "pace = 1.64" in conf.read_text(), 6, "a faster strike")
+        self.r.key("Return"); self.r.until(lambda: "pace = 1.54" in conf.read_text(), 6, "the pace as tuned")
+        self.r.key("Down", "Left"); self.r.until(lambda: "hold = 2.0" in conf.read_text(), 6, "the word for less time")
+        self.assertEqual(conf.read_text(), '# mine\n[strike]\nhold = 2.0\npace = 1.54\nstyle = "glow"\non = false\n[later]\nx = 1\n', "nothing else in the file moves")
+        self.r.key("Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_the_settings_book_turns_its_pages_finds_a_setting_and_keeps_each_where_it_was_kept(self):
         conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[later]\nx = 1\n[strike]\non = false\n")  # the rig keeps the 3D strike off
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""

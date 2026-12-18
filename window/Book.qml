@@ -6,7 +6,8 @@ import "fuzzy.js" as Fuzzy
 // Ctrl+,: the settings, as a book over the window, laid out as Terminal Delight lays out its own: a spine of pages on
 // the left, the open page's rows on the right, and one search over every row of every page in the header. A row is
 // its name, what it does, and its controls; the whole row is the target. Each setting stays where it was already
-// kept: the strike and the two sizes in window.ini, the place in place.json, the screen in config.toml.
+// kept: the strike's length and the two sizes in window.ini, the place in place.json, the screen and how the strike
+// plays in config.toml.
 //
 // With the search empty: ↑ ↓ choose a row, ← → change it, Enter presses its button, Tab and PgDn the next page,
 // Esc closes. With words in it: ↑ ↓ choose a result, Enter goes to it, Esc clears.
@@ -24,7 +25,7 @@ Rectangle {
   property string page: "sending"
   property int row: 0          // the lit row on the open page
   property int pick: 0         // the lit result while searching
-  property var info: ({ place: null, screen: "tall", keeps: false, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
+  property var info: ({ place: null, screen: "tall", keeps: false, tuned: { pace: 1.54, hold: 2.25 }, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
   property string news: ""
   property bool newsGood: true
   readonly property int strikeAt: Math.max(0, win.strikes.findIndex(function(s) { return s.ms === win.strike }))
@@ -36,6 +37,12 @@ Rectangle {
     return [
       { page: "sending", kind: "strike", name: "Strike", kept: "window.ini", keys: "",
         says: "After a send an agent took, how long the strike plays before the next page that needs you opens. A send nobody took always waits for you." },
+      { page: "sending", kind: "style", name: "The word", kept: "config.toml", keys: "",
+        says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." },
+      { page: "sending", kind: "pace", name: "Strike pace", kept: "config.toml", keys: "",
+        says: "How fast the whole strike plays: 2 is twice as fast, 0.5 half. Enter puts it back as tuned." },
+      { page: "sending", kind: "hold", name: "The word stays", kept: "config.toml", keys: "",
+        says: "How long STRUCK stays on screen at pace 1, in seconds. A faster pace shortens it too. Enter puts it back as tuned." },
       { page: "reading", kind: "page", name: "Page size", kept: "window.ini", keys: "Ctrl +  –  0", says: "The page itself, bigger or smaller: every page you open. Enter puts it back as made." },
       { page: "reading", kind: "frame", name: "Frame size", kept: "window.ini", keys: "Alt +  –  0", says: "The frame round the page, bigger or smaller. The page keeps its own size. Enter puts it back as made." },
       { page: "window", kind: "place", name: "Place", kept: "place.json", keys: "Ctrl Shift H",
@@ -45,7 +52,7 @@ Rectangle {
       .concat(KeyList.rows.filter(function(k) { return k[0] !== "" }).map(function(k) { return { page: "keys", kind: "key", name: k[0], says: k[1], kept: "", keys: "" } }))
       .concat([["window.ini", "The strike, the page and frame sizes, and how the cards are folded", info.files.window],
                ["place.json", "Where the window opens, kept with Ctrl Shift H", info.files.place],
-               ["config.toml", "Which screen it opens on while no place is kept", info.files.config]]
+               ["config.toml", "Which screen it opens on while no place is kept, and how the strike plays", info.files.config]]
         .map(function(f) { return { page: "files", kind: "file", name: f[0], says: f[1], path: f[2], kept: "", keys: "" } }))
   }
 
@@ -73,6 +80,8 @@ Rectangle {
     else if (r.kind === "page") win.pageBy(by)
     else if (r.kind === "frame") win.frameBy(by)
     else if (r.kind === "screen") screen(by < 0 ? "tall" : "here")
+    else if (r.kind === "style") strike("style", by < 0 ? "glitch" : "glow")
+    else if (r.kind === "pace" || r.kind === "hold") { var s = steps[r.kind]; strike(r.kind, Math.max(s[1], Math.min(s[2], Math.round((played(r.kind) + by * s[0]) * 100) / 100))) }
   }
   // and its button, from Enter
   function press(r) {
@@ -80,7 +89,12 @@ Rectangle {
     if (r.kind === "page") win.zoom = 1
     else if (r.kind === "frame") win.ui = 1
     else if (r.kind === "place") win.query({ do: "home" }, hear)
+    else if (r.kind === "pace" || r.kind === "hold") strike(r.kind, info.tuned[r.kind])
   }
+  // How the strike plays: what the window was handed, each step, and the range config.toml takes
+  readonly property var steps: ({ pace: [0.1, 0.5, 2], hold: [0.25, 0.5, 3] })
+  function played(key) { var s = win.model.strike || {}; return s[key] === undefined ? (info.tuned[key] === undefined ? "glitch" : info.tuned[key]) : s[key] }
+  function strike(key, to) { if (played(key) !== to) win.query({ do: "strike", key: key, to: to }, hear) }
   function screen(to) { if (info.screen !== to) win.query({ do: "screen", to: to }, hear) }
   function pct(v) { return Math.round(v * 100) + "%" }
 
@@ -233,6 +247,18 @@ Rectangle {
           Text { anchors.verticalCenter: parent.verticalCenter; width: 52; horizontalAlignment: Text.AlignHCenter; text: book.pct(parent.isPage ? line.win.zoom : line.win.ui); color: line.win.ink; font { family: line.win.family; pixelSize: 14; bold: true } }
           Pill { win: line.win; label: "+"; tip: ({ title: parent.isPage ? "Bigger page" : "Bigger frame", keys: parent.isPage ? "Ctrl +" : "Alt +" }); onClicked: { book.row = line.at; book.change(line.item, 1) } }
           Pill { win: line.win; label: "as made"; enabled: Math.abs((parent.isPage ? line.win.zoom : line.win.ui) - 1) > 0.01; tip: ({ title: parent.isPage ? "Page as made" : "Frame as made", keys: parent.isPage ? "Ctrl 0" : "Alt 0" }); onClicked: { book.row = line.at; book.press(line.item) } }
+        } }
+      Repeater { model: line.item.kind === "style" ? [["glitch", "torn signal", "STRUCK tears in like a bad signal, in the theme's colours."], ["glow", "glow", "The quiet word that glows, with the count of notes under it."]] : []
+        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.played("style") === modelData[0]
+          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.row = line.at; book.strike("style", modelData[0]); Qt.callLater(book.hold) } } }
+      Repeater { model: line.item.kind === "pace" || line.item.kind === "hold" ? [line.item.kind] : []
+        Row { required property string modelData; spacing: 6
+          readonly property bool isPace: modelData === "pace"
+          readonly property real now: book.played(modelData)
+          Pill { win: line.win; label: "–"; enabled: parent.now > book.steps[parent.modelData][1]; tip: ({ title: parent.isPace ? "Slower" : "Shorter" }); onClicked: { book.row = line.at; book.change(line.item, -1) } }
+          Text { anchors.verticalCenter: parent.verticalCenter; width: 52; horizontalAlignment: Text.AlignHCenter; text: parent.isPace ? parent.now.toFixed(2) + "×" : parent.now.toFixed(2) + " s"; color: line.win.ink; font { family: line.win.family; pixelSize: 14; bold: true } }
+          Pill { win: line.win; label: "+"; enabled: parent.now < book.steps[parent.modelData][2]; tip: ({ title: parent.isPace ? "Faster" : "Longer" }); onClicked: { book.row = line.at; book.change(line.item, 1) } }
+          Pill { win: line.win; label: "as tuned"; enabled: Math.abs(parent.now - book.info.tuned[parent.modelData]) > 0.001; tip: ({ title: "As tuned", words: parent.isPace ? "The pace Parker tuned in the workshop." : "As long as Parker tuned it in the workshop." }); onClicked: { book.row = line.at; book.press(line.item) } }
         } }
       Repeater { model: line.item.kind === "place" ? [1] : []
         Pill { required property var modelData; win: line.win; strong: line.lit; enabled: book.info.keeps; label: "⏎  Keep it here"
