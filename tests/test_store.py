@@ -27,6 +27,25 @@ class Stack(unittest.TestCase):
             self.assertEqual([r["id"] for r in self.s.listing(query=q)], [a["id"]], q)
         self.assertEqual(self.s.listing(query='forty" OR NEAR('), [])
 
+    def test_two_threads_counting_at_once_both_get_every_pile(self):
+        import threading
+        for i, status in enumerate(("new", "sent", "done", "done")):
+            self.s.add(self.write(f"p{i}.html", f"<title>Page {i}</title>"), status=status)
+        right, wrong, stop = self.s.counts(), [], threading.Event()
+        def count():
+            while not stop.is_set():
+                got = self.s.counts()
+                if got != right:
+                    wrong.append(got)
+        t = threading.Thread(target=count); t.start()
+        try:
+            for _ in range(2000):
+                if self.s.counts() != right:
+                    wrong.append("main")
+        finally:
+            stop.set(); t.join()
+        self.assertEqual(wrong, [])
+
     def test_only_new_notes_are_sent(self):
         id = self.s.add(self.page)["id"]
         self.assertIsNone(self.s.compose(id))
