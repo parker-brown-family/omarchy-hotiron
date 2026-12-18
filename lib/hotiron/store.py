@@ -21,7 +21,7 @@ create table if not exists pages (
   label_was text);  -- the page's label before it was marked done, put back if that is undone
 create table if not exists sends (
   id integer primary key, page integer not null, text text not null, made real not null,
-  state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered
+  state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered, or carried (into the agent by a later send, named in via)
   dest text not null default '');  -- who it is for, as the page said when it was sent
 create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
 create table if not exists attention (page integer not null, part text not null, title text not null default '', words integer not null default 0,

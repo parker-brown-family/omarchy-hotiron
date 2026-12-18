@@ -299,23 +299,20 @@ class Desk:
                 time.sleep(0.1)
         with self.lock:
             message, page, held = self.store.compose(id), self.store.get(id), self.store.held(id)
-            if not message and not held:
-                raise ValueError("Nothing new to send. Ctrl+D marks the page done")
+            if not message:
+                raise ValueError("Nothing new to send. Your last notes are kept for the agent, and Ctrl+Shift+C copies them" if held
+                                 else "Nothing new to send. Ctrl+D marks the page done")
             passed = str((state or {}).get("passed") or "").strip()
-            # Answers that never arrived go with this one, first, so "the earlier ones" are ones the agent has.
-            text = "".join(r["text"].rstrip() + "\n\n" for r in held) + (message["text"] if message else "") + (f"\n{passed}\n" if passed else "")
+            text = message["text"] + (f"\n{passed}\n" if passed else "")
             listening = self.store.listening(id)
-            number = self.store.send(id, text, message["keys"] if message else [])
+            number = self.store.send(id, text, message["keys"])
             self.handing.add(number)
         try:
-            got = self.hand(page, number, text, len(message["keys"]) if message else len(held), listening)
+            got = self.hand(page, number, text, len(message["keys"]), listening, held)
         finally:
             self.handing.discard(number)
         # Only a send an agent took, or that Terminal Delight holds for it, goes on the page as sent.
         if got["state"] in ("delivered", "waiting"):
-            with self.lock:  # what it carried has gone with it; should it be refused later, it is kept whole
-                for r in held:
-                    self.store.move(r["id"], "held", "delivered", via=f"with {number}")
             word = "sent to" if got["state"] == "delivered" else "queued for"
             why = self.relabel(id, f"{word} {got['who']}, {notes_said(got['n'])}, {when()}")
             if why:
@@ -343,7 +340,9 @@ class Desk:
         except (OSError, ValueError):
             return None
 
-    def hand(self, page, number, text, n, listening):
+    def hand(self, page, number, text, n, listening, held=()):
+        """Into the agent's prompt, with any earlier answers that never reached it first, so "the earlier ones" are ones it has.
+        Those count as carried only once this one is taken; the clipboard only ever gets what is new."""
         self.bump()
         there = {"who": page["agent"] or "the agent", "n": n, "can_go": bool(page["window"] or page["seat"] or page["pid"])}
         if listening:
@@ -357,9 +356,12 @@ class Desk:
         with self.lock:
             if not self.store.move(number, "waiting", "queued", via=key):
                 return {**there, "state": "delivered", "good": True}
-        got = doors.deliver(page, key, text)
+        got = doors.deliver(page, key, "".join(r["text"].rstrip() + "\n\n" for r in held) + text)
         self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
+            with self.lock:
+                for r in held:
+                    self.store.move(r["id"], "held", "carried", via=str(number))
             return {**there, "state": got["state"], "why": got["why"], "good": True}
         self.copy(text)
         if got["state"] == "unknown":

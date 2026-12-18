@@ -84,17 +84,20 @@ class Doors(unittest.TestCase):
         f = self.dir / "p.html"; f.write_text("<title>P</title>")
         return d, f, d.store.add(f, who={"agent": "Claude", "session": "a", "window": "1", "pane": "2"})["id"]
 
-    def test_notes_that_never_arrived_go_with_the_next_send(self):
-        d, f, id = self.desk(); n = d.store.send(id, "NOTES first", []); d.store.move(n, "waiting", "held")
-        went = []
-        def hand(page, number, text, count, listening):
-            went.append(text); return {"state": "delivered", "who": "Claude", "n": count, "good": True}
-        with mock.patch.object(d, "hand", side_effect=hand):
-            d.send(id, None)
-        self.assertIn("NOTES first", went[0], "the agent gets what it never had")
-        self.assertEqual(d.store.kept(id), "", "and it counts as delivered with it")
-        with mock.patch.object(d, "hand", side_effect=hand), self.assertRaises(ValueError):
-            d.send(id, None)  # nothing new and nothing held: nothing to send
+    def test_notes_that_never_arrived_go_with_the_next_send_into_the_agent_only(self):
+        d, f, id = self.desk(); f.write_text("<title>P</title><p id=a>one</p></body>")
+        n = d.store.send(id, "NOTES first", []); d.store.move(n, "waiting", "held")
+        d.store.notes_of = lambda page: ({"a": [{"text": "second", "ts": 1}]}, {}, [])
+        went, copied = [], []; d.copy = copied.append
+        for answer in ("refused", "delivered"):
+            with mock.patch.object(doors, "deliver", side_effect=lambda page, key, text: went.append(text) or doors.answer(answer)):
+                d.send(id, None)
+            if answer == "refused":
+                self.assertNotIn("NOTES first", copied[-1], "the clipboard only ever gets what is new")
+                self.assertIn("NOTES first", d.store.kept(id), "refused: everything is still kept")
+                d.store.update(id, sent_notes="[]")  # the person sends again
+        self.assertTrue(went[-1].startswith("NOTES first"), "the agent gets what it never had, first")
+        self.assertEqual(d.store.kept(id), "", "and once it is taken, nothing is kept twice")
 
     def test_an_answer_goes_where_it_was_sent_whoever_has_the_page_now(self):
         d, f, id = self.desk(); n = d.store.send(id, "words", []); d.store.move(n, "waiting", "queued", via="key")
