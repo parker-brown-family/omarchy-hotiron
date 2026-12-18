@@ -33,7 +33,7 @@ await cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceSca
 await cdp("Page.enable"); await cdp("Runtime.enable");
 const logs = []; ws.addEventListener("message", m => { const d = JSON.parse(m.data); if (d.method === "Runtime.consoleAPICalled") logs.push(d.params.args.map(a => a.value).join(" ")); if (d.method === "Runtime.exceptionThrown") logs.push("EXC " + JSON.stringify(d.params.exceptionDetails).slice(0, 500)); });
 const q = mode === "perf" ? "perf" : "record";
-await cdp("Page.navigate", { url: `http://127.0.0.1:${port}/strike.html?${q}${process.env.NOAA ? "&noaa" : ""}${process.env.REDUCED ? "&reduced=1" : ""}` });
+await cdp("Page.navigate", { url: `http://127.0.0.1:${port}/strike.html?${q}${process.env.NOAA ? "&noaa" : ""}${process.env.REDUCED ? "&reduced=1" : ""}${process.env.Q ? "&" + process.env.Q : ""}` });
 for (let i = 0; i < 200; i++) { if (await js("!!(window.STRIKE && STRIKE.ready)").catch(() => false)) break; await new Promise(r => setTimeout(r, 100)); if (i === 199) { console.error(logs.join("\n")); throw new Error("never ready"); } }
 const shot = async (file) => { const t0 = Date.now(); const jpg = file.endsWith(".jpg"); const r = await cdp("Page.captureScreenshot", jpg ? { format: "jpeg", quality: 94, optimizeForSpeed: true } : { format: "png", optimizeForSpeed: true }); if (process.env.TIMING) console.error("shot ms", Date.now() - t0); await writeFile(file, Buffer.from(r.result.data, "base64")); };
 if (mode === "page") { // a look at the workshop page itself, with the live player running in it
@@ -42,6 +42,7 @@ if (mode === "page") { // a look at the workshop page itself, with the live play
   ws.close(); chrome.kill(); server.close(); await new Promise(r => setTimeout(r, 500)); await rm(PROFILE, { recursive: true, force: true }); process.exit(0);
 }
 try {
+  if (mode === "eval") { console.log(JSON.stringify(await js(arg))); } else
   if (mode === "stills") {
     const out = resolve(HERE, arg2 || "media/stills"); await mkdir(out, { recursive: true });
     for (const t of arg.split(",").filter(Boolean)) { const b64 = await js(`STRIKE.capture(${t})`); await writeFile(join(out, `t${Number(t).toFixed(2)}.jpg`), Buffer.from(b64, "base64")); }

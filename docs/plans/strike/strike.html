@@ -6,145 +6,222 @@
 <meta name="fancy-pants-read-only" content="a scene page: the strike player the workshop embeds and the recorder films">
 <title>Strike: the player</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a0b; }
+  :root { --hot: #50dcc8; --hotw: #d0fff6; --ink: #c8d2e6; --bg: #08090d; --bad: #e05a68; --dim: #6e7c96; --pane: #141924; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
   #stage { position: fixed; inset: 0; }
   #stage canvas { display: block; width: 100%; height: 100%; }
   #flash { position: fixed; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0; }
-  #word { position: fixed; left: 0; right: 0; top: 41%; text-align: center; pointer-events: none; opacity: 0;
-    font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, monospace; color: #f0e8d4; }
+  .mono { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, monospace; }
+  #word { position: fixed; left: 0; right: 0; top: 41%; text-align: center; pointer-events: none; opacity: 0; color: var(--ink); }
   #word::before { content: ""; position: absolute; left: 50%; top: 50%; width: 70vh; height: 30vh; transform: translate(-50%, -50%); z-index: -1;
-    background: radial-gradient(closest-side, rgba(8, 7, 8, .78), rgba(8, 7, 8, .45) 55%, rgba(8, 7, 8, 0)); }
-  #word b { display: block; font-size: 6.2vh; letter-spacing: .32em; color: #ffd98f;
-    text-shadow: 0 0 1.2vh #c08a3e, 0 0 4vh #c08a3e, 0 0 9vh rgba(192, 138, 62, .8); }
-  #word span { display: block; margin-top: 1.4vh; font-size: 2.3vh; letter-spacing: .08em;
-    text-shadow: 0 0 1vh #000, 0 0 2.4vh #000, 0 0 3vh rgba(192, 138, 62, .6); }
+    background: radial-gradient(closest-side, rgba(0, 0, 0, .78), rgba(0, 0, 0, .45) 55%, rgba(0, 0, 0, 0)); }
+  #word b { display: block; font-size: 6.2vh; letter-spacing: .32em; color: var(--hotw);
+    text-shadow: 0 0 1.2vh var(--hot), 0 0 4vh var(--hot), 0 0 9vh var(--hot); }
+  #word span { display: block; margin-top: 1.4vh; font-size: 2.3vh; letter-spacing: .08em; text-shadow: 0 0 1vh #000, 0 0 2.4vh #000, 0 0 3vh var(--hot); }
+  /* the card: what the strike says when it is switched off, while notes wait, and when they did not go */
+  #card { position: fixed; left: 50%; top: 18%; width: min(600px, calc(100% - 40px)); transform: translateX(-50%); box-sizing: border-box; padding: 22px 24px; border-radius: 12px;
+    color: var(--ink); background: linear-gradient(color-mix(in srgb, var(--pane) 80%, var(--c) 20%), color-mix(in srgb, var(--bg) 70%, var(--pane) 30%) 70%);
+    border: 2px solid var(--c); box-shadow: 0 0 60px color-mix(in srgb, var(--c) 45%, transparent); opacity: 0; pointer-events: none; --c: var(--hot); }
+  #card.bad { --c: var(--bad); }
+  #card h3 { margin: 0 0 12px; font-size: 30px; letter-spacing: 5px; color: var(--c); }
+  #card p { margin: 0 0 8px; font-size: 15px; }
+  #card .t { font-size: 12px; color: var(--dim); }
+  #card .pills { display: flex; gap: 10px; margin-top: 14px; }
+  #card .pill { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+  #card .pill.strong { background: var(--c); color: var(--bg); border-color: var(--c); font-weight: 700; }
   #bar { position: fixed; left: 10px; right: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-    padding: 8px 12px; border-radius: 12px; font: 12px/1.2 "JetBrains Mono", ui-monospace, monospace; color: #dcd4c3;
-    background: rgba(15, 13, 14, .62); backdrop-filter: blur(14px) saturate(1.3); border: 1px solid rgba(220, 212, 195, .16);
+    padding: 8px 12px; border-radius: 12px; font-size: 12px; line-height: 1.2; color: var(--ink);
+    background: color-mix(in srgb, var(--bg) 66%, transparent); backdrop-filter: blur(14px) saturate(1.3); border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
     box-shadow: 0 8px 30px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06); }
-  #bar button { font: inherit; font-weight: 700; color: #0f0d0e; cursor: pointer; padding: 6px 12px; border-radius: 8px;
-    border: 1px solid #ffd98f; background: linear-gradient(#e5b56c, #c08a3e 50%, #a97830 52%, #94692a);
-    box-shadow: 0 0 14px rgba(192, 138, 62, .55), inset 0 1px 0 rgba(255, 255, 255, .55); }
-  #bar label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  #bar input[type=range] { accent-color: #c08a3e; }
+  button.gel { font: inherit; font-weight: 700; color: var(--bg); cursor: pointer; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--hotw);
+    background: linear-gradient(color-mix(in srgb, var(--hot) 70%, white), var(--hot) 50%, color-mix(in srgb, var(--hot) 85%, black) 52%, color-mix(in srgb, var(--hot) 70%, black));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--hot) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  button.plain { font: inherit; color: var(--ink); cursor: pointer; padding: 6px 10px; border-radius: 8px; background: transparent; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); }
+  #bar label, #tune label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  input[type=range] { accent-color: var(--hot); }
   #scrub { flex: 1; min-width: 160px; }
-  #speed { width: 90px; }
-  #when { min-width: 15ch; color: #ffd98f; }
-  body.record #bar, body.bare #bar { display: none; }
+  #speed { width: 80px; }
+  #when { min-width: 15ch; color: var(--hotw); }
+  #tune { position: fixed; right: 10px; bottom: 64px; width: min(360px, calc(100% - 20px)); max-height: calc(100% - 80px); overflow: auto; box-sizing: border-box; padding: 12px 14px; border-radius: 12px;
+    font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--hot) 35%, transparent); display: none; }
+  #tune.open { display: block; }
+  #tune .row { display: grid; grid-template-columns: 9ch 1fr 6ch; align-items: center; gap: 8px; margin: 5px 0; }
+  #tune .row output { text-align: right; color: var(--hotw); }
+  #tune select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); border-radius: 6px; padding: 3px 6px; }
+  #tune h4 { margin: 10px 0 4px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  #tune pre { margin: 8px 0 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, .35); white-space: pre-wrap; font-size: 11px; color: var(--ink); user-select: all; }
+  body.record #bar, body.bare #bar, body.record #tune, body.bare #tune { display: none; }
 </style>
 </head>
-<body>
+<body class="mono">
 <div id="stage"></div>
 <div id="flash"></div>
 <div id="word"><b>STRUCK</b><span>3 notes handed to Claude</span></div>
+<div id="card"><h3>STRUCK</h3><p class="line"></p><p class="t">Where the shed goes</p><div class="pills"><span class="pill strong">⏎ Go to the agent</span><span class="pill">Esc Stay here</span></div></div>
+<div id="tune" aria-label="Settings for the strike">
+  <div class="row"><span>theme</span><select id="c-theme"></select><span></span></div>
+  <div class="row"><span>outcome</span><select id="c-outcome">
+    <option value="delivered">notes delivered</option><option value="waiting">notes queued, then delivered</option><option value="failed">notes not delivered</option></select><span></span></div>
+  <label><input type="checkbox" id="c-on"> the strike is on (off: the card only, at once)</label>
+  <label><input type="checkbox" id="c-words"> words in the void</label>
+  <h4>Rhythm</h4>
+  <div class="row"><span>clunks</span><input id="c-clunks" type="range" min="1" max="4" step="1"><output></output></div>
+  <div class="row"><span>strikes</span><input id="c-strikes" type="range" min="1" max="5" step="1"><output></output></div>
+  <div class="row"><span>swing</span><input id="c-swing" type="range" min="0.06" max="0.4" step="0.01"><output></output></div>
+  <div class="row"><span>gap</span><input id="c-gap" type="range" min="0.2" max="0.9" step="0.01"><output></output></div>
+  <div class="row"><span>gone</span><input id="c-gone" type="range" min="0.15" max="1.5" step="0.05"><output></output></div>
+  <div class="row"><span>rebuild</span><input id="c-rebuild" type="range" min="0.5" max="2.5" step="0.05"><output></output></div>
+  <div class="row"><span>pace</span><input id="c-pace" type="range" min="0.5" max="2" step="0.05"><output></output></div>
+  <h4>Force</h4>
+  <div class="row"><span>tilt</span><input id="c-tilt" type="range" min="0" max="75" step="1"><output></output></div>
+  <div class="row"><span>shake</span><input id="c-shake" type="range" min="0" max="2" step="0.05"><output></output></div>
+  <div class="row"><span>sparks</span><input id="c-sparks" type="range" min="0" max="2" step="0.05"><output></output></div>
+  <div class="row"><span>flash</span><input id="c-flash" type="range" min="0" max="2" step="0.05"><output></output></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="plain" id="c-reset">Reset</button><span id="c-total" style="align-self:center;color:var(--hotw)"></span></div>
+  <h4>As settings for Hotiron</h4>
+  <pre id="c-toml"></pre>
+</div>
 <div id="bar">
-  <button id="replay" title="Play the strike again from the start">Replay</button>
+  <button class="gel" id="replay" title="Play the strike again from the start">Replay</button>
   <label title="Play slower to see each beat">speed <input id="speed" type="range" min="0.25" max="1" step="0.05" value="1"> <output id="speedv">1×</output></label>
   <input id="scrub" type="range" min="0" step="0.005" value="0" title="Drag to stop on any beat">
   <output id="when">0.00 s</output>
   <label title="What a person who asked for reduced motion sees"><input id="calm" type="checkbox"> reduced motion</label>
+  <button class="plain" id="tuneb" title="Settings: rhythm, force, theme and outcome">Tune</button>
 </div>
 <script src="vendor/three.min.js"></script>
+<script src="media/themes.js"></script>
 <script>
 "use strict";
 // ─────────────────────────────────────────────────────────────────────────────
-// The strike. Every frame is a pure function of t (seconds), so the scrubber,
-// the recorder and a QML NumberAnimation driving one `t` all see the same thing.
+// The strike. Every frame is a pure function of t (seconds) and the settings, so
+// the scrubber, the recorder and a QML NumberAnimation on one `t` agree.
 // ─────────────────────────────────────────────────────────────────────────────
 const Q = new URLSearchParams(location.search);
-const RECORD = Q.has("record");
+const RECORD = Q.has("record"), PERF = Q.has("perf");
 if (RECORD) document.body.classList.add("record");
 if (Q.has("bare")) document.body.classList.add("bare");
-const PERF = Q.has("perf");
 
-// The beats. Change a number here and everything that hangs off it follows.
-const T = {
-  tilt: [0.03, 0.28],                // the pane lies down to become the work surface
-  fall: 0.06,                        // the anvil leaves the top of the frame
-  lands: [0.40, 0.56, 0.67, 0.75],   // clunk clunk clunk clunk
-  iron: [0.72, 1.00],                // the tongs bring the iron
-  hammer: [0.90, 1.06],              // the hammer comes up into the frame
-  strikes: [1.26, 1.62, 1.98],       // strike, strike again, smash
-  word: [2.16, 2.72],                // the void, with the word in it
-  back: [2.45, 2.81, 0.26],          // shards return: first leaves, last leaves, flight time
-  weld: [3.02, 3.42],                // the seam is zipped shut from the anvil outwards
-  untilt: [3.18, 3.60],              // the pane stands up again
-  end: 3.80,
-};
-const SMASH = T.strikes[2];
-const REDUCED_END = 0.5;
-
-// Theme: faded-relay, read from colors.toml when the workshop was made.
-const ACC = new THREE.Color("#C08A3E"), HOT = new THREE.Color("#FFD27A"), WHITE = new THREE.Color("#FFF6E4"), EMBER = new THREE.Color("#C05E45");
-const PW = 3.2, PH = 2.0, IMG_AR = 1.6;           // the pane, in world units, and its picture's shape
-const BUTTON_UV = [1130 / 1280, 1 - 40 / 800];    // the send button in the window picture
+// ── settings: the same keys the window would read from [strike] in config.toml ──
+const DEFAULTS = { on: true, words: true, clunks: 4, strikes: 3, swing: 0.16, gap: 0.36, gone: 0.47, rebuild: 1.35, pace: 1, tilt: 56, shake: 1, sparks: 1, flash: 1 };
+let CFG = { ...DEFAULTS };
+let THEME = Q.get("theme") || "ghostwire", OUTCOME = Q.get("outcome") || "delivered";
+try { const saved = JSON.parse(localStorage.getItem("strike-settings") || "null"); if (saved && !RECORD && !PERF) { CFG = { ...DEFAULTS, ...saved.cfg }; THEME = Q.get("theme") || saved.theme || THEME; OUTCOME = Q.get("outcome") || saved.outcome || OUTCOME; } } catch (e) { /* a page without storage starts from the defaults */ }
+for (const k of Object.keys(DEFAULTS)) if (Q.has(k)) CFG[k] = typeof DEFAULTS[k] === "boolean" ? Q.get(k) !== "0" : +Q.get(k);
+if (!window.THEMES[THEME]) THEME = Object.keys(window.THEMES)[0];
 
 // ── small maths ──
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const seg = (t, a, b) => clamp((t - a) / (b - a));
+const seg = (t, a, b) => b > a ? clamp((t - a) / (b - a)) : (t >= b ? 1 : 0);
 const eOutC = u => 1 - Math.pow(1 - u, 3);
 const eInC = u => u * u * u;
 const eInOutC = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 const eOutBack = (u, s = 1.70158) => 1 + (s + 1) * Math.pow(u - 1, 3) + s * Math.pow(u - 1, 2);
 const imp = (t, t0, k) => t >= t0 ? Math.exp(-(t - t0) * k) : 0;
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }; }
-const rnd = rng(20261217);
+let rnd = rng(20261217);
 const R = (a, b) => a + (b - a) * rnd();
+
+// ── the timeline, built from the settings ──
+// Beats, in order: press · the pane lies down · the anvil drops · clunks · the iron · the hammer · strikes (the last one smashes) ·
+// the void · pieces home · the weld · the pane stands up. "waiting" holds before the first blow; "failed" strikes once on cold iron.
+let T;
+function timeline() {
+  const c = CFG, p = c.pace;
+  const lands = [0.40, 0.56, 0.67, 0.75].slice(0, c.clunks);
+  const last = lands[lands.length - 1];
+  const iron = [last - .03, last + .25], hammer = [iron[1] - .10, iron[1] + .06];
+  const hold = OUTCOME === "waiting" ? 1.3 : 0;
+  const n = OUTCOME === "failed" ? 1 : c.strikes, gap = Math.max(c.gap, c.swing + .2);
+  const first = hammer[1] + .04 + c.swing + hold;
+  const strikes = Array.from({ length: n }, (_, i) => first + i * gap);
+  const smash = strikes[n - 1];
+  const r = c.rebuild / 1.35, back0 = smash + c.gone;
+  let t = {
+    tilt: [.03, .28], fall: .06, lands, iron, hammer, hold: [hammer[1], hammer[1] + hold], strikes, smash, swing: c.swing,
+    s1: strikes[0], s2: n >= 2 ? strikes[n - 2] : smash,
+    word: [smash + .18, smash + .18 + Math.max(.3, c.gone + .08)],
+    back: [back0, back0 + .36 * r, .26 * r], weld: [back0 + .57 * r, back0 + .97 * r], untilt: [back0 + .73 * r, back0 + 1.15 * r], end: back0 + 1.35 * r,
+    failed: OUTCOME === "failed", lift: Infinity, card: [Infinity, Infinity],
+  };
+  if (t.failed) { // one dull blow, no smash: the tools lift away and the same page stands back up with the card on it
+    t.lift = smash + .28; t.untilt = [smash + .4, smash + .85]; t.end = smash + 1.0; t.card = [smash + .55, Infinity];
+    t.word = [Infinity, Infinity]; t.back = [Infinity, Infinity, 1]; t.weld = [Infinity, Infinity]; t.smash = Infinity;
+  }
+  if (hold) t.card = [t.hold[0] + .05, t.hold[1] - .05];
+  if (!c.on) t = { ...t, end: 0, card: [0, Infinity] };
+  // pace scales every time; the shake and flash decays stay in real seconds
+  const sc = v => Array.isArray(v) ? v.map(sc) : typeof v === "number" ? v * p : v;
+  for (const k of Object.keys(t)) if (k !== "failed") t[k] = sc(t[k]);
+  return t;
+}
+
+// ── theme ──
+const ACC = new THREE.Color(), HOT = new THREE.Color(), WHITE = new THREE.Color(), EMBER = new THREE.Color(), BAD = new THREE.Color(), BADHOT = new THREE.Color();
+const CRACK_ACC = new THREE.Color(), CRACK_HOT = new THREE.Color();
+const css = c => `#${c.getHexString()}`, rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+function palette(th) {
+  const W = new THREE.Color(1, 1, 1);
+  ACC.set(th.accent); HOT.copy(ACC).lerp(W, .42); WHITE.copy(ACC).lerp(W, .8); EMBER.copy(ACC).multiplyScalar(.45);
+  BAD.set(th.red); BADHOT.copy(BAD).lerp(W, .4);
+  const bg = new THREE.Color(th.background);
+  steel.color.copy(bg).lerp(ACC, .28); { const hsl = {}; steel.color.getHSL(hsl); steel.color.setHSL(hsl.h, Math.min(hsl.s, .35), .2); }
+  steelDark.color.copy(steel.color).multiplyScalar(.6);
+  plate.color.copy(steel.color).lerp(WHITE, .35);
+  grip.color.set(th.lighter_background).lerp(ACC, .35);
+  rim.color.copy(ACC); ironLight.color.copy(ACC);
+  const s = document.documentElement.style;
+  s.setProperty("--hot", css(ACC)); s.setProperty("--hotw", css(WHITE)); s.setProperty("--ink", th.foreground); s.setProperty("--bg", th.background);
+  s.setProperty("--bad", th.red); s.setProperty("--dim", th.muted); s.setProperty("--pane", th.lighter_background);
+}
 
 // ── renderer, camera, scene ──
 const stage = document.getElementById("stage");
 if (!document.createElement("canvas").getContext("webgl2")) { // an engine without WebGL gets a still and a plain word, not a black box
-  stage.innerHTML = '<img src="media/beats/t1.64.jpg" alt="The strike, at the second blow" style="width:100%;height:100%;object-fit:cover;opacity:.55">'
+  stage.innerHTML = '<img src="media/beats-ghostwire/t1.64.jpg" alt="The strike, at the second blow" style="width:100%;height:100%;object-fit:cover;opacity:.55">'
     + '<p style="position:absolute;left:0;right:0;top:42%;text-align:center;font:600 18px/1.4 ui-monospace,monospace;color:#f0e8d4;text-shadow:0 0 12px #000">This engine has no WebGL, so the strike cannot play here.<br>The film shows it.</p>';
   document.getElementById("bar").style.display = "none";
   throw new Error("no WebGL2");
 }
-const renderer = new THREE.WebGLRenderer({ antialias: !Q.has("noaa"), powerPreference: "low-power", preserveDrawingBuffer: RECORD || PERF });
-renderer.setPixelRatio(RECORD ? 1 : Math.min(devicePixelRatio || 1, 1.5));
+// The recorder draws at twice the size without multisampling and scales down: multisampled read-back raced on this GPU and flickered.
+const renderer = new THREE.WebGLRenderer({ antialias: !RECORD && !Q.has("noaa"), powerPreference: "low-power", preserveDrawingBuffer: RECORD || PERF });
+renderer.setPixelRatio(RECORD ? 2 : Math.min(devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const FOV = 34;
 const camera = new THREE.PerspectiveCamera(FOV, 1.6, 0.05, 60);
-let D = 3.3, pxScale = 400;
-
+let D = 3.3;
 const loader = new THREE.TextureLoader();
 const tex = (url) => new Promise((ok, no) => loader.load(url, t => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; ok(t); }, undefined, no));
 
-// The wallpaper: far behind the pane, so a shake moves it less than the glass.
+const PW = 3.2, PH = 2.0, IMG_AR = 1.6, HX = PW / 2, HY = PH / 2;
+const BUTTON_UV = [1130 / 1280, 1 - 40 / 800];
 const WALL_Z = -7;
 const wallMat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
-const wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), wallMat);
-wall.position.z = WALL_Z; scene.add(wall);
-
-// Light for the iron things. The pane draws itself, unlit.
-scene.add(new THREE.HemisphereLight(0xe8dccb, 0x1a1410, 0.9));
-const key = new THREE.DirectionalLight(0xfff1dc, 2.6); key.position.set(-2.5, 4, 5); scene.add(key);
-const rim = new THREE.DirectionalLight(ACC, 2.2); rim.position.set(2, 3, -4); scene.add(rim);
-const ironLight = new THREE.PointLight(0xff9a3c, 0, 3.5, 1.6); scene.add(ironLight);
-
-// Pane hierarchy: tilt about a hinge line, then the pane itself.
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), wallMat); wall.position.z = WALL_Z; scene.add(wall);
+scene.add(new THREE.HemisphereLight(0xe8e8f0, 0x101014, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-2.5, 4, 5); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffffff, 2.6); rim.position.set(2, 3, -4); scene.add(rim);
+const ironLight = new THREE.PointLight(0xffffff, 0, 3.5, 1.6); scene.add(ironLight);
 const HINGE = -0.6;
 const tiltG = new THREE.Group(); tiltG.position.y = HINGE; scene.add(tiltG);
 const paneG = new THREE.Group(); paneG.position.y = -HINGE; tiltG.add(paneG);
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The glass: a break pattern of rays and rings round where the anvil lands.
+// The glass: rays and rings round where the anvil lands. Built once; the times
+// that hang off it are set by applyTimeline().
 // ─────────────────────────────────────────────────────────────────────────────
-const C = new THREE.Vector2(0.18, -0.12);      // where the anvil lands, pane coords
-const NRAY = 13;
-const RADII = [0, 0.24, 0.46, 0.72, 1.02, 1.42, 2.0, 4.2];
+const C = new THREE.Vector2(0.18, -0.12);
+const NRAY = 13, RADII = [0, 0.24, 0.46, 0.72, 1.02, 1.42, 2.0, 4.2];
 const ang = []; { const a0 = R(0, 6.28); for (let j = 0; j < NRAY; j++) ang.push(a0 + (j + R(-.3, .3)) * 2 * Math.PI / NRAY); }
 const P = RADII.map((r, k) => ang.map(a => { const rr = (k > 0 && k < RADII.length - 1) ? r * R(.86, 1.14) : r; return new THREE.Vector2(C.x + rr * Math.cos(a), C.y + rr * Math.sin(a)); }));
-const HX = PW / 2, HY = PH / 2;
 function clipPoly(poly) {
-  const planes = [[1, 0, HX], [-1, 0, HX], [0, 1, HY], [0, -1, HY]];  // n·p <= d
   let out = poly;
-  for (const [nx, ny, d] of planes) {
+  for (const [nx, ny, d] of [[1, 0, HX], [-1, 0, HX], [0, 1, HY], [0, -1, HY]]) {
     const inp = out; out = [];
     for (let i = 0; i < inp.length; i++) {
-      const a = inp[i], b = inp[(i + 1) % inp.length];
-      const da = nx * a.x + ny * a.y - d, db = nx * b.x + ny * b.y - d;
+      const a = inp[i], b = inp[(i + 1) % inp.length], da = nx * a.x + ny * a.y - d, db = nx * b.x + ny * b.y - d;
       if (da <= 0) out.push(a);
       if ((da <= 0) !== (db <= 0)) { const s = da / (da - db); out.push(new THREE.Vector2(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s)); }
     }
@@ -154,8 +231,6 @@ function clipPoly(poly) {
 }
 const onBorder = (a, b) => (Math.abs(Math.abs(a.x) - HX) < 1e-4 && Math.abs(a.x - b.x) < 1e-4) || (Math.abs(Math.abs(a.y) - HY) < 1e-4 && Math.abs(a.y - b.y) < 1e-4);
 const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; } return s / 2; };
-
-// cells, some outer ones cut once more
 const cells = [];
 for (let k = 0; k < RADII.length - 1; k++) for (let j = 0; j < NRAY; j++) {
   const j2 = (j + 1) % NRAY;
@@ -163,11 +238,8 @@ for (let k = 0; k < RADII.length - 1; k++) for (let j = 0; j < NRAY; j++) {
   if (k === 0) polys = [[P[0][j], P[1][j], P[1][j2]]];
   else {
     const q = [P[k][j], P[k][j2], P[k + 1][j2], P[k + 1][j]];
-    if (k >= 3 && rnd() < 0.8) {
-      const f1 = R(.35, .65), f2 = R(.3, .7);
-      const m1 = q[0].clone().lerp(q[1], f1), m2 = q[3].clone().lerp(q[2], f2);
-      polys = [[q[0], m1, m2, q[3]], [m1, q[1], q[2], m2]];
-    } else polys = [q];
+    if (k >= 3 && rnd() < 0.8) { const f1 = R(.35, .65), f2 = R(.3, .7), m1 = q[0].clone().lerp(q[1], f1), m2 = q[3].clone().lerp(q[2], f2); polys = [[q[0], m1, m2, q[3]], [m1, q[1], q[2], m2]]; }
+    else polys = [q];
   }
   for (let poly of polys) {
     poly = clipPoly(poly.map(v => v.clone()));
@@ -177,8 +249,6 @@ for (let k = 0; k < RADII.length - 1; k++) for (let j = 0; j < NRAY; j++) {
     cells.push({ poly, k, j });
   }
 }
-
-// The shard material: the window picture, the shockwave through it, and lit edges.
 const shared = {
   mapA: { value: null }, mapB: { value: null }, uMix: { value: 0 }, uTime: { value: 0 },
   uWave: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
@@ -198,60 +268,41 @@ void main(){
     float env=exp(-x*x*140.)*exp(-age*3.2)*w.w;
     uv-=d/(dist+1e-4)/vec2(1.6,1.)*env*0.014; ring+=env; }
   vec3 col=mix(texture2D(mapA,uv).rgb,texture2D(mapB,uv).rgb,uMix);
-  col+=uAcc*ring*0.45+uHot*ring*ring*0.25;
+  col+=uAcc*ring*0.45+uHot*ring*ring*0.3;
   if(vSide>.5){ vec3 lit=mix(uAcc,uHot,.55)*1.7; col=mix(col*.2, lit*(1.-vEdge*.6), vFlag*uSide); }
   else { float g=vFlag*smoothstep(0.1,0.0,vEdge)*uGlow; col+=uAcc*g*1.5+uHot*g*g*1.3; }
   if(!gl_FrontFacing && vSide<.5) col*=.6;
   gl_FragColor=vec4(col*uDim,1.);
 }`;
-const TH = 0.024; // glass thickness
-{ const cu = [(C.x + PW / 2) / PW, (C.y + PH / 2) / PH];
-  [[...BUTTON_UV, 0.0, .55], [...cu, T.lands[0], 1.0], [...cu, T.strikes[0], 1.0], [...cu, T.strikes[1], 1.4]].forEach((w, i) => shared.uWave.value[i].set(...w)); }
+const TH = 0.024;
 const shards = [];
 for (const cell of cells) {
-  const p = cell.poly, n = p.length;
-  const c = new THREE.Vector2(); p.forEach(v => c.add(v)); c.divideScalar(n);
-  const pos = [], uvs = [], edge = [], flag = [], side = [];
-  const U = v => [(v.x + HX) / PW, (v.y + HY) / PH];
+  const p = cell.poly, n = p.length, c = new THREE.Vector2(); p.forEach(v => c.add(v)); c.divideScalar(n);
+  const pos = [], uvs = [], edge = [], flag = [], side = [], U = v => [(v.x + HX) / PW, (v.y + HY) / PH];
   for (let i = 0; i < n; i++) {
     const a = p[i], b = p[(i + 1) % n], f = onBorder(a, b) ? 0 : 1;
-    // top face, fanned from the middle: aEdge is 1 at the middle and 0 on the edge
     for (const [v, e] of [[c, 1], [a, 0], [b, 0]]) { pos.push(v.x - c.x, v.y - c.y, 0); uvs.push(...U(v)); edge.push(e); flag.push(f); side.push(0); }
-    // the wall under that edge
-    const quad = [[a, 0], [b, 0], [b, 1], [a, 0], [b, 1], [a, 1]];
-    for (const [v, dn] of quad) { pos.push(v.x - c.x, v.y - c.y, -dn * TH); uvs.push(...U(v)); edge.push(dn); flag.push(f); side.push(1); }
+    for (const [v, dn] of [[a, 0], [b, 0], [b, 1], [a, 0], [b, 1], [a, 1]]) { pos.push(v.x - c.x, v.y - c.y, -dn * TH); uvs.push(...U(v)); edge.push(dn); flag.push(f); side.push(1); }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  g.setAttribute("aEdge", new THREE.Float32BufferAttribute(edge, 1));
-  g.setAttribute("aFlag", new THREE.Float32BufferAttribute(flag, 1));
-  g.setAttribute("aSide", new THREE.Float32BufferAttribute(side, 1));
-  const mat = new THREE.ShaderMaterial({ vertexShader: shardVS, fragmentShader: shardFS, side: THREE.DoubleSide,
-    uniforms: { ...shared, uGlow: { value: 0 }, uSide: { value: 0 } } });
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute("aEdge", new THREE.Float32BufferAttribute(edge, 1)); g.setAttribute("aFlag", new THREE.Float32BufferAttribute(flag, 1)); g.setAttribute("aSide", new THREE.Float32BufferAttribute(side, 1));
+  const mat = new THREE.ShaderMaterial({ vertexShader: shardVS, fragmentShader: shardFS, side: THREE.DoubleSide, uniforms: { ...shared, uGlow: { value: 0 }, uSide: { value: 0 } } });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; paneG.add(mesh);
-  const rel = c.clone().sub(C), rho = rel.length(), phi = Math.atan2(rel.y, rel.x);
-  const dir = rho > 1e-3 ? rel.clone().divideScalar(rho) : new THREE.Vector2(1, 0);
-  shards.push({ mesh, c, k: cell.k, rho, phi, dir,
+  const rel = c.clone().sub(C), rho = rel.length(), phi = Math.atan2(rel.y, rel.x), dir = rho > 1e-3 ? rel.clone().divideScalar(rho) : new THREE.Vector2(1, 0);
+  const sp = R(.5, 1.5) * (1.3 - Math.min(rho, 1.6) * .3);
+  shards.push({ mesh, c, k: cell.k, rho, phi, dir, uniforms: mat.uniforms,
     gap: R(.008, .022), sink: R(-.012, .004), wob: new THREE.Vector3(R(-.05, .05), R(-.05, .05), R(-.02, .02)),
-    v: new THREE.Vector3(dir.x * R(.5, 1.5) * (1.3 - Math.min(rho, 1.6) * .3), dir.y * R(.5, 1.5) * (1.3 - Math.min(rho, 1.6) * .3), R(.05, .6)),
-    spin: new THREE.Vector3(R(-9, 9), R(-9, 9), R(-4, 4)), delay: Math.min(rho, 2) * 0.025 });
+    v: new THREE.Vector3(dir.x * sp, dir.y * sp, R(.05, .6)), spin: new THREE.Vector3(R(-9, 9), R(-9, 9), R(-4, 4)), delay: Math.min(rho, 2) * 0.025,
+    chipStage: null, chipJit: R(0, .05) });
 }
-// pieces knocked out early, beside the anvil but never under it
 const footprint = v => Math.abs(v.x - C.x) < 0.75 && Math.abs(v.y - C.y) < 0.2;
-for (const s of shards) {
-  if (footprint(s.c)) continue;
-  if (s.k === 2 && rnd() < 0.35) s.chip = T.strikes[0] + R(0, .05);
-  else if ((s.k === 3 || s.k === 2) && rnd() < 0.3) s.chip = T.strikes[1] + R(0, .06);
-}
-// the order they come home in: a sweep round the anvil, clockwise from twelve
+for (const s of shards) { if (footprint(s.c)) continue; if (s.k === 2 && rnd() < 0.35) s.chipStage = "s1"; else if ((s.k === 3 || s.k === 2) && rnd() < 0.3) s.chipStage = "s2"; }
 const PHI0 = Math.PI / 2;
-const homeOrder = (phi, rho) => (((PHI0 - phi) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI);
-for (const s of shards) { s.ts = T.back[0] + (T.back[1] - T.back[0]) * homeOrder(s.phi, s.rho) + 0.03 * Math.min(s.rho, 2); s.ta = s.ts + T.back[2]; }
+const homeOrder = phi => (((PHI0 - phi) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI);
 
-// ── the cracks of light: one mesh, every crack a ribbon that grows outward ──
-const crackEdges = [];
-function clipSeg(a, b) { // Liang–Barsky against the pane
+// the cracks of light: one mesh, every crack a ribbon that grows outward from its stage's time
+function clipSeg(a, b) {
   let t0 = 0, t1 = 1; const dx = b.x - a.x, dy = b.y - a.y;
   for (const [p, q] of [[-dx, a.x + HX], [dx, HX - a.x], [-dy, a.y + HY], [dy, HY - a.y]]) {
     if (Math.abs(p) < 1e-9) { if (q < 0) return null; continue; }
@@ -260,201 +311,154 @@ function clipSeg(a, b) { // Liang–Barsky against the pane
   if (t1 - t0 < 1e-4) return null;
   return [new THREE.Vector2(a.x + dx * t0, a.y + dy * t0), new THREE.Vector2(a.x + dx * t1, a.y + dy * t1)];
 }
+const crackEdges = [];
 const earlyRays = new Set(); for (let j = 0; j < NRAY; j++) if (rnd() < .65) earlyRays.add(j);
-const landPick = () => T.lands[1 + Math.floor(rnd() * 3)];
+const landPick = () => "land" + (1 + Math.floor(rnd() * 3));
 for (let j = 0; j < NRAY; j++) for (let k = 0; k < RADII.length - 1; k++) {
   const s = clipSeg(P[k][j], P[k + 1][j]); if (!s) continue;
-  let ev = k <= 1 ? (earlyRays.has(j) ? T.lands[0] : landPick()) : k <= 3 ? T.strikes[0] : k <= 5 ? T.strikes[1] : SMASH;
-  crackEdges.push({ a: s[0], b: s[1], ev });
+  crackEdges.push({ a: s[0], b: s[1], stage: k <= 1 ? (earlyRays.has(j) ? "land0" : landPick()) : k <= 3 ? "s1" : k <= 5 ? "s2" : "smash", jit: R(0, .02) });
 }
 for (let k = 1; k < RADII.length - 1; k++) for (let j = 0; j < NRAY; j++) {
   const s = clipSeg(P[k][j], P[k][(j + 1) % NRAY]); if (!s) continue;
-  let ev = k === 1 ? (rnd() < .5 ? T.lands[0] : landPick()) : k === 2 ? T.strikes[0] : k === 3 ? (rnd() < .5 ? T.strikes[0] : T.strikes[1]) : k <= 5 ? T.strikes[1] : SMASH;
-  crackEdges.push({ a: s[0], b: s[1], ev });
+  crackEdges.push({ a: s[0], b: s[1], stage: k === 1 ? (rnd() < .5 ? "land0" : landPick()) : k === 2 ? "s1" : k === 3 ? (rnd() < .5 ? "s1" : "s2") : k <= 5 ? "s2" : "smash", jit: R(0, .02) });
 }
-for (const cell of cells) if (cell.k >= 3) { // the extra cuts in the outer cells
+for (const cell of cells) if (cell.k >= 3) {
   const p = cell.poly;
   for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length];
     if (onBorder(a, b)) continue;
     const known = crackEdges.some(e => (e.a.distanceTo(a) < 1e-3 && e.b.distanceTo(b) < 1e-3) || (e.a.distanceTo(b) < 1e-3 && e.b.distanceTo(a) < 1e-3));
-    if (!known) { const mid = a.clone().add(b).multiplyScalar(.5).sub(C).length(); if (mid > RADII[cell.k] * 0.8 && Math.abs(a.clone().sub(C).length() - b.clone().sub(C).length()) > 0.1) crackEdges.push({ a, b, ev: cell.k <= 4 ? T.strikes[1] : SMASH }); }
+    if (!known && a.clone().add(b).multiplyScalar(.5).sub(C).length() > RADII[cell.k] * 0.8 && Math.abs(a.clone().sub(C).length() - b.clone().sub(C).length()) > 0.1)
+      crackEdges.push({ a, b, stage: cell.k <= 4 ? "s2" : "smash", jit: R(0, .02) });
   }
 }
+for (const e of crackEdges) if (e.a.distanceTo(C) > e.b.distanceTo(C)) [e.a, e.b] = [e.b, e.a];
+const crackGeo = new THREE.BufferGeometry();
+const crackT0 = new Float32Array(crackEdges.length * 4), crackDu = new Float32Array(crackEdges.length * 4);
 {
-  const evMin = {}; for (const e of crackEdges) { const r = Math.min(e.a.distanceTo(C), e.b.distanceTo(C)); evMin[e.ev] = Math.min(evMin[e.ev] ?? 9, r); }
-  const A = [], B = [], SD = [], AL = [], T0 = [], DU = [], idx = [];
-  let n = 0;
+  const A = [], B = [], SD = [], AL = [], idx = []; let n = 0;
   for (const e of crackEdges) {
-    let a = e.a, b = e.b; if (a.distanceTo(C) > b.distanceTo(C)) [a, b] = [b, a];
-    const speed = e.ev < 1 ? 5 : e.ev === SMASH ? 16 : 8;
-    const t0 = e.ev + 0.015 + (a.distanceTo(C) - evMin[e.ev]) / speed + R(0, .02), du = a.distanceTo(b) / speed;
-    for (const [sd, al] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { A.push(a.x, a.y); B.push(b.x, b.y); SD.push(sd); AL.push(al); T0.push(t0); DU.push(du); }
+    for (const [sd, al] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { A.push(e.a.x, e.a.y); B.push(e.b.x, e.b.y); SD.push(sd); AL.push(al); }
     idx.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-  g.setAttribute("aA", new THREE.Float32BufferAttribute(A, 2)); g.setAttribute("aB", new THREE.Float32BufferAttribute(B, 2));
-  g.setAttribute("aSd", new THREE.Float32BufferAttribute(SD, 1)); g.setAttribute("aAl", new THREE.Float32BufferAttribute(AL, 1));
-  g.setAttribute("aT0", new THREE.Float32BufferAttribute(T0, 1)); g.setAttribute("aDu", new THREE.Float32BufferAttribute(DU, 1));
-  g.setIndex(idx);
-  var crackMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uBreak: { value: 1 }, uWeld: { value: 0 }, uWeldR: { value: 0 }, uC: { value: C },
-      uBack: { value: new THREE.Vector3(T.back[0], T.back[1] - T.back[0], T.back[2]) }, uW: { value: 0.03 }, uAcc: { value: ACC }, uHot: { value: HOT }, uWhite: { value: WHITE } },
-    vertexShader: `
-      attribute vec2 aA, aB; attribute float aSd, aAl, aT0, aDu;
-      uniform float uTime, uWeld, uW; varying float vSd, vFresh, vOn; varying vec2 vP;
-      void main(){
-        float f = uWeld>0. ? 1. : clamp((uTime-aT0)/max(aDu,1e-3),0.,1.);
-        vec2 d=aB-aA; vec2 n=normalize(vec2(-d.y,d.x));
-        vec2 p=aA+d*(aAl*f)+n*aSd*uW;
-        vP=aA+d*(aAl*f); vSd=aSd; vOn=step(aT0,uTime)+uWeld;
-        vFresh=exp(-max(uTime-(aT0+aDu*aAl*f),0.)*7.);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,0.004,1.);
-      }`,
-    fragmentShader: `
-      uniform float uTime, uBreak, uWeld, uWeldR; uniform vec2 uC; uniform vec3 uBack, uAcc, uHot, uWhite;
-      varying float vSd, vFresh, vOn; varying vec2 vP;
-      void main(){
-        if(vOn<.5) discard;
-        float core=exp(-vSd*vSd*60.), halo=exp(-vSd*vSd*5.);
-        float brk=uBreak*(0.75+1.6*vFresh);
-        // welding: a seam lights when its shard is home, and the zip runs out from the anvil
-        vec2 q=vP-uC; float r=length(q); float phi=atan(q.y,q.x);
-        float ord=mod(1.5707963-phi+12.566370,6.2831853)/6.2831853;
-        float home=uBack.x+uBack.y*ord+0.03*min(r,2.)+uBack.z;
-        float seam=uWeld*step(home,uTime)*(r>uWeldR?0.8:0.8*exp(-(uWeldR-r)*7.));
-        float zip=uWeld*exp(-pow((r-uWeldR)/0.08,2.))*2.2;
-        float I=brk+seam+zip;
-        vec3 col=uWhite*core*(0.55+0.8*vFresh+zip*.5)+mix(uAcc,uHot,.35)*halo*0.55;
-        gl_FragColor=vec4(col*I,1.);
-      }`,
-  });
-  var cracks = new THREE.Mesh(g, crackMat); cracks.frustumCulled = false; paneG.add(cracks);
+  crackGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  crackGeo.setAttribute("aA", new THREE.Float32BufferAttribute(A, 2)); crackGeo.setAttribute("aB", new THREE.Float32BufferAttribute(B, 2));
+  crackGeo.setAttribute("aSd", new THREE.Float32BufferAttribute(SD, 1)); crackGeo.setAttribute("aAl", new THREE.Float32BufferAttribute(AL, 1));
+  crackGeo.setAttribute("aT0", new THREE.BufferAttribute(crackT0, 1)); crackGeo.setAttribute("aDu", new THREE.BufferAttribute(crackDu, 1));
+  crackGeo.setIndex(idx);
 }
-// a flat sheet for the whole picture, for the first and last frames to be the window itself
-const wholeMat = new THREE.ShaderMaterial({ uniforms: { map: { value: null } }, // the picture's own pixels, untouched
+const crackMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uTime: { value: 0 }, uBreak: { value: 1 }, uWeld: { value: 0 }, uWeldR: { value: 0 }, uC: { value: C },
+    uBack: { value: new THREE.Vector3() }, uW: { value: 0.03 }, uAcc: { value: CRACK_ACC }, uHot: { value: CRACK_HOT }, uWhite: { value: WHITE } },
+  vertexShader: `
+    attribute vec2 aA, aB; attribute float aSd, aAl, aT0, aDu;
+    uniform float uTime, uWeld, uW; varying float vSd, vFresh, vOn; varying vec2 vP;
+    void main(){
+      float f = uWeld>0. ? 1. : clamp((uTime-aT0)/max(aDu,1e-3),0.,1.);
+      vec2 d=aB-aA; vec2 n=normalize(vec2(-d.y,d.x));
+      vec2 p=aA+d*(aAl*f)+n*aSd*uW;
+      vP=aA+d*(aAl*f); vSd=aSd; vOn=step(aT0,uTime)+uWeld;
+      vFresh=exp(-max(uTime-(aT0+aDu*aAl*f),0.)*7.);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,0.004,1.);
+    }`,
+  fragmentShader: `
+    uniform float uTime, uBreak, uWeld, uWeldR; uniform vec2 uC; uniform vec3 uBack, uAcc, uHot, uWhite;
+    varying float vSd, vFresh, vOn; varying vec2 vP;
+    void main(){
+      if(vOn<.5) discard;
+      float core=exp(-vSd*vSd*60.), halo=exp(-vSd*vSd*5.);
+      float brk=uBreak*(0.75+1.6*vFresh);
+      vec2 q=vP-uC; float r=length(q); float phi=atan(q.y,q.x);
+      float ord=mod(1.5707963-phi+12.566370,6.2831853)/6.2831853;
+      float home=uBack.x+uBack.y*ord+0.03*min(r,2.)+uBack.z;
+      float seam=uWeld*step(home,uTime)*(r>uWeldR?0.8:0.8*exp(-(uWeldR-r)*7.));
+      float zip=uWeld*exp(-pow((r-uWeldR)/0.08,2.))*2.2;
+      float I=brk+seam+zip;
+      vec3 col=mix(uWhite,uHot,.25)*core*(0.55+0.8*vFresh+zip*.5)+mix(uAcc,uHot,.35)*halo*0.55;
+      gl_FragColor=vec4(col*I,1.);
+    }`,
+});
+const cracks = new THREE.Mesh(crackGeo, crackMat); cracks.frustumCulled = false; paneG.add(cracks);
+const wholeMat = new THREE.ShaderMaterial({ uniforms: { map: { value: null } },
   vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
   fragmentShader: "uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor=vec4(texture2D(map,vUv).rgb,1.); }" });
 const whole = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), wholeMat); paneG.add(whole);
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The iron things: anvil, iron, tongs, hammer. "work" sits on the pane where
-// the anvil lands; its z is up out of the glass.
+// The iron things, tinted by the theme. "work" sits where the anvil lands; z is up out of the glass.
 // ─────────────────────────────────────────────────────────────────────────────
-const workG = new THREE.Group(); workG.position.set(C.x, C.y, 0); workG.rotation.z = -0.32; paneG.add(workG);
+const WORK_YAW = -0.32;
+const workG = new THREE.Group(); workG.position.set(C.x, C.y, 0); workG.rotation.z = WORK_YAW; paneG.add(workG);
 const S_A = 1.2;
 const steel = new THREE.MeshStandardMaterial({ color: 0x3b3733, metalness: 0.55, roughness: 0.4 });
 const steelDark = new THREE.MeshStandardMaterial({ color: 0x24211f, metalness: 0.6, roughness: 0.45 });
-const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, metalness: 0.0, roughness: 0.7 });
+const plate = new THREE.MeshStandardMaterial({ color: 0x6a645c, metalness: 0.8, roughness: 0.25 });
+const grip = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, metalness: 0.1, roughness: 0.65 });
 function quadPts(p0, c, p1, n = 6) { const o = []; for (let i = 1; i <= n; i++) { const u = i / n, v = 1 - u; o.push([v * v * p0[0] + 2 * v * u * c[0] + u * u * p1[0], v * v * p0[1] + 2 * v * u * c[1] + u * u * p1[1]]); } return o; }
 const CUT = [[0.02, 0.44], [-0.01, 0.37], [0.03, 0.30], [-0.02, 0.21], [0.025, 0.12], [-0.015, 0.05], [-0.03, 0]];
 const rightPts = [[-0.03, 0], [0.32, 0], [0.30, 0.06], ...quadPts([0.30, 0.06], [0.15, 0.08], [0.13, 0.20]), [0.14, 0.29], ...quadPts([0.14, 0.29], [0.20, 0.345], [0.42, 0.35]), [0.44, 0.44], [0.02, 0.44], ...CUT.slice(1, -1)];
 const leftPts = [[0.02, 0.44], [-0.34, 0.44], [-0.34, 0.28], ...quadPts([-0.34, 0.28], [-0.16, 0.24], [-0.14, 0.11]), ...quadPts([-0.14, 0.11], [-0.17, 0.07], [-0.30, 0.06]), [-0.32, 0], [-0.03, 0], ...CUT.slice(1, -1).reverse()];
 const DEPTH = 0.24;
-function half(pts) {
-  const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-  const g = new THREE.ExtrudeGeometry(sh, { depth: DEPTH, bevelEnabled: false });
-  g.translate(0, 0, -DEPTH / 2); g.computeVertexNormals(); return g;
-}
+function half(pts) { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: DEPTH, bevelEnabled: false }); g.translate(0, 0, -DEPTH / 2); g.computeVertexNormals(); return g; }
 const anvilG = new THREE.Group(); workG.add(anvilG);
 const anvilM = new THREE.Group(); anvilM.rotation.x = Math.PI / 2; anvilM.scale.setScalar(S_A); anvilG.add(anvilM);
 const leftH = new THREE.Group(), rightH = new THREE.Group(); anvilM.add(leftH, rightH);
 leftH.add(new THREE.Mesh(half(leftPts), steel)); rightH.add(new THREE.Mesh(half(rightPts), steel));
 { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.40, 20), steel); horn.rotation.z = Math.PI / 2; horn.position.set(-0.54, 0.36, 0); horn.scale.set(1, 1, 1.25); leftH.add(horn); }
-// the face plate, a little brighter, where the iron is worked
-{ const plate = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.012, DEPTH * 0.96), new THREE.MeshStandardMaterial({ color: 0x6a645c, metalness: 0.8, roughness: 0.25 })); plate.position.set(0.07, 0.446, 0); anvilM.add(plate); }
-// the anvil's own crack, on its front and across its face
-const anvilCrackMat = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+{ const pl = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.012, DEPTH * 0.96), plate); pl.position.set(0.07, 0.446, 0); anvilM.add(pl); }
+const anvilCrackMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
 let anvilCrack;
 {
   const v = [], w = 0.012, zf = DEPTH / 2 + 0.002;
   v.push(0.02 - w, 0.453, -DEPTH / 2, 0.02 + w, 0.453, -DEPTH / 2, 0.02 + w, 0.453, DEPTH / 2, 0.02 - w, 0.453, -DEPTH / 2, 0.02 + w, 0.453, DEPTH / 2, 0.02 - w, 0.453, DEPTH / 2);
-  for (let i = 0; i < CUT.length - 1; i++) { const [x0, y0] = CUT[i], [x1, y1] = CUT[i + 1];
-    v.push(x0 - w, y0, zf, x0 + w, y0, zf, x1 + w, y1, zf, x0 - w, y0, zf, x1 + w, y1, zf, x1 - w, y1, zf); }
+  for (let i = 0; i < CUT.length - 1; i++) { const [x0, y0] = CUT[i], [x1, y1] = CUT[i + 1]; v.push(x0 - w, y0, zf, x0 + w, y0, zf, x1 + w, y1, zf, x0 - w, y0, zf, x1 + w, y1, zf, x1 - w, y1, zf); }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
   anvilCrack = new THREE.Mesh(g, anvilCrackMat); anvilM.add(anvilCrack);
 }
-// a soft shadow where the anvil meets the glass
-function radialTex(stops) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([o, s]) => gr.addColorStop(o, s)); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return t; }
+function radialTex(stops) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([o, s]) => gr.addColorStop(o, s)); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); }
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.25 * S_A, 0.55 * S_A), new THREE.MeshBasicMaterial({ map: radialTex([[0, "rgba(0,0,0,0.85)"], [0.55, "rgba(0,0,0,0.45)"], [1, "rgba(0,0,0,0)"]]), transparent: true, depthWrite: false, toneMapped: false }));
 shadow.position.z = 0.003; workG.add(shadow);
-
-// The iron: a bar, white-hot in the middle, with a glow round it.
+// the iron: the theme's high-attention colour, white-hot in the middle
 const IRON_LEN = 0.46;
 const ironG = new THREE.Group(); workG.add(ironG);
-const ironMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffb04a"), toneMapped: false });
+const ironMat = new THREE.MeshBasicMaterial({ toneMapped: false }), ironCoreMat = new THREE.MeshBasicMaterial({ toneMapped: false });
 const ironBar = new THREE.Mesh(new THREE.BoxGeometry(IRON_LEN, 0.06, 0.06), ironMat); ironG.add(ironBar);
-const ironCore = new THREE.Mesh(new THREE.BoxGeometry(IRON_LEN * 0.6, 0.064, 0.064), new THREE.MeshBasicMaterial({ color: new THREE.Color("#fff0b8"), toneMapped: false })); ironG.add(ironCore);
+const ironCore = new THREE.Mesh(new THREE.BoxGeometry(IRON_LEN * 0.6, 0.064, 0.064), ironCoreMat); ironG.add(ironCore);
 const glowTex = radialTex([[0, "rgba(255,255,255,1)"], [0.2, "rgba(255,255,255,0.55)"], [0.5, "rgba(255,255,255,0.14)"], [1, "rgba(255,255,255,0)"]]);
-const ironGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff9a3c, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+const ironGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: ACC, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
 ironGlow.scale.set(1.0, 0.7, 1); ironG.add(ironGlow);
-const trail = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa04a, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true })); s.scale.set(.5, .5, 1); workG.add(s); trail.push(s); }
-// Tongs: two reins up and away to the left, jaws biting the iron's end.
+const trail = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: ACC, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true })); s.scale.set(.5, .5, 1); workG.add(s); trail.push(s); }
 const tongsG = new THREE.Group(); tongsG.position.x = -IRON_LEN / 2 + 0.05; ironG.add(tongsG);
 {
   const dir = new THREE.Vector3(-1, -0.5, 0.75).normalize(), up = new THREE.Vector3(0, 1, 0);
   for (const s of [-1, 1]) {
     const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 1.25, 8), steelDark);
-    rein.quaternion.setFromUnitVectors(up, dir);
-    const across = new THREE.Vector3(0, 0, s * 0.035);
-    rein.position.copy(dir.clone().multiplyScalar(0.72)).add(across).add(new THREE.Vector3(0, 0, s * 0.01));
-    tongsG.add(rein);
+    rein.quaternion.setFromUnitVectors(up, dir); rein.position.copy(dir.clone().multiplyScalar(0.72)).add(new THREE.Vector3(0, 0, s * 0.045)); tongsG.add(rein);
     const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.022), steelDark); jaw.position.set(-0.02, 0, s * 0.043); tongsG.add(jaw);
   }
-  const rivet = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 12), steel); rivet.rotation.x = Math.PI / 2;
-  rivet.position.copy(dir.clone().multiplyScalar(0.18)); tongsG.add(rivet);
+  const rivet = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 12), steel); rivet.rotation.x = Math.PI / 2; rivet.position.copy(dir.clone().multiplyScalar(0.18)); tongsG.add(rivet);
 }
-// The hammer: a hand at the pivot, the head at the end of the handle.
 const HAM_L = 1.15;
 const hammerG = new THREE.Group(); workG.add(hammerG);
 {
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, HAM_L + 0.25, 10), wood); handle.rotation.x = Math.PI / 2; handle.position.z = -(HAM_L - 0.25) / 2; hammerG.add(handle);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, HAM_L + 0.25, 10), grip); handle.rotation.x = Math.PI / 2; handle.position.z = -(HAM_L - 0.25) / 2; hammerG.add(handle);
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.12), steel); head.position.z = -HAM_L; hammerG.add(head);
-  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 16), new THREE.MeshStandardMaterial({ color: 0x8a837a, metalness: 0.9, roughness: 0.2 })); face.rotation.z = Math.PI / 2; face.position.set(0.18, 0, -HAM_L); hammerG.add(face);
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 16), plate); face.rotation.z = Math.PI / 2; face.position.set(0.18, 0, -HAM_L); hammerG.add(face);
 }
 const IRON_REST = new THREE.Vector3(0.10 * S_A, 0, 0.446 * S_A + 0.035);
 const A_STRIKE = -0.9, A_RAISED = -2.85;
 const PIVOT = (() => { const v = new THREE.Vector3(0.2, 0, -HAM_L).applyEuler(new THREE.Euler(0, -A_STRIKE, 0)); const top = IRON_REST.clone(); top.z += 0.03; return top.sub(v); })();
 
-// ── sparks: every one a ballistic path from a burst, so any t can be drawn ──
-const sparks = [];
-function burst(t0, at, n, o) {
-  for (let i = 0; i < n; i++) {
-    const th = R(0, 6.283), up = R(o.upMin ?? .2, o.upMax ?? 1), sp = R(o.vMin ?? 1, o.vMax ?? 3);
-    const h = Math.sqrt(1 - up * up);
-    sparks.push({ t0: t0 + R(0, o.spread ?? .02), x: at.x + R(-1, 1) * (o.jit ?? .02), y: at.y + R(-1, 1) * (o.jit ?? .02), z: at.z,
-      vx: Math.cos(th) * h * sp + (o.vx ?? 0), vy: Math.sin(th) * h * sp + (o.vy ?? 0), vz: up * sp, life: R(o.lMin ?? .3, o.lMax ?? .8), size: R(o.sMin ?? .012, o.sMax ?? .03),
-      g: o.g ?? 7, bounce: o.bounce ?? true, hue: o.hue ?? 0 });
-  }
-}
-const ironTop = IRON_REST.clone().add(new THREE.Vector3(0, 0, 0.04));
-T.lands.forEach((tl, i) => burst(tl, new THREE.Vector3(0, 0, 0.01), [26, 12, 8, 6][i], { upMin: .1, upMax: .5, vMin: .4, vMax: 1.8, lMin: .15, lMax: .45, sMin: .008, sMax: .016, jit: .3, hue: 1 }));
-burst(T.iron[1], ironTop, 16, { upMin: .4, vMin: .3, vMax: 1.2, lMin: .2, lMax: .5 });
-burst(T.strikes[0], ironTop, 320, { upMin: .15, vMin: 1.2, vMax: 4.6, lMin: .35, lMax: .9, sMin: .016, sMax: .04 });
-burst(T.strikes[1], ironTop, 380, { upMin: .1, vMin: 1.5, vMax: 5.2, lMin: .35, lMax: 1.0, sMin: .016, sMax: .045 });
-burst(SMASH, ironTop, 560, { upMin: .05, vMin: 1.6, vMax: 6.5, lMin: .4, lMax: 1.2, sMin: .018, sMax: .055, bounce: false });
-// glints off the falling glass and ticks as each shard comes home
-for (const s of shards) burst(s.ta - 0.03, new THREE.Vector3(s.c.x - C.x, s.c.y - C.y, 0.01), 2, { upMin: .3, vMin: .2, vMax: .8, lMin: .15, lMax: .3, sMin: .01, sMax: .018, jit: .05, hue: 1 });
-// the weld: a bright head runs out along every ray, throwing a few sparks as it goes
-const rayAt = (j, r) => { for (let k = 0; k < RADII.length - 1; k++) { const a = P[k][j], b = P[k + 1][j], ra = a.distanceTo(C), rb = b.distanceTo(C); if (r <= rb || k === RADII.length - 2) { const u = clamp((r - ra) / Math.max(rb - ra, 1e-4)); return a.clone().lerp(b, u); } } };
-const weldR = t => 2.6 * eInOutC(seg(t, T.weld[0], T.weld[1])) ** 0.85;
-for (let j = 0; j < NRAY; j++) for (let s = 0; s < 12; s++) {
-  const tt = T.weld[0] + (T.weld[1] - T.weld[0]) * s / 12, p = rayAt(j, weldR(tt));
-  if (Math.abs(p.x) > HX || Math.abs(p.y) > HY) continue;
-  burst(tt, new THREE.Vector3(p.x - C.x, p.y - C.y, 0.01), 2, { upMin: .4, vMin: .3, vMax: 1.1, lMin: .12, lMax: .28, sMin: .01, sMax: .02, jit: .01 });
-}
-// the sparks are drawn in work-group space, but the weld sparks were placed in pane space: rotate them in
-{ const ca = Math.cos(0.32), sa = Math.sin(0.32); for (const s of sparks) if (s.t0 >= T.back[0]) { const x = s.x, y = s.y; s.x = x * ca - y * sa; s.y = x * sa + y * ca; } }
-const NSP = sparks.length;
+// ── sparks: ballistic paths from bursts, rebuilt with the timeline ──
+const MAXSP = 4200;
+const spPos = new Float32Array(MAXSP * 3), spLife = new Float32Array(MAXSP).fill(-1), spSize = new Float32Array(MAXSP), spHue = new Float32Array(MAXSP);
 const spGeo = new THREE.BufferGeometry();
-const spPos = new Float32Array(NSP * 3), spLife = new Float32Array(NSP), spSize = new Float32Array(NSP), spHue = new Float32Array(NSP);
-sparks.forEach((s, i) => { spSize[i] = s.size; spHue[i] = s.hue; });
 spGeo.setAttribute("position", new THREE.BufferAttribute(spPos, 3)); spGeo.setAttribute("aLife", new THREE.BufferAttribute(spLife, 1));
 spGeo.setAttribute("aSize", new THREE.BufferAttribute(spSize, 1)); spGeo.setAttribute("aHue", new THREE.BufferAttribute(spHue, 1));
+const SP_WHITE = new THREE.Color(), SP_HOT = new THREE.Color(), SP_ACC = new THREE.Color(), SP_EMBER = new THREE.Color();
 const spMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uScale: { value: 400 }, uAcc: { value: ACC }, uHot: { value: HOT }, uWhite: { value: WHITE }, uEmber: { value: EMBER } },
+  uniforms: { uScale: { value: 400 }, uAcc: { value: SP_ACC }, uHot: { value: SP_HOT }, uWhite: { value: SP_WHITE }, uEmber: { value: SP_EMBER } },
   vertexShader: `attribute float aLife, aSize, aHue; uniform float uScale; varying float vLife, vHue;
     void main(){ vLife=aLife; vHue=aHue; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
       gl_PointSize= aLife<0. ? 0. : max(1.5, aSize*(1.-.5*aLife)*uScale/(-mv.z)); }`,
@@ -465,23 +469,84 @@ const spMat = new THREE.ShaderMaterial({
       gl_FragColor=vec4(c*1.6, a*(1.-vLife*vLife)); }`,
 });
 const spPoints = new THREE.Points(spGeo, spMat); spPoints.frustumCulled = false; workG.add(spPoints);
-// tails: a short line behind each spark
-const tlPos = new Float32Array(NSP * 6), tlCol = new Float32Array(NSP * 8);
+const tlPos = new Float32Array(MAXSP * 6), tlCol = new Float32Array(MAXSP * 8);
 const tlGeo = new THREE.BufferGeometry(); tlGeo.setAttribute("position", new THREE.BufferAttribute(tlPos, 3)); tlGeo.setAttribute("color", new THREE.BufferAttribute(tlCol, 4));
 const tails = new THREE.LineSegments(tlGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
 tails.frustumCulled = false; workG.add(tails);
-// the weld heads
-const wdPos = new Float32Array(NRAY * 3), wdLife = new Float32Array(NRAY), wdSize = new Float32Array(NRAY).fill(0.07), wdHue = new Float32Array(NRAY).fill(1);
-const wdGeo = new THREE.BufferGeometry(); wdGeo.setAttribute("position", new THREE.BufferAttribute(wdPos, 3)); wdGeo.setAttribute("aLife", new THREE.BufferAttribute(wdLife, 1));
-wdGeo.setAttribute("aSize", new THREE.BufferAttribute(wdSize, 1)); wdGeo.setAttribute("aHue", new THREE.BufferAttribute(wdHue, 1));
+const wdPos = new Float32Array(NRAY * 3), wdLife = new Float32Array(NRAY), wdGeo = new THREE.BufferGeometry();
+wdGeo.setAttribute("position", new THREE.BufferAttribute(wdPos, 3)); wdGeo.setAttribute("aLife", new THREE.BufferAttribute(wdLife, 1));
+wdGeo.setAttribute("aSize", new THREE.BufferAttribute(new Float32Array(NRAY).fill(0.07), 1)); wdGeo.setAttribute("aHue", new THREE.BufferAttribute(new Float32Array(NRAY).fill(1), 1));
 const weldHeads = new THREE.Points(wdGeo, spMat); weldHeads.frustumCulled = false; paneG.add(weldHeads);
+let sparks = [];
+const rayAt = (j, r) => { for (let k = 0; k < RADII.length - 1; k++) { const a = P[k][j], b = P[k + 1][j], ra = a.distanceTo(C), rb = b.distanceTo(C); if (r <= rb || k === RADII.length - 2) return a.clone().lerp(b, clamp((r - ra) / Math.max(rb - ra, 1e-4))); } };
+const weldR = t => 2.6 * eInOutC(seg(t, T.weld[0], T.weld[1])) ** 0.85;
 
+// ── apply the timeline: crack times, chips, homecomings, sparks ──
+const STAGE_SPEED = { land: 5, s: 8, smash: 16 };
+function stageTime(st) { return st.startsWith("land") ? T.lands[Math.min(+st.slice(4), T.lands.length - 1)] : st === "s1" ? T.s1 : st === "s2" ? T.s2 : T.smash; }
+function applyTimeline() {
+  rnd = rng(77);
+  T = timeline();
+  const evMin = {};
+  for (const e of crackEdges) { const t0 = stageTime(e.stage); evMin[t0] = Math.min(evMin[t0] ?? 9, e.a.distanceTo(C)); }
+  crackEdges.forEach((e, i) => {
+    const t0s = stageTime(e.stage), sp = e.stage.startsWith("land") ? STAGE_SPEED.land : e.stage === "smash" ? STAGE_SPEED.smash : STAGE_SPEED.s;
+    let t0 = t0s + .015 * CFG.pace + (e.a.distanceTo(C) - evMin[t0s]) / sp * CFG.pace + e.jit, du = e.a.distanceTo(e.b) / sp * CFG.pace;
+    if (T.failed && e.stage !== "land0" && e.stage !== "s1" && !e.stage.startsWith("land")) t0 = Infinity; // a dud only cracks near the anvil
+    if (!isFinite(t0)) t0 = 1e9;
+    for (let q = 0; q < 4; q++) { crackT0[i * 4 + q] = t0; crackDu[i * 4 + q] = du; }
+  });
+  crackGeo.attributes.aT0.needsUpdate = crackGeo.attributes.aDu.needsUpdate = true;
+  crackMat.uniforms.uBack.value.set(T.back[0], T.back[1] - T.back[0], T.back[2]);
+  for (const s of shards) {
+    s.chip = T.failed || T.strikes.length < 2 && s.chipStage === "s2" ? undefined : s.chipStage === "s1" ? T.s1 + s.chipJit : s.chipStage === "s2" ? T.s2 + s.chipJit : undefined;
+    if (T.failed || T.strikes.length === 1) s.chip = undefined;
+    s.ts = T.back[0] + (T.back[1] - T.back[0]) * homeOrder(s.phi) + 0.03 * Math.min(s.rho, 2) * CFG.pace; s.ta = s.ts + T.back[2];
+  }
+  const cu = [(C.x + PW / 2) / PW, (C.y + PH / 2) / PH];
+  [[...BUTTON_UV, 0.0, .55], [...cu, T.lands[0], 1.0], [...cu, T.s1, T.failed ? .6 : 1.0], [...cu, T.strikes.length > 1 ? T.s2 : 1e9, 1.4]].forEach((w, i) => shared.uWave.value[i].set(...w));
+  // sparks
+  sparks = [];
+  const k = CFG.sparks, cold = T.failed;
+  const burst = (t0, at, n, o) => { n = Math.round(n * k); for (let i = 0; i < n && sparks.length < MAXSP; i++) {
+    const th = R(0, 6.283), up = R(o.upMin ?? .2, o.upMax ?? 1), sp = R(o.vMin ?? 1, o.vMax ?? 3), h = Math.sqrt(1 - up * up);
+    sparks.push({ t0: t0 + R(0, o.spread ?? .02), x: at.x + R(-1, 1) * (o.jit ?? .02), y: at.y + R(-1, 1) * (o.jit ?? .02), z: at.z,
+      vx: Math.cos(th) * h * sp, vy: Math.sin(th) * h * sp, vz: up * sp, life: R(o.lMin ?? .3, o.lMax ?? .8), size: R(o.sMin ?? .012, o.sMax ?? .03), g: 7, bounce: o.bounce ?? true, hue: o.hue ?? 0 }); } };
+  const ironTop = IRON_REST.clone().add(new THREE.Vector3(0, 0, 0.04));
+  T.lands.forEach((tl, i) => burst(tl, new THREE.Vector3(0, 0, 0.01), [26, 12, 8, 6][i], { upMin: .1, upMax: .5, vMin: .4, vMax: 1.8, lMin: .15, lMax: .45, sMin: .008, sMax: .016, jit: .3, hue: 1 }));
+  if (!cold) burst(T.iron[1], ironTop, 16, { upMin: .4, vMin: .3, vMax: 1.2, lMin: .2, lMax: .5 });
+  T.strikes.forEach((ts, i) => {
+    const last = i === T.strikes.length - 1 && !cold;
+    if (cold) burst(ts, ironTop, 30, { upMin: .3, vMin: .3, vMax: 1.2, lMin: .15, lMax: .35, sMin: .008, sMax: .016, hue: 1 });
+    else if (last) burst(ts, ironTop, 560, { upMin: .05, vMin: 1.6, vMax: 6.5, lMin: .4, lMax: 1.2, sMin: .018, sMax: .055, bounce: false });
+    else burst(ts, ironTop, 320 + 60 * i, { upMin: .12, vMin: 1.2, vMax: 4.6 + .4 * i, lMin: .35, lMax: 1.0, sMin: .016, sMax: .045 });
+  });
+  const rot = (x, y) => [x * Math.cos(-WORK_YAW) - y * Math.sin(-WORK_YAW), x * Math.sin(-WORK_YAW) + y * Math.cos(-WORK_YAW)]; // pane offsets into work space
+  if (!cold) {
+    for (const s of shards) { const [x, y] = rot(s.c.x - C.x, s.c.y - C.y); burst(s.ta - 0.03, new THREE.Vector3(x, y, 0.01), 2, { upMin: .3, vMin: .2, vMax: .8, lMin: .15, lMax: .3, sMin: .01, sMax: .018, jit: .05, hue: 1 }); }
+    for (let j = 0; j < NRAY; j++) for (let s = 0; s < 12; s++) {
+      const tt = T.weld[0] + (T.weld[1] - T.weld[0]) * s / 12, p = rayAt(j, weldR(tt));
+      if (Math.abs(p.x) > HX || Math.abs(p.y) > HY) continue;
+      const [x, y] = rot(p.x - C.x, p.y - C.y); burst(tt, new THREE.Vector3(x, y, 0.01), 2, { upMin: .4, vMin: .3, vMax: 1.1, lMin: .12, lMax: .28, sMin: .01, sMax: .02, jit: .01 });
+    }
+  }
+  spSize.fill(0); spHue.fill(0);
+  sparks.forEach((s, i) => { spSize[i] = s.size; spHue[i] = s.hue; });
+  spGeo.attributes.aSize.needsUpdate = spGeo.attributes.aHue.needsUpdate = true;
+  // colours that depend on the outcome: cold iron and red cracks when the notes did not go
+  CRACK_ACC.copy(cold ? BAD : ACC); CRACK_HOT.copy(cold ? BADHOT : HOT);
+  if (cold) { SP_WHITE.set(0xdddddd); SP_HOT.set(0xaaaaaa); SP_ACC.copy(BAD).lerp(new THREE.Color(0x888888), .6); SP_EMBER.set(0x333333); }
+  else { SP_WHITE.copy(WHITE); SP_HOT.copy(HOT); SP_ACC.copy(ACC); SP_EMBER.copy(EMBER); }
+  ironMat.color.copy(cold ? steelDark.color.clone().lerp(BAD, .25) : ACC.clone().lerp(WHITE, .35));
+  ironCoreMat.color.copy(cold ? steelDark.color : WHITE); anvilCrackMat.color.copy(cold ? BADHOT : HOT);
+  buildBeats(); setCard();
+}
 function sparkAt(s, t, out) {
-  let tau = t - s.t0; if (tau < 0 || tau > s.life) return false;
+  const tau = t - s.t0; if (tau < 0 || tau > s.life) return false;
   let x = s.x + s.vx * tau, y = s.y + s.vy * tau, z = s.z + s.vz * tau - .5 * s.g * tau * tau;
-  if (z < 0 && s.bounce) { // one bounce off the glass, if the glass is still there when it lands
+  if (z < 0 && s.bounce) {
     const th = (s.vz + Math.sqrt(s.vz * s.vz + 2 * s.g * s.z)) / s.g;
-    if (s.t0 + th < SMASH) { const t2 = tau - th, vz = (s.g * th - s.vz) * .35; x = s.x + s.vx * th + s.vx * .5 * t2; y = s.y + s.vy * th + s.vy * .5 * t2; z = Math.max(0, vz * t2 - .5 * s.g * t2 * t2); }
+    if (s.t0 + th < T.smash) { const t2 = tau - th, vz = (s.g * th - s.vz) * .35; x = s.x + s.vx * th + s.vx * .5 * t2; y = s.y + s.vy * th + s.vy * .5 * t2; z = Math.max(0, vz * t2 - .5 * s.g * t2 * t2); }
   }
   out[0] = x; out[1] = y; out[2] = z; return true;
 }
@@ -489,235 +554,247 @@ function sparkAt(s, t, out) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Beats as functions of t
 // ─────────────────────────────────────────────────────────────────────────────
-const TILT = 56 * Math.PI / 180;
+const TILT = () => CFG.tilt * Math.PI / 180;
 function tiltAt(t) {
-  if (t >= T.untilt[0]) return TILT * (1 - eOutBack(seg(t, T.untilt[0], T.untilt[1]), 1.1));
-  let a = TILT * eOutBack(seg(t, T.tilt[0], T.tilt[1]), 0.9);
-  a += 0.035 * imp(t, T.lands[0], 12) * Math.cos((t - T.lands[0]) * 42);
-  return a;
+  if (t >= T.untilt[0]) return TILT() * (1 - eOutBack(seg(t, T.untilt[0], T.untilt[1]), 1.1));
+  return TILT() * eOutBack(seg(t, T.tilt[0], T.tilt[1]), 0.9) + 0.035 * imp(t, T.lands[0], 12) * Math.cos((t - T.lands[0]) * 42) * (CFG.tilt > 0 ? 1 : 0);
 }
-const HITS = [[0, .007, 26, 260], [T.lands[0], .075, 9, 58], [T.lands[1], .03, 12, 64], [T.lands[2], .018, 14, 66], [T.lands[3], .01, 16, 70],
-  [T.strikes[0], .05, 10, 62], [T.strikes[1], .07, 9, 56], [SMASH, .12, 6.5, 46], [T.untilt[1] - .04, .014, 18, 70]];
+function hits() {
+  const h = [[0, .007, 26, 260]];
+  [.075, .03, .018, .01].slice(0, T.lands.length).forEach((a, i) => h.push([T.lands[i], a, 9 + 2 * i, 58 + 4 * i]));
+  T.strikes.forEach((ts, i) => h.push([ts, T.failed ? .035 : i === T.strikes.length - 1 ? .12 : .05 + .02 * i / Math.max(1, T.strikes.length - 2), i === T.strikes.length - 1 ? 6.5 : 10, 46 + 10 * i]));
+  h.push([T.untilt[1] - .04, .014, 18, 70]);
+  return h;
+}
+let HITS = [], FLASHES = [];
 function shakeAt(t) {
   let x = 0, y = 0, r = 0, z = 0;
-  for (const [t0, a, k, w] of HITS) { if (t < t0) continue; const e = Math.exp(-(t - t0) * k) * a, p = (t - t0) * w;
+  for (const [t0, a0, k, w] of HITS) { if (t < t0) continue; const a = a0 * CFG.shake, e = Math.exp(-(t - t0) * k) * a, p = (t - t0) * w;
     x += e * Math.sin(p + t0 * 7); y += e * 1.2 * Math.sin(p * 1.37 + t0 * 3); r += e * .22 * Math.sin(p * .8 + 1); z -= a * 1.4 * Math.exp(-(t - t0) * 22); }
   return { x, y, z, r };
 }
 function anvilH(t) {
-  const [l1, l2, l3, l4] = T.lands;
+  const L = T.lands;
   if (t < T.fall) return 99;
-  if (t < l1) { const u = (t - T.fall) / (l1 - T.fall); return 3.4 * (1 - u * u); }
+  if (t < L[0]) { const u = (t - T.fall) / (L[0] - T.fall); return 3.4 * (1 - u * u); }
   const hop = (a, b, pk) => { const s = (t - a) / (b - a); return 4 * pk * s * (1 - s); };
-  if (t < l2) return hop(l1, l2, .07); if (t < l3) return hop(l2, l3, .03); if (t < l4) return hop(l3, l4, .012);
+  for (let i = 0; i < L.length - 1; i++) if (t < L[i + 1]) return hop(L[i], L[i + 1], [.07, .03, .012][i]);
   return 0;
 }
 function hammerA(t) {
-  let a = A_RAISED;
-  for (const ts of T.strikes) {
-    if (t >= ts - .16 && t < ts) return A_RAISED + (A_STRIKE - A_RAISED) * eInC(seg(t, ts - .16, ts));
+  const S = T.strikes, sw = T.swing, last = S.length - 1;
+  for (let i = 0; i <= last; i++) {
+    const ts = S[i], final = i === last && !T.failed;
+    if (t >= ts - sw && t < ts) return A_RAISED + (A_STRIKE - A_RAISED) * eInC(seg(t, ts - sw, ts));
     if (t >= ts && t < ts + .07) return A_STRIKE - .32 * eOutC(seg(t, ts, ts + .07));
-    if (t >= ts + .07 && t < ts + .2 && ts !== SMASH) return (A_STRIKE - .32) + (A_RAISED - A_STRIKE + .32) * eInOutC(seg(t, ts + .07, ts + .2));
-    if (ts === SMASH && t >= ts + .07) return A_STRIKE - .32 - 1.2 * eInC(seg(t, ts + .07, ts + .35));
+    if (!final && t >= ts + .07 && t < ts + .2) return (A_STRIKE - .32) + (A_RAISED - A_STRIKE + .32) * eInOutC(seg(t, ts + .07, ts + .2));
+    if (final && t >= ts + .07) return A_STRIKE - .32 - 1.2 * eInC(seg(t, ts + .07, ts + .35));
   }
-  return a;
-}
-const v3 = new THREE.Vector3(), e3 = new THREE.Euler(), sp3 = [0, 0, 0];
-function shardPose(s, t, pos, rot) {
-  pos.set(0, 0, 0); rot.set(0, 0, 0);
-  if (s.chip !== undefined && t >= s.chip) {
-    const tau = t - s.chip;
-    pos.set(s.dir.x * .3 * tau, s.dir.y * .3 * tau, .35 * tau - 4.5 * tau * tau);
-    rot.set(s.spin.x * .7 * tau, s.spin.y * .7 * tau, s.spin.z * .5 * tau);
-    return;
-  }
-  if (t >= T.strikes[1]) { const e = eOutC(seg(t, T.strikes[1], T.strikes[1] + .09)); pos.set(s.dir.x * s.gap * e, s.dir.y * s.gap * e, s.sink * e); rot.set(s.wob.x * e, s.wob.y * e, s.wob.z * e); }
-  const tau = t - SMASH - s.delay;
-  if (tau > 0) { pos.x += s.v.x * tau; pos.y += s.v.y * tau + 1.6 * tau * tau; pos.z += s.v.z * tau - 3.6 * tau * tau; rot.x += s.spin.x * tau; rot.y += s.spin.y * tau; rot.z += s.spin.z * tau; }
+  return A_RAISED;
 }
 const posA = new THREE.Vector3(), rotA = new THREE.Vector3();
+function shardPose(s, t, pos, rot) {
+  pos.set(0, 0, 0); rot.set(0, 0, 0);
+  if (s.chip !== undefined && t >= s.chip) { const tau = t - s.chip; pos.set(s.dir.x * .3 * tau, s.dir.y * .3 * tau, .35 * tau - 4.5 * tau * tau); rot.set(s.spin.x * .7 * tau, s.spin.y * .7 * tau, s.spin.z * .5 * tau); return; }
+  if (T.strikes.length > 1 && t >= T.s2) { const e = eOutC(seg(t, T.s2, T.s2 + .09)); pos.set(s.dir.x * s.gap * e, s.dir.y * s.gap * e, s.sink * e); rot.set(s.wob.x * e, s.wob.y * e, s.wob.z * e); }
+  const tau = t - T.smash - s.delay;
+  if (tau > 0) { pos.x += s.v.x * tau; pos.y += s.v.y * tau + 1.6 * tau * tau; pos.z += s.v.z * tau - 3.6 * tau * tau; rot.x += s.spin.x * tau; rot.y += s.spin.y * tau; rot.z += s.spin.z * tau; }
+}
 function placeShard(s, t) {
-  const m = s.mesh, u = s.uniforms || (s.uniforms = m.material.uniforms);
-  let glow = 0, side = 0;
+  const m = s.mesh, u = s.uniforms; let glow = 0, side = 0;
   if (t >= s.ts) {
     shardPose(s, s.ts, posA, rotA);
-    const u1 = seg(t, s.ts, s.ta), e = eOutBack(u1, 1.4), er = eOutC(u1);
-    const swirl = .35 * Math.sin(Math.PI * u1) * (1 - u1);
+    const u1 = seg(t, s.ts, s.ta), e = eOutBack(u1, 1.4), er = eOutC(u1), swirl = .35 * Math.sin(Math.PI * u1) * (1 - u1);
     m.position.set(s.c.x + posA.x * (1 - e) - s.dir.y * swirl, s.c.y + posA.y * (1 - e) + s.dir.x * swirl, posA.z * (1 - e));
     m.rotation.set(rotA.x * (1 - er), rotA.y * (1 - er), rotA.z * (1 - er));
     glow = t < s.ta ? .8 : .8 + 1.2 * Math.exp(-(t - s.ta) * 9) - .8 * seg(t, s.ta, s.ta + .25);
-    side = t < s.ta ? 1 : Math.exp(-(t - s.ta) * 10);
-    m.visible = true;
+    side = t < s.ta ? 1 : Math.exp(-(t - s.ta) * 10); m.visible = true;
   } else {
     shardPose(s, t, posA, rotA);
-    m.position.set(s.c.x + posA.x, s.c.y + posA.y, posA.z);
-    m.rotation.set(rotA.x, rotA.y, rotA.z);
-    const broke = s.chip !== undefined ? s.chip : T.strikes[1];
-    if (t >= broke) { side = 1; glow = t >= SMASH ? .7 + .9 * imp(t, SMASH, 5) : .45; }
+    m.position.set(s.c.x + posA.x, s.c.y + posA.y, posA.z); m.rotation.set(rotA.x, rotA.y, rotA.z);
+    const broke = s.chip !== undefined ? s.chip : T.strikes.length > 1 ? T.s2 : T.smash;
+    if (t >= broke) { side = 1; glow = t >= T.smash ? .7 + .9 * imp(t, T.smash, 5) : .45; }
     m.visible = posA.z > -6;
   }
   u.uGlow.value = Math.max(0, glow); u.uSide.value = side;
 }
 
-const flashEl = document.getElementById("flash"), wordEl = document.getElementById("word");
-const FLASHES = [[0, .3, 16], [T.lands[0], .32, 10], [T.lands[1], .1, 14], [T.strikes[0], .7, 9], [T.strikes[1], .82, 8], [SMASH, 1.05, 5.5], [T.untilt[1] - .04, .12, 12]];
+const flashEl = document.getElementById("flash"), wordEl = document.getElementById("word"), cardEl = document.getElementById("card");
 const scr = new THREE.Vector3();
-const fx = { a: 0, x: 50, y: 50, white: 0, word: 0, scale: 1, ls: .32, calm: false }; // what the overlays show, for the recorder
+const fx = { a: 0, x: 50, y: 50, white: 0, word: 0, scale: 1, ls: .32, calm: false, card: 0 };
 function placeFlash(t, center) {
-  let a = 0, white = 0;
-  for (const [t0, k, d] of FLASHES) a += k * imp(t, t0, d);
-  white = SMASH <= t ? Math.exp(-(t - SMASH) * 14) : 0;
+  let a = 0; for (const [t0, k, d] of FLASHES) a += k * CFG.flash * imp(t, t0, d);
+  const white = t >= T.smash ? Math.exp(-(t - T.smash) * 14) * Math.min(1, CFG.flash) : 0;
   a = clamp(a);
   const x = (center.x * .5 + .5) * 100, y = (-center.y * .5 + .5) * 100;
   Object.assign(fx, { a, x, y, white, calm: false });
   if (a < .003) { flashEl.style.opacity = 0; return; }
   flashEl.style.opacity = a.toFixed(3);
-  flashEl.style.background = `radial-gradient(circle at ${x}% ${y}%, rgba(255,246,228,1) 0, rgba(255,210,122,.85) 14%, rgba(192,138,62,.45) 38%, rgba(192,138,62,0) 72%), rgba(255,240,215,${(white * .9).toFixed(3)})`;
+  flashEl.style.background = `radial-gradient(circle at ${x}% ${y}%, ${rgba(WHITE, 1)} 0, ${rgba(HOT, .85)} 14%, ${rgba(ACC, .45)} 38%, ${rgba(ACC, 0)} 72%), ${rgba(WHITE, (white * .9).toFixed(3))}`;
 }
 function placeWord(t) {
-  const o = seg(t, T.word[0], T.word[0] + .12) * (1 - seg(t, T.word[1] - .14, T.word[1]));
+  const o = CFG.words ? seg(t, T.word[0], T.word[0] + .12) * (1 - seg(t, T.word[1] - .14, T.word[1])) : 0;
   wordEl.style.opacity = o.toFixed(3); fx.word = o;
-  if (o > 0) { const u = seg(t, T.word[0], T.word[0] + .35); fx.scale = 1.18 - .18 * eOutC(u); fx.ls = .6 - .28 * eOutC(u); wordEl.style.transform = `scale(${(1.18 - .18 * eOutC(u)).toFixed(4)})`; wordEl.firstElementChild.style.letterSpacing = `${(.6 - .28 * eOutC(u)).toFixed(3)}em`; }
+  if (o > 0) { const u = seg(t, T.word[0], T.word[0] + .35); fx.scale = 1.18 - .18 * eOutC(u); fx.ls = .6 - .28 * eOutC(u); wordEl.style.transform = `scale(${fx.scale.toFixed(4)})`; wordEl.firstElementChild.style.letterSpacing = `${fx.ls.toFixed(3)}em`; }
+}
+// the card's words, as Sent.qml says them today
+const NEWS = { who: "Claude", n: 3, title: "Where the shed goes" };
+function setCard() {
+  const notes = `${NEWS.n} notes`;
+  const [word, line, bad] = OUTCOME === "failed" ? ["NOT DELIVERED", "Your notes are on the clipboard, ready to paste. Claude isn't listening", true]
+    : OUTCOME === "waiting" && CFG.on ? ["IN THE FIRE", `${notes} queued for ${NEWS.who}. They go in as soon as it stops for breath`, false]
+    : ["STRUCK", `${notes} handed to ${NEWS.who}`, false];
+  cardEl.querySelector("h3").textContent = word; cardEl.querySelector(".line").textContent = line; cardEl.classList.toggle("bad", bad);
+  cardEl.querySelector(".pill.strong").style.display = bad ? "none" : "";
+  wordEl.lastElementChild.textContent = `${notes} handed to ${NEWS.who}`;
+}
+function placeCard(t) {
+  const o = seg(t, T.card[0], T.card[0] + .12) * (1 - seg(t, T.card[1] - .1, T.card[1]));
+  cardEl.style.opacity = o.toFixed(3); fx.card = o;
+  cardEl.style.transform = `translateX(-50%) scale(${(.92 + .08 * eOutBack(seg(t, T.card[0], T.card[0] + .26))).toFixed(4)})`;
 }
 
 let REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches || Q.get("reduced") === "1";
-const END = () => REDUCED ? REDUCED_END : T.end;
+const REDUCED_END = 0.5;
+const END = () => !CFG.on ? 0 : REDUCED ? REDUCED_END : T.end;
 
-function drawReduced(t) {
+function drawStill(t, map) { // the window as itself: the start, the end, the card-only setting and reduced motion
   for (const s of shards) s.mesh.visible = false;
-  cracks.visible = workG.visible = weldHeads.visible = false; whole.visible = true;
-  wholeMat.uniforms.map.value = t < 0.1 ? shared.mapA.value : shared.mapB.value;
+  cracks.visible = workG.visible = weldHeads.visible = false; whole.visible = true; wholeMat.uniforms.map.value = map;
   tiltG.rotation.x = 0; camera.position.set(0, 0, D); camera.rotation.set(0, 0, 0);
+}
+function drawReduced(t) {
+  drawStill(t, t < 0.1 || OUTCOME === "failed" ? shared.mapA.value : shared.mapB.value);
   const a = .55 * (t < .06 ? t / .06 : Math.exp(-(t - .06) * 7));
   flashEl.style.opacity = t >= REDUCED_END ? 0 : a.toFixed(3);
+  flashEl.style.background = `radial-gradient(circle at 88% 5%, ${rgba(WHITE, 1)}, ${rgba(ACC, .6)} 30%, ${rgba(ACC, .15)} 80%)`;
   Object.assign(fx, { a: t >= REDUCED_END ? 0 : a, x: 88, y: 5, white: 0, word: 0, calm: true });
-  flashEl.style.background = "radial-gradient(circle at 88% 5%, rgba(255,246,228,1), rgba(192,138,62,.6) 30%, rgba(192,138,62,.15) 80%)";
   wordEl.style.opacity = 0;
+  const showCard = OUTCOME === "failed" && t >= .15; cardEl.style.opacity = showCard ? 1 : 0; fx.card = showCard ? 1 : 0;
 }
+function drawOff() { drawStill(0, OUTCOME === "failed" ? shared.mapA.value : shared.mapB.value); flashEl.style.opacity = 0; wordEl.style.opacity = 0; fx.a = fx.word = 0; placeCard(1); }
 
-const stats = { frames: 0, ms: [], js: [], gl: [] };
-function draw(t) {
-  const t0 = performance.now();
-  if (REDUCED) drawReduced(t); else drawFull(t);
-  const t1 = performance.now();
-  renderer.render(scene, camera);
-  if (PERF) { const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); } // wait for the GPU to finish
-  const t2 = performance.now();
-  stats.ms.push(t2 - t0); stats.js.push(t1 - t0); stats.gl.push(t2 - t1); stats.frames++;
-}
 function drawFull(t) {
   const end = t >= T.end;
   whole.visible = end || t <= 0;
-  wholeMat.uniforms.map.value = t <= 0 ? shared.mapA.value : shared.mapB.value;
-  for (const s of shards) { if (whole.visible) { s.mesh.visible = false; continue; } placeShard(s, t); }
-  shared.uTime.value = t; shared.uMix.value = t >= T.back[0] - .05 ? 1 : 0;
-  shared.uDim.value = 1 - .18 * (tiltAt(t) / TILT);
-  tiltG.rotation.x = -tiltAt(t);
-  const sh = shakeAt(t), lean = clamp(tiltAt(t) / TILT, -.2, 1.2); // the camera leans over the bench as the pane lies down
+  const mapEnd = T.failed ? shared.mapA.value : shared.mapB.value;
+  if (whole.visible) { for (const s of shards) s.mesh.visible = false; wholeMat.uniforms.map.value = t <= 0 ? shared.mapA.value : mapEnd; }
+  else for (const s of shards) placeShard(s, t);
+  shared.uTime.value = t; shared.uMix.value = !T.failed && t >= T.back[0] - .05 ? 1 : 0;
+  const tilt = tiltAt(t);
+  shared.uDim.value = 1 - .18 * (TILT() > 0 ? tilt / TILT() : 0);
+  tiltG.rotation.x = -tilt;
+  const sh = shakeAt(t), lean = TILT() > 0 ? clamp(tilt / TILT(), -.2, 1.2) * (CFG.tilt / 56) : 0;
   camera.position.set(sh.x, sh.y - .12 * lean, D + sh.z - .5 * lean); camera.rotation.set(0, 0, sh.r);
 
-  // cracks: growing until the smash, gone while the glass flies, seams when it is home
   crackMat.uniforms.uTime.value = t;
-  crackMat.uniforms.uBreak.value = t < SMASH ? 1 : 1 - seg(t, SMASH, SMASH + .05);
-  crackMat.uniforms.uWeld.value = t >= T.back[0] ? 1 - seg(t, T.end - .2, T.end) : 0;
-  crackMat.uniforms.uWeldR.value = weldR(t);
-  crackMat.uniforms.uW.value = .022 + .012 * imp(t, T.strikes[1], 4) + .02 * imp(t, T.strikes[0], 6);
-  cracks.visible = !end && (t < SMASH + .06 || t >= T.back[0]);
+  crackMat.uniforms.uBreak.value = T.failed ? 1 - seg(t, T.lift, T.lift + .35) : t < T.smash ? 1 : 1 - seg(t, T.smash, T.smash + .05);
+  crackMat.uniforms.uWeld.value = !T.failed && t >= T.back[0] ? 1 - seg(t, T.end - .2, T.end) : 0;
+  crackMat.uniforms.uWeldR.value = T.failed ? 0 : weldR(t);
+  crackMat.uniforms.uW.value = .022 + .012 * (T.strikes.length > 1 ? imp(t, T.s2, 4) : 0) + .02 * imp(t, T.s1, 6);
+  cracks.visible = !end && (t < T.smash + .06 || t >= T.back[0]);
 
-  // anvil
-  workG.visible = t < SMASH + 1.0;
-  const h = anvilH(t);
-  anvilG.visible = h < 50 && t < SMASH + 1.0;
-  const hh = Math.min(h, 50), up = hh * Math.cos(TILT) / Math.sin(TILT); // world-vertical, read in the tilted pane
-  anvilG.position.set(-up * Math.sin(0.32), up * Math.cos(0.32), hh); anvilG.rotation.set(0, 0, 0);
+  // anvil, and in a dud everything lifts away again
+  const lift = T.failed ? 4 * eInC(seg(t, T.lift, T.lift + .45)) : 0;
+  workG.visible = t < T.smash + 1.0;
+  const h = anvilH(t) + lift, ft = t - T.smash;
+  anvilG.visible = h < 50 && ft < 1.0;
+  const hh = Math.min(h, 50), up = TILT() > 0.05 ? hh * Math.cos(TILT()) / Math.sin(TILT()) : 0;
+  anvilG.position.set(-up * Math.sin(-WORK_YAW), up * Math.cos(-WORK_YAW), hh); anvilG.rotation.set(0, 0, 0);
   if (t < T.lands[0]) anvilG.rotation.set(.18 * (1 - seg(t, T.fall, T.lands[0])), 0, .1 * (1 - seg(t, T.fall, T.lands[0])));
-  else if (t < T.lands[3] + .1) anvilG.rotation.y = .045 * Math.sin((t - T.lands[0]) * 36) * Math.exp(-(t - T.lands[0]) * 5);
-  const ft = t - SMASH;
+  else if (t < T.lands[T.lands.length - 1] + .1) anvilG.rotation.y = .045 * Math.sin((t - T.lands[0]) * 36) * Math.exp(-(t - T.lands[0]) * 5);
   leftH.position.set(0, 0, 0); rightH.position.set(0, 0, 0); leftH.rotation.set(0, 0, 0); rightH.rotation.set(0, 0, 0);
-  if (t >= T.strikes[1]) { const e = eOutC(seg(t, T.strikes[1], T.strikes[1] + .08)) * .008; leftH.position.x = -e; rightH.position.x = e; }
+  if (T.strikes.length > 1 && t >= T.s2) { const e = eOutC(seg(t, T.s2, T.s2 + .08)) * .008; leftH.position.x = -e; rightH.position.x = e; }
   if (ft > 0) {
-    const fall = 6 * ft * ft + .4 * ft; // along the pane's own back and down: away into the wallpaper
-    anvilG.position.x += -fall * Math.sin(0.32); anvilG.position.y += fall * Math.cos(0.32); anvilG.position.z = -fall;
+    const fall = 6 * ft * ft + .4 * ft;
+    anvilG.position.x += -fall * Math.sin(-WORK_YAW); anvilG.position.y += fall * Math.cos(-WORK_YAW); anvilG.position.z = -fall;
     leftH.position.x -= .35 * ft; rightH.position.x += .35 * ft; leftH.rotation.z = .9 * ft; rightH.rotation.z = -1.1 * ft; leftH.rotation.y = .5 * ft;
   }
-  anvilCrackMat.opacity = t < T.strikes[0] ? 0 : clamp(.9 + .8 * imp(t, T.strikes[0], 6) + .8 * imp(t, T.strikes[1], 6) - (ft > .4 ? (ft - .4) * 2 : 0));
-  anvilCrack.geometry.setDrawRange(0, t < T.strikes[0] ? 0 : t < T.strikes[1] ? 6 + 6 * Math.round(3 * seg(t, T.strikes[0], T.strikes[0] + .06)) : 6 + 6 * Math.round((CUT.length - 1) * seg(t, T.strikes[1], T.strikes[1] + .06)));
-  shadow.visible = h < 50 && ft < 0;
-  shadow.material.opacity = clamp(1 - h / 2.2) * .9;
-  shadow.scale.setScalar(1 + Math.min(h, 3) * .4);
+  const crackOn = T.failed ? t >= T.s1 : t >= T.s1;
+  anvilCrackMat.opacity = !crackOn ? 0 : clamp(.9 + .8 * imp(t, T.s1, 6) + (T.strikes.length > 1 ? .8 * imp(t, T.s2, 6) : 0) - (ft > .4 ? (ft - .4) * 2 : 0) - (T.failed ? seg(t, T.lift, T.lift + .3) : 0));
+  const segs = CUT.length - 1, part = T.strikes.length > 1 && t >= T.s2 ? segs * seg(t, T.s2, T.s2 + .06) : (T.failed ? 1 : 3) * seg(t, T.s1, T.s1 + .06);
+  anvilCrack.geometry.setDrawRange(0, !crackOn ? 0 : 6 + 6 * Math.round(Math.max(part, t >= T.smash ? segs : 0)));
+  shadow.visible = h < 50 && ft < 0; shadow.material.opacity = clamp(1 - h / 2.2) * .9; shadow.scale.setScalar(1 + Math.min(h, 3) * .4);
 
   // iron and tongs
   const ironIn = seg(t, T.iron[0], T.iron[1]);
-  ironG.visible = t >= T.iron[0] && t < SMASH + .5;
+  ironG.visible = t >= T.iron[0] && t < T.smash + .5;
   const settle = .025 * imp(t, T.iron[1], 14) * Math.sin((t - T.iron[1]) * 40);
-  const away = eInC(seg(t, SMASH + .02, SMASH + .3));
+  const away = eInC(seg(t, T.smash + .02, T.smash + .3));
   const jolt = T.strikes.reduce((j, ts) => j + .02 * imp(t, ts, 25), 0);
-  ironG.position.set(IRON_REST.x - 2.5 * (1 - eOutC(ironIn)) - 2.9 * away, IRON_REST.y - .5 * (1 - eOutC(ironIn)) - .3 * away, IRON_REST.z + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) - jolt + 2.4 * away);
+  ironG.position.set(IRON_REST.x - 2.5 * (1 - eOutC(ironIn)) - 2.9 * away, IRON_REST.y - .5 * (1 - eOutC(ironIn)) - .3 * away, IRON_REST.z + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) - jolt + 2.4 * away + lift);
   ironG.rotation.set(0, .5 * (1 - eOutC(ironIn)) - .6 * away, 0);
-  const flat = 1 - .14 * seg(t, T.strikes[0], T.strikes[0] + .03) - .12 * seg(t, T.strikes[1], T.strikes[1] + .03);
+  const blows = T.failed ? 0 : T.strikes.length - 1;
+  const flat = 1 - T.strikes.slice(0, blows).reduce((f, ts) => f + .26 / Math.max(1, blows) * seg(t, ts, ts + .03), 0);
   ironBar.scale.set(1 + (1 - flat) * .5, 1 + (1 - flat) * .3, flat); ironCore.scale.copy(ironBar.scale);
-  const heat = 1 + T.strikes.reduce((j, ts) => j + 1.2 * imp(t, ts, 8), 0);
-  ironGlow.material.opacity = clamp(.55 * heat, 0, 1); ironGlow.scale.set(.9 * heat, .65 * heat, 1);
-  ironLight.intensity = ironG.visible ? 2.2 * heat : 0;
-  scene.updateMatrixWorld(true); ironG.getWorldPosition(ironLight.position); ironLight.position.y += .1;
-  for (let i = 0; i < trail.length; i++) { // the iron's own streak, when it is moving fast
-    const tt = t - (i + 1) * .014, aw = eInC(seg(tt, SMASH + .02, SMASH + .3)), ii = seg(tt, T.iron[0], T.iron[1]);
-    const moving = (t > SMASH + .02 && t < SMASH + .55) ? 1 : (t > T.iron[0] && t < T.iron[1] + .05) ? .5 : 0;
+  const hold = T.hold[1] > T.hold[0] && t >= T.hold[0] && t < T.hold[1] ? .25 * Math.sin((t - T.hold[0]) * 9) : 0; // the iron breathes while the notes wait
+  const heat = T.failed ? 0 : 1 + hold + T.strikes.reduce((j, ts) => j + 1.2 * imp(t, ts, 8), 0);
+  ironGlow.material.opacity = clamp(.55 * heat, 0, 1); ironGlow.scale.set(.9 * heat, .65 * heat, 1); ironGlow.visible = heat > 0;
+  scene.updateMatrixWorld(true);
+  ironLight.intensity = ironG.visible ? 2.2 * heat : 0; ironG.getWorldPosition(ironLight.position); ironLight.position.y += .1;
+  for (let i = 0; i < trail.length; i++) {
+    const tt = t - (i + 1) * .014, aw = eInC(seg(tt, T.smash + .02, T.smash + .3)), ii = seg(tt, T.iron[0], T.iron[1]);
+    const moving = T.failed ? 0 : (t > T.smash + .02 && t < T.smash + .55) ? 1 : (t > T.iron[0] && t < T.iron[1] + .05) ? .5 : 0;
     trail[i].visible = moving > 0;
     trail[i].position.set(IRON_REST.x - 2.5 * (1 - eOutC(ii)) - 2.9 * aw, IRON_REST.y - .5 * (1 - eOutC(ii)) - .3 * aw, IRON_REST.z + 1.5 * (1 - eOutC(ii)) + 2.4 * aw);
     trail[i].material.opacity = moving * .7 * (1 - i / trail.length);
   }
 
   // hammer
-  hammerG.visible = t >= T.hammer[0] && t < SMASH + .4;
-  const hin = 1 - eOutC(seg(t, T.hammer[0], T.hammer[1])), hout = eInC(seg(t, SMASH + .1, SMASH + .38));
-  hammerG.position.set(PIVOT.x + 2.2 * hin + 1.2 * hout, PIVOT.y - .3 * hin, PIVOT.z + 1.2 * hin + 1.6 * hout);
+  hammerG.visible = t >= T.hammer[0] && t < Math.min(T.smash + .4, T.failed ? T.lift + .6 : Infinity);
+  const hin = 1 - eOutC(seg(t, T.hammer[0], T.hammer[1])), hout = eInC(seg(t, T.smash + .1, T.smash + .38));
+  hammerG.position.set(PIVOT.x + 2.2 * hin + 1.2 * hout, PIVOT.y - .3 * hin, PIVOT.z + 1.2 * hin + 1.6 * hout + lift);
   hammerG.rotation.set(0, -hammerA(t), 0);
 
   // sparks
   let n = 0;
-  for (let i = 0; i < NSP; i++) {
+  for (let i = 0; i < sparks.length; i++) {
     const s = sparks[i];
-    if (sparkAt(s, t, sp3)) {
-      spPos[i * 3] = sp3[0]; spPos[i * 3 + 1] = sp3[1]; spPos[i * 3 + 2] = sp3[2]; const life = (t - s.t0) / s.life; spLife[i] = life;
+    if (sparkAt(s, t, posA.toArray(spPos, i * 3) && spPos.subarray(i * 3, i * 3 + 3))) {
+      spLife[i] = (t - s.t0) / s.life;
       sparkAt(s, Math.max(s.t0, t - .05), tlPos.subarray(i * 6 + 3, i * 6 + 6));
-      tlPos[i * 6] = sp3[0]; tlPos[i * 6 + 1] = sp3[1]; tlPos[i * 6 + 2] = sp3[2];
-      const a = (1 - life) * .9;
-      tlCol.set([1, .85, .6, a, .75, .45, .15, 0], i * 8);
-      n++;
+      tlPos[i * 6] = spPos[i * 3]; tlPos[i * 6 + 1] = spPos[i * 3 + 1]; tlPos[i * 6 + 2] = spPos[i * 3 + 2];
+      const a = (1 - spLife[i]) * .9, w = SP_WHITE, hc = SP_ACC;
+      tlCol.set([w.r, w.g, w.b, a, hc.r, hc.g, hc.b, 0], i * 8); n++;
     } else { spLife[i] = -1; tlCol[i * 8 + 3] = 0; tlCol[i * 8 + 7] = 0; }
   }
+  for (let i = sparks.length; i < MAXSP && spLife[i] !== -1; i++) { spLife[i] = -1; tlCol[i * 8 + 3] = 0; }
   spGeo.attributes.position.needsUpdate = spGeo.attributes.aLife.needsUpdate = true;
   tlGeo.attributes.position.needsUpdate = tlGeo.attributes.color.needsUpdate = true;
   spPoints.visible = tails.visible = n > 0;
   workG.visible = workG.visible || n > 0;
 
-  // weld heads
-  const wOn = t >= T.weld[0] && t <= T.weld[1] + .04, wr = weldR(t);
+  const wOn = !T.failed && t >= T.weld[0] && t <= T.weld[1] + .04, wr = weldR(t);
   weldHeads.visible = wOn;
-  if (wOn) for (let j = 0; j < NRAY; j++) { const p = rayAt(j, wr); const inside = Math.abs(p.x) < HX && Math.abs(p.y) < HY;
+  if (wOn) for (let j = 0; j < NRAY; j++) { const p = rayAt(j, wr), inside = Math.abs(p.x) < HX && Math.abs(p.y) < HY;
     wdPos[j * 3] = p.x; wdPos[j * 3 + 1] = p.y; wdPos[j * 3 + 2] = .01; wdLife[j] = inside ? .05 + .1 * Math.abs(Math.sin(t * 90 + j)) : -1; }
   wdGeo.attributes.position.needsUpdate = wdGeo.attributes.aLife.needsUpdate = true;
 
-  // flash, centred on the iron (or the send button before the anvil arrives)
-  workG.updateMatrixWorld(true);
   if (t < T.lands[0] - .02) { scr.set(BUTTON_UV[0] * PW - HX, BUTTON_UV[1] * PH - HY, 0); paneG.localToWorld(scr); }
   else { scr.copy(IRON_REST); workG.localToWorld(scr); }
   camera.updateMatrixWorld(); scr.project(camera);
-  placeFlash(t, scr);
-  placeWord(t);
+  placeFlash(t, scr); placeWord(t); placeCard(t);
 }
 
-// ── size ──
+const stats = { frames: 0, ms: [], js: [], gl: [] };
+function draw(t) {
+  const t0 = performance.now();
+  if (!CFG.on) drawOff(); else if (REDUCED) drawReduced(t); else drawFull(t);
+  const t1 = performance.now();
+  renderer.render(scene, camera);
+  if (PERF) { const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+  const t2 = performance.now();
+  stats.ms.push(t2 - t0); stats.js.push(t1 - t0); stats.gl.push(t2 - t1); stats.frames++;
+}
+
 function resize() {
   const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight, a = w / h;
   renderer.setSize(w, h, false);
   camera.aspect = a;
-  const visH = a >= IMG_AR ? PW / a : PH;   // cover: the pane always fills the frame
-  D = (visH / 2) / Math.tan(FOV * Math.PI / 360);
+  D = ((a >= IMG_AR ? PW / a : PH) / 2) / Math.tan(FOV * Math.PI / 360);
   camera.updateProjectionMatrix();
   const hv = 2 * (D - WALL_Z) * Math.tan(FOV * Math.PI / 360) * 1.3, wv = hv * a;
-  const wa = 1.6; let ww = wv, wh = wv / wa; if (wh < hv) { wh = hv; ww = hv * wa; }
+  let ww = wv, wh = wv / 1.6; if (wh < hv) { wh = hv; ww = hv * 1.6; }
   wall.scale.set(ww, wh, 1);
   spMat.uniforms.uScale.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(FOV * Math.PI / 360));
   if (ready) draw(t);
@@ -726,8 +803,16 @@ function resize() {
 // ── play, seek, skip ──
 let t = 0, playing = false, speed = 1, last = 0, ready = false;
 const scrub = document.getElementById("scrub"), when = document.getElementById("when");
-const BEATS = [[0, "press"], [T.fall, "the anvil drops"], [T.lands[0], "clunk ×4"], [T.iron[0], "tongs bring the iron"], [T.hammer[0], "the hammer"], [T.strikes[0] - .1, "STRIKE"], [T.strikes[1] - .1, "strike again"], [SMASH - .1, "SMASH"], [T.word[0], "away with the iron"], [T.back[0], "stitching back"], [T.weld[0], "the weld runs out"], [T.untilt[0], "the pane stands up"], [T.end - .02, "done"]];
-function beatName(t) { if (REDUCED) return "a flash"; let n = BEATS[0][1]; for (const [b, s] of BEATS) if (t >= b) n = s; return n; }
+let BEATS = [];
+function buildBeats() {
+  BEATS = [[0, "press"], [T.fall, "the anvil drops"], [T.lands[0], `clunk ×${T.lands.length}`], [T.iron[0], T.failed ? "cold iron" : "the iron"], [T.hammer[0], "the hammer"]];
+  if (T.hold[1] > T.hold[0]) BEATS.push([T.hold[0], "in the fire: waiting"]);
+  T.strikes.forEach((ts, i) => BEATS.push([ts - .1, T.failed ? "a dull blow" : i === T.strikes.length - 1 ? "SMASH" : i === 0 ? "STRIKE" : "strike again"]));
+  if (T.failed) BEATS.push([T.lift, "the tools lift away"], [T.card[0], "the card"]);
+  else BEATS.push([T.word[0], "away with the iron"], [T.back[0], "stitching back"], [T.weld[0], "the weld runs out"], [T.untilt[0], "the pane stands up"]);
+  BEATS.push([T.end - .02, "done"]);
+}
+function beatName(t) { if (!CFG.on) return "the card only"; if (REDUCED) return "a flash"; let n = BEATS[0][1]; for (const [b, s] of BEATS) if (t >= b) n = s; return n; }
 function show() { scrub.max = END(); scrub.value = t; when.textContent = `${t.toFixed(2)} s · ${beatName(t)}`; }
 function frame(now) {
   if (!playing) return;
@@ -743,64 +828,120 @@ const speedEl = document.getElementById("speed");
 speedEl.oninput = () => { speed = +speedEl.value; document.getElementById("speedv").textContent = `${speed}×`; };
 scrub.oninput = () => seek(+scrub.value);
 const calm = document.getElementById("calm"); calm.checked = REDUCED;
-calm.onchange = () => { REDUCED = calm.checked; for (const s of shards) s.mesh.visible = true; workG.visible = cracks.visible = true; play(0); };
-addEventListener("keydown", e => { if (e.target.closest && e.target.closest("#bar")) return; skip(); });
+calm.onchange = () => { REDUCED = calm.checked; play(0); };
+addEventListener("keydown", e => { if (e.target.closest && e.target.closest("#bar,#tune")) return; skip(); });
 stage.addEventListener("pointerdown", skip);
 addEventListener("resize", resize);
-addEventListener("message", e => { const m = e.data || {}; if (m.strike === "play") play(0); if (m.strike === "seek") seek(m.t); if (m.strike === "speed") { speed = m.speed; speedEl.value = speed; } });
+addEventListener("message", e => { const m = e.data || {}; if (m.strike === "play") play(0); if (m.strike === "seek") seek(m.t); });
 
-Promise.all([tex("media/pane-before.png"), tex("media/pane-after.png"), tex("media/wallpaper.jpg")]).then(([a, b, w]) => {
+// ── the tune panel ──
+const tune = document.getElementById("tune");
+document.getElementById("tuneb").onclick = () => tune.classList.toggle("open");
+const themeSel = document.getElementById("c-theme");
+for (const name of Object.keys(window.THEMES)) themeSel.add(new Option(name, name));
+const FMT = { swing: v => `${v.toFixed(2)} s`, gap: v => `${v.toFixed(2)} s`, gone: v => `${v.toFixed(2)} s`, rebuild: v => `${v.toFixed(2)} s`, pace: v => `${v.toFixed(2)}×`, tilt: v => `${v}°`, shake: v => `${v.toFixed(2)}×`, sparks: v => `${v.toFixed(2)}×`, flash: v => `${v.toFixed(2)}×` };
+function syncPanel() {
+  themeSel.value = THEME; document.getElementById("c-outcome").value = OUTCOME;
+  document.getElementById("c-on").checked = CFG.on; document.getElementById("c-words").checked = CFG.words;
+  for (const k of ["clunks", "strikes", "swing", "gap", "gone", "rebuild", "pace", "tilt", "shake", "sparks", "flash"]) {
+    const el = document.getElementById("c-" + k); el.value = CFG[k]; el.nextElementSibling.textContent = (FMT[k] || String)(CFG[k]);
+  }
+  document.getElementById("c-total").textContent = CFG.on ? `the strike runs ${T.end.toFixed(2)} s` : "no strike: the card at once";
+  const toml = Object.entries(CFG).map(([k, v]) => `${k} = ${typeof v === "boolean" ? v : +(+v).toFixed(3)}`).join("\n");
+  document.getElementById("c-toml").textContent = `[strike]\n${toml}`;
+  try { localStorage.setItem("strike-settings", JSON.stringify({ cfg: CFG, theme: THEME, outcome: OUTCOME })); } catch (e) { /* no storage: the panel still works for this visit */ }
+}
+let themeLoad = null;
+async function setTheme(name) {
+  THEME = name; const th = window.THEMES[name];
+  palette(th);
+  const [a, b, w] = await Promise.all([tex(`media/${name}/pane-before.png`), tex(`media/${name}/pane-after.png`), tex(`media/${name}/wallpaper.jpg`)]);
+  if (THEME !== name) return;
   for (const x of [a, b]) { x.minFilter = THREE.LinearMipmapLinearFilter; x.generateMipmaps = true; }
   w.colorSpace = THREE.SRGBColorSpace; wallMat.map = w; wallMat.needsUpdate = true;
   shared.mapA.value = a; shared.mapB.value = b; wholeMat.uniforms.map.value = a;
-  // the wallpaper's own darkest tones, for the anvil to fall away into
   const c = document.createElement("canvas"); c.width = c.height = 8; const x = c.getContext("2d"); x.drawImage(w.image, 0, 0, 8, 8);
   const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, bb = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bb += d[i + 2]; }
   scene.fog = new THREE.Fog(new THREE.Color(r / 64 / 255 * .7, g / 64 / 255 * .7, bb / 64 / 255 * .7), 5.5, 12);
-  ready = true; resize();
-  for (const w of [.5, 1.3, 1.7, 2.2, 3.0, 3.3]) draw(w); // compile every shader now, not on the beat it first shows
-  stats.ms.length = stats.js.length = stats.gl.length = 0; stats.frames = 0; seek(0);
-  window.STRIKE.ready = true;
-  if (!RECORD && !PERF && !Q.has("still")) setTimeout(() => play(0), 500);
-  if (Q.has("still")) seek(+Q.get("still"));
-});
+  applyTimeline();
+}
+function changed(replay = true) { applyTimeline(); syncPanel(); if (replay) play(0); else seek(Math.min(t, END())); }
+themeSel.onchange = async () => { await setTheme(themeSel.value); syncPanel(); play(0); };
+document.getElementById("c-outcome").onchange = e => { OUTCOME = e.target.value; changed(); };
+document.getElementById("c-on").onchange = e => { CFG.on = e.target.checked; changed(); };
+document.getElementById("c-words").onchange = e => { CFG.words = e.target.checked; changed(); };
+for (const k of ["clunks", "strikes", "swing", "gap", "gone", "rebuild", "pace", "tilt", "shake", "sparks", "flash"]) {
+  const el = document.getElementById("c-" + k);
+  el.oninput = () => { CFG[k] = +el.value; el.nextElementSibling.textContent = (FMT[k] || String)(CFG[k]); applyTimeline(); syncPanel(); seek(Math.min(t, END())); };
+  el.onchange = () => play(0);
+}
+document.getElementById("c-reset").onclick = () => { CFG = { ...DEFAULTS }; changed(); };
+
 // The recorder's frame: the 3D picture with the flash and the word drawn over it the way the page draws them.
 const film = document.createElement("canvas"), fg = film.getContext("2d"), layer = document.createElement("canvas"), lg = layer.getContext("2d");
 function capture(t) {
   seek(t);
-  const W = renderer.domElement.width, H = renderer.domElement.height;
+  const W = stage.clientWidth || innerWidth, H = stage.clientHeight || innerHeight;
   film.width = layer.width = W; film.height = layer.height = H;
-  fg.globalCompositeOperation = "source-over"; fg.globalAlpha = 1; fg.drawImage(renderer.domElement, 0, 0);
+  fg.globalCompositeOperation = "source-over"; fg.globalAlpha = 1; fg.imageSmoothingQuality = "high"; fg.drawImage(renderer.domElement, 0, 0, W, H);
   if (fx.a > .003) {
     const cx = fx.x / 100 * W, cy = fx.y / 100 * H, r = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy));
     lg.clearRect(0, 0, W, H);
-    if (fx.white > 0) { lg.fillStyle = `rgba(255,240,215,${fx.white * .9})`; lg.fillRect(0, 0, W, H); }
+    if (fx.white > 0) { lg.fillStyle = rgba(WHITE, fx.white * .9); lg.fillRect(0, 0, W, H); }
     const gr = lg.createRadialGradient(cx, cy, 0, cx, cy, r);
-    if (fx.calm) { gr.addColorStop(0, "rgba(255,246,228,1)"); gr.addColorStop(.3, "rgba(192,138,62,.6)"); gr.addColorStop(.8, "rgba(192,138,62,.15)"); gr.addColorStop(1, "rgba(192,138,62,.15)"); }
-    else { gr.addColorStop(0, "rgba(255,246,228,1)"); gr.addColorStop(.14, "rgba(255,210,122,.85)"); gr.addColorStop(.38, "rgba(192,138,62,.45)"); gr.addColorStop(.72, "rgba(192,138,62,0)"); }
+    if (fx.calm) { gr.addColorStop(0, rgba(WHITE, 1)); gr.addColorStop(.3, rgba(ACC, .6)); gr.addColorStop(.8, rgba(ACC, .15)); gr.addColorStop(1, rgba(ACC, .15)); }
+    else { gr.addColorStop(0, rgba(WHITE, 1)); gr.addColorStop(.14, rgba(HOT, .85)); gr.addColorStop(.38, rgba(ACC, .45)); gr.addColorStop(.72, rgba(ACC, 0)); }
     lg.fillStyle = gr; lg.fillRect(0, 0, W, H);
     fg.globalCompositeOperation = "screen"; fg.globalAlpha = fx.a; fg.drawImage(layer, 0, 0);
     fg.globalCompositeOperation = "source-over"; fg.globalAlpha = 1;
   }
   if (fx.word > .003) {
-    const vh = H / 100, font = getComputedStyle(wordEl).fontFamily, big = 6.2 * vh, small = 2.3 * vh;
-    const top = .41 * H, mid = top + (big * 1.2 + 1.4 * vh + small * 1.2) / 2;
+    const vh = H / 100, font = getComputedStyle(wordEl).fontFamily, big = 6.2 * vh, small = 2.3 * vh, top = .41 * H, mid = top + (big * 1.2 + 1.4 * vh + small * 1.2) / 2;
     fg.save(); fg.globalAlpha = fx.word;
     fg.translate(W / 2, mid); fg.scale(fx.scale, fx.scale); fg.translate(-W / 2, -mid);
     fg.save(); fg.translate(W / 2, mid); fg.scale(35 * vh, 15 * vh);
-    const pool = fg.createRadialGradient(0, 0, 0, 0, 0, 1); pool.addColorStop(0, "rgba(8,7,8,.78)"); pool.addColorStop(.55, "rgba(8,7,8,.45)"); pool.addColorStop(1, "rgba(8,7,8,0)");
+    const pool = fg.createRadialGradient(0, 0, 0, 0, 0, 1); pool.addColorStop(0, "rgba(0,0,0,.78)"); pool.addColorStop(.55, "rgba(0,0,0,.45)"); pool.addColorStop(1, "rgba(0,0,0,0)");
     fg.fillStyle = pool; fg.fillRect(-1, -1, 2, 2); fg.restore();
     fg.textAlign = "center"; fg.textBaseline = "middle";
-    fg.font = `700 ${big}px ${font}`; fg.letterSpacing = `${fx.ls * big}px`; fg.fillStyle = "#ffd98f";
-    for (const [b, c] of [[9 * vh, "rgba(192,138,62,.8)"], [4 * vh, "#c08a3e"], [1.2 * vh, "#c08a3e"]]) { fg.shadowBlur = b; fg.shadowColor = c; fg.fillText("STRUCK", W / 2 + fx.ls * big / 2, top + big * .6); }
-    fg.font = `400 ${small}px ${font}`; fg.letterSpacing = `${.08 * small}px`; fg.fillStyle = "#f0e8d4";
-    for (const [b, c] of [[2.4 * vh, "#000"], [1 * vh, "#000"]]) { fg.shadowBlur = b; fg.shadowColor = c; fg.fillText(wordEl.lastElementChild.textContent, W / 2, top + big * 1.2 + 1.4 * vh + small * .6); }
+    fg.font = `700 ${big}px ${font}`; fg.letterSpacing = `${fx.ls * big}px`; fg.fillStyle = css(WHITE);
+    for (const b of [9 * vh, 4 * vh, 1.2 * vh]) { fg.shadowBlur = b; fg.shadowColor = css(ACC); fg.fillText("STRUCK", W / 2 + fx.ls * big / 2, top + big * .6); }
+    fg.font = `400 ${small}px ${font}`; fg.letterSpacing = `${.08 * small}px`; fg.fillStyle = window.THEMES[THEME].foreground;
+    for (const b of [2.4 * vh, 1 * vh]) { fg.shadowBlur = b; fg.shadowColor = "#000"; fg.fillText(wordEl.lastElementChild.textContent, W / 2, top + big * 1.2 + 1.4 * vh + small * .6); }
+    fg.restore();
+  }
+  if (fx.card > .003) { // the card, drawn where the page lays it out
+    const r = cardEl.getBoundingClientRect(), cs = getComputedStyle(cardEl), col = getComputedStyle(cardEl).borderTopColor;
+    fg.save(); fg.globalAlpha = fx.card;
+    fg.shadowBlur = 60; fg.shadowColor = col; fg.fillStyle = window.THEMES[THEME].lighter_background;
+    fg.beginPath(); fg.roundRect(r.x, r.y, r.width, r.height, 12); fg.fill();
+    fg.shadowBlur = 0; fg.lineWidth = 2; fg.strokeStyle = col; fg.stroke();
+    fg.textBaseline = "top"; fg.textAlign = "left";
+    for (const el of cardEl.querySelectorAll("h3,p,.pill")) {
+      if (getComputedStyle(el).display === "none") continue;
+      const b = el.getBoundingClientRect(), st = getComputedStyle(el);
+      if (el.classList.contains("pill")) { fg.beginPath(); fg.roundRect(b.x, b.y, b.width, b.height, b.height / 2); if (el.classList.contains("strong")) { fg.fillStyle = col; fg.fill(); } else { fg.strokeStyle = "rgba(200,200,200,.35)"; fg.lineWidth = 1; fg.stroke(); } }
+      fg.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; fg.letterSpacing = st.letterSpacing === "normal" ? "0px" : st.letterSpacing; fg.fillStyle = st.color;
+      const pad = el.classList.contains("pill") ? parseFloat(st.paddingLeft) : 0, padT = el.classList.contains("pill") ? parseFloat(st.paddingTop) : 0;
+      const lh = parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.25; let line = "", y = b.y + padT + 1;
+      for (const w of el.textContent.split(" ")) { const tryL = line ? line + " " + w : w; if (line && fg.measureText(tryL).width > b.width - 2 * pad) { fg.fillText(line, b.x + pad, y); line = w; y += lh; } else line = tryL; }
+      fg.fillText(line, b.x + pad, y);
+    }
     fg.restore();
   }
   return film.toDataURL("image/jpeg", .94).slice(23);
 }
-window.STRIKE = { T, capture, counts: { shards: shards.length, sparks: NSP, cracks: crackEdges.length }, get END() { return END(); }, seek, play, stats, ready: false, renderer, beats: BEATS,
-  setReduced(v) { REDUCED = !!v; calm.checked = REDUCED; } };
+
+setTheme(THEME).then(() => {
+  ready = true; resize(); syncPanel();
+  for (const w of [.5, 1.3, 1.7, 2.2, 3.0, 3.3]) draw(Math.min(w, T.end)); // compile every shader now, not on the beat it first shows
+  stats.ms.length = stats.js.length = stats.gl.length = 0; stats.frames = 0; seek(0);
+  window.STRIKE.ready = true;
+  if (!RECORD && !PERF && !Q.has("still")) setTimeout(() => play(0), 500);
+  if (Q.has("still")) seek(+Q.get("still"));
+});
+window.STRIKE = { get T() { return T; }, capture, shards, get counts() { return { shards: shards.length, sparks: sparks.length, cracks: crackEdges.length }; }, get END() { return END(); }, seek, play, stats, ready: false, renderer,
+  setReduced(v) { REDUCED = !!v; calm.checked = REDUCED; },
+  async set(o) { if (o.theme) await setTheme(o.theme); if (o.outcome) OUTCOME = o.outcome; if (o.cfg) Object.assign(CFG, o.cfg); applyTimeline(); syncPanel(); seek(0); } };
 </script>
 </body>
 </html>

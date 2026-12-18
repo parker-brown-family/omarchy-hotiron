@@ -18,6 +18,14 @@ The workshop player is `strike.html`. Every frame is worked out from one number,
 - **Undelivered notes.** The strike is for notes an agent took. Notes queued, unknown or not delivered keep a quiet card like today's, without the fuse.
 - **Keys.** Any key or click skips to the end. Enter and Esc stop meaning "go to the agent" and "stay here"; Ctrl+G already goes to the agent.
 
+## Round two
+
+- **Settings.** The player's eleven settings and two switches (`on`, `words`) are the `[strike]` keys the window would read from its settings file. The timeline is rebuilt from them in one function, `timeline()`, which carries across as plain arithmetic.
+- **Outcomes.** The beat follows `news.state` from `Sent.qml`: `delivered` strikes, `waiting` holds the hammer up until the state turns, anything else is one dull blow on cold iron and the red card. `unknown` has no beat yet.
+- **Colours.** Every hot colour is `hot` (the theme accent) and a failed send uses `bad`, the roles `Main.qml` already has.
+
 ## Cost
 
 Headless on the RTX 3080, with the GPU already 9–39% busy: median frame 3.4–8.5 ms, slowest 5% 7.7–27 ms, script 0.6 ms, 107–125 draw calls. The window draws nothing once the strike ends.
+
+Round two, one run: mean frame 5.2 ms, slowest 5% 8.9 ms, script 0.4 ms.

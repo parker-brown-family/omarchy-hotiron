@@ -1,0 +1,37 @@
+# Ghostwire — Obsidian Cyan & Deep Violet Instrument-Panel Theme for Omarchy
+mode = "dark"
+
+accent = "#50dcc8"
+selection = "#1b2840"
+muted = "#6e7c96"
+
+background = "#08090d"
+dark_background = "#06070b"
+darker_background = "#040508"
+lighter_background = "#141924"
+
+foreground = "#c8d2e6"
+dark_foreground = "#7d8ba6"
+light_foreground = "#a8b6d0"
+bright_foreground = "#e8f7f4"
+
+hyprland_active_border = "rgba(50dcc8ee) rgba(9664dcee) 45deg"
+hyprland_inactive_border = "#232a38"
+
+red = "#e05a68"
+orange = "#dc8446"
+yellow = "#dcb84c"
+green = "#50c882"
+cyan = "#50dcc8"
+blue = "#4eb8e0"
+magenta = "#9e72e2"
+brown = "#9c8248"
+
+bright_red = "#f27e8c"
+bright_orange = "#f0a068"
+bright_yellow = "#f2d272"
+bright_green = "#7ae6a6"
+bright_cyan = "#78f0e0"
+bright_blue = "#7ad0f2"
+bright_magenta = "#bc96f5"
+bright_brown = "#bda368"
