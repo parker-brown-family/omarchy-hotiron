@@ -3,7 +3,7 @@ dropped and the default stands, so a slip in the file never makes the strike las
 import os, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from hotiron.desk import STRIKE, strike_settings, ground
+from hotiron.desk import STRIKE, strike_settings, ground, set_strike
 
 
 class Settings(unittest.TestCase):
@@ -15,6 +15,23 @@ class Settings(unittest.TestCase):
         self.assertEqual(strike_settings({"strike": {"style": "glow"}})["style"], "glow")
         for slip in ("burst", "GLITCH", 3, True, ["glitch"]):
             self.assertEqual(strike_settings({"strike": {"style": slip}})["style"], "glitch", slip)
+
+    def test_the_settings_card_changes_one_line_of_the_strike(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["XDG_CONFIG_HOME"] = d; self.addCleanup(os.environ.pop, "XDG_CONFIG_HOME")
+            f = Path(d) / "hotiron/config.toml"
+            set_strike("style", "glow"); self.assertEqual(f.read_text(), '[strike]\nstyle = "glow"\n')
+            f.write_text('screen = "here"\n# mine\n[strike]\npace = 1.2  # fast\non = true\n[later]\nx = 1\n')
+            set_strike("pace", 1.6400000000000001); set_strike("hold", 3)
+            self.assertEqual(f.read_text(), 'screen = "here"\n# mine\n[strike]\nhold = 3.0\npace = 1.64\non = true\n[later]\nx = 1\n')
+            f.write_text("# mine\nscreen = \"here\""); set_strike("pace", 0.5)
+            self.assertEqual(f.read_text(), '# mine\nscreen = "here"\n\n[strike]\npace = 0.5\n')
+            for key, slip in (("style", 'glow"\non = false'), ("style", "burst"), ("pace", 9), ("pace", True), ("on", 1), ("colour", "red")):
+                with self.assertRaises(ValueError, msg=(key, slip)): set_strike(key, slip)
+            self.assertEqual(f.read_text(), '# mine\nscreen = "here"\n\n[strike]\npace = 0.5\n', "a slip leaves the file alone")
+            f.write_text("[strike]\nnot = = toml\n")
+            with self.assertRaises(ValueError): set_strike("hold", 1)
+            self.assertEqual(f.read_text(), "[strike]\nnot = = toml\n")
 
     def test_values_in_range_are_kept(self):
         got = strike_settings({"strike": {"strikes": 5, "swing": 0.3, "on": False, "tilt": 0}})
