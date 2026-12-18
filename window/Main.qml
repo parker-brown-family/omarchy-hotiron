@@ -204,15 +204,22 @@ Window {
     sending = id
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
-    if (forge.item) forge.item.begin()                  // the strike starts on the key; the answer to the send decides the blows
-    r.finish(function(whole) { if (!whole) { sending = 0; if (win.striking) forge.item.answer(null); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
+    // The strike starts on the key when there is something to send: notes not yet sent, or one still being written.
+    // The answer to the send decides the blows. A send that could not go calls it off, and the window says why.
+    var anvil = function() { if (forge.item && sending === id && !win.striking) forge.item.begin() }
+    if (page && page.unsent > 0) anvil(); else r.guest("writing()", function(busy) { if (busy) anvil() })
+    var off = function() { if (win.striking) forge.item.cancel() }
+    r.finish(function(whole) { if (!whole) { sending = 0; off(); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
       act({ do: "send", id: id, state: state }, function(got) {
         if (sending === id) sending = 0
-        if (got.failed || now !== id) { if (win.striking) forge.item.answer(null); return }
+        if (got.failed) return off()
+        if (now !== id) { if (win.striking) forge.item.answer(null); return }
         got.title = title; sentInto = into
         if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
         // The 3D strike, where it is installed, decides the blows from the answer. Without it, the card: taken, the page
         // is with the agent, and the next one that needs you comes up after the card's strike, or at once.
+        // Notes the window did not know were there, taken all the same, strike now.
+        if (got.state === "delivered" && forge.item && !win.striking) forge.item.begin()
         if (win.striking) forge.item.answer(got)
         else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
         else { sent.light(got); keys.forceActiveFocus() }

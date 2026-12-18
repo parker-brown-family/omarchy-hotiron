@@ -54,6 +54,8 @@ Item {
     if (skipped) return finish()
   }
   function skip() { if (!running) return; skipped = true; if (!waiting) finish() }
+  // The notes never left: the anvil goes at once, and the window says why.
+  function cancel() { if (!running) return; news = null; skipped = true; finish() }
   function finish() {
     var n = news
     if (tl && tl.good && !gone) { gone = true; away() }
@@ -61,8 +63,12 @@ Item {
     done(n)
   }
   // Time is the clock on the wall, read each frame: a slow machine drops frames, and the strike still takes as long as it says.
+  // One frame moves it on by a tenth of a second at most, so a window that stands still for a moment (the first strike's
+  // buffers, a page loading under it) picks up where it stopped, and the blows it would have jumped are still struck.
+  readonly property real stride: 0.1
   property double started: 0
-  FrameAnimation { running: root.running && !root.skipped; onTriggered: { root.t = (Date.now() - root.started) / 1000; if (!root.waiting && root.tl && root.t >= root.tl.end) root.finish() } }
+  FrameAnimation { running: root.running && !root.skipped; onTriggered: { var now = Date.now(); root.t += Math.min(root.stride, Math.max(0, now - root.started) / 1000); root.started = now
+      if (!root.waiting && root.tl && root.t >= root.tl.end) root.finish() } }
   onTChanged: if (running && tl) draw(t)
   Keys.onPressed: function(e) { e.accepted = true; if (!e.isAutoRepeat) skip() }
   MouseArea { anchors.fill: parent; enabled: root.running; onPressed: root.skip(); onWheel: {} }
