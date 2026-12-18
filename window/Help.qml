@@ -32,18 +32,12 @@ Rectangle {
       anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 }
       height: 40
       Text { id: title; anchors.verticalCenter: parent.verticalCenter; text: "KEYS"; color: win.ink; font { family: win.family; pixelSize: 16; letterSpacing: 2.5; bold: true } }
-      Rectangle {  // the settings, from the corner of the card that lists their key
+      GlyphButton {  // the settings, from the corner of the card that lists their key
         id: cog
         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-        width: 38; height: 38; radius: 19
-        color: cogPress.containsMouse ? win.tint(win.ink, 0.14) : win.tint(win.ink, 0.07)
-        border { width: 1; color: win.tint(win.ink, 0.22) }
-        Text { anchors.centerIn: parent; text: "\u2699\ufe0e"; color: win.ink; font { family: win.family; pixelSize: 19 } }
-        MouseArea {
-          id: cogPress; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-          onClicked: { win.tipHide(cog); win.helping = false; win.setting = true }
-          onContainsMouseChanged: containsMouse ? win.tipShow(cog, { title: "Settings", words: "The strike, the frame and the page, and where the window opens.", keys: "Ctrl ," }) : win.tipHide(cog)
-        }
+        win: root.win; glyph: "cog"; size: 38
+        tip: ({ title: "Settings", words: "The strike, the frame and the page, and where the window opens.", keys: "Ctrl ," })
+        onClicked: { win.helping = false; win.setting = true }
       }
       TextField {
         id: box

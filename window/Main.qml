@@ -591,8 +591,8 @@ Window {
         spacing: 8
         Pill { win: main; visible: win.undo > 0 && win.said !== ""; label: "Ctrl Z  undo"; tip: ({ title: "Undo", words: "Takes back what you just did to this page.", keys: "Ctrl Z" }); onClicked: win.bringBack() }
         Item { id: berth; visible: hands.on; width: hands.sill; height: 34 }   // where the camera's lamp sits while no hand is up
-        Pill { win: main; label: "Ctrl ,  settings"; tip: ({ title: "Settings", words: "How long the strike plays after a send, the size of the frame and the page, and where the window opens.", keys: "Ctrl ," }); onClicked: { win.helping = win.finding = false; win.setting = true } }
-        Pill { win: main; label: "F1  all keys"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
+        GlyphButton { win: main; glyph: "cog"; tip: ({ title: "Settings", words: "How long the strike plays after a send, the size of the frame and the page, and where the window opens.", keys: "Ctrl ," }); onClicked: { win.helping = win.finding = false; win.setting = true } }
+        GlyphButton { win: main; glyph: "?"; tip: ({ title: "All keys", words: "Every key Hotiron knows, on one card.", keys: "F1" }); onClicked: win.helping = true }
       }
     }
 
