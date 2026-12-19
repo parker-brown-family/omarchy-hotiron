@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "kind": "briefing-calls",
+  "calls": [
+    {
+      "id": "call-what-a-send-does-when-its-agent-s-pane-is-gone",
+      "at": "2026-12-19T06:04Z",
+      "title": "What a send does when its agent's pane is gone",
+      "context": null,
+      "chose": "Reopen its own conversation, in its folder, with the notes",
+      "because": "Parker wants the agent with the context, and omarchy-agent resumes Claude and Codex by id",
+      "passed_over": [
+        "Always a new agent with the pickup brief"
+      ],
+      "undo": "Revert the branch",
+      "door": "two-way",
+      "evidence": [],
+      "conflicts": [],
+      "under": null,
+      "judgement": {
+        "slot": "{System 1 JUDGEMENT Surface Placeholder}",
+        "filled_by": "agent",
+        "uncertainty": "low",
+        "taste": "medium",
+        "posture": "standard",
+        "posture_declared": false,
+        "outcome": "carry-on",
+        "reasons": []
+      },
+      "status": "open",
+      "verdict": null
+    },
+    {
+      "id": "call-whether-a-reopen-counts-as-sent",
+      "at": "2026-12-19T06:04Z",
+      "title": "Whether a reopen counts as sent",
+      "context": null,
+      "chose": "Sent once Terminal Delight answers opening",
+      "because": "The notes are the reopened agent's first prompt, which nothing else can take",
+      "passed_over": [
+        "Wait for the agent to read them"
+      ],
+      "undo": "One line in hand()",
+      "door": "two-way",
+      "evidence": [],
+      "conflicts": [],
+      "under": null,
+      "judgement": {
+        "slot": "{System 1 JUDGEMENT Surface Placeholder}",
+        "filled_by": "agent",
+        "uncertainty": "medium",
+        "taste": "low",
+        "posture": "standard",
+        "posture_declared": false,
+        "outcome": "carry-on",
+        "reasons": []
+      },
+      "status": "open",
+      "verdict": null
+    },
+    {
+      "id": "call-pages-with-no-agent-at-all",
+      "at": "2026-12-19T06:04Z",
+      "title": "Pages with no agent at all",
+      "context": null,
+      "chose": "Send opens a new agent told the page and notes",
+      "because": "The agent button's drop already does this",
+      "passed_over": [
+        "Keep copying to the clipboard"
+      ],
+      "undo": "Route those pages to send",
+      "door": "two-way",
+      "evidence": [],
+      "conflicts": [],
+      "under": null,
+      "judgement": {
+        "slot": "{System 1 JUDGEMENT Surface Placeholder}",
+        "filled_by": "agent",
+        "uncertainty": "medium",
+        "taste": "medium",
+        "posture": "standard",
+        "posture_declared": false,
+        "outcome": "stop",
+        "reasons": [
+          "both readings are medium under a standard posture"
+        ]
+      },
+      "status": "asked",
+      "verdict": null
+    }
+  ]
+}
