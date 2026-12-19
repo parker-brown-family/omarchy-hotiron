@@ -457,9 +457,9 @@ class Window(unittest.TestCase):
         self.assertNotIn("wl-copy", self.r.actions()); self.assertEqual(self.r.cli("news", **CLAUDE, CLAUDE_CODE_SESSION_ID="conv-1"), "")
         self.assertEqual(self.r.complaints(), [])
 
-    def test_a_card_says_what_its_agent_is_doing_and_an_old_or_closed_door_changes_nothing(self):
-        """A stand-in for Terminal Delight's side of agent-state. Too old to know the line, or with the door switched off,
-        the card is drawn as it was. An answer fills the strip along its top edge, and the next answer changes it."""
+    def test_a_card_says_what_its_agent_is_doing_an_old_door_changes_nothing_and_a_closed_one_says_so(self):
+        """A stand-in for Terminal Delight's side of agent-state. Too old to know the line, the card is drawn as it was;
+        with the door switched off, the strip says so. An answer fills the strip along its top edge, and the next answer changes it."""
         d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); asked = []; says = ["err unknown command"]
         srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(8); self.addCleanup(srv.close)
         def serve():
@@ -484,7 +484,8 @@ class Window(unittest.TestCase):
             time.sleep(1.2)
             return card()
         old = answer("err unknown command")
-        self.assertEqual(answer(json.dumps({"state": "refused", "code": "reader_off"})), old, "the door switched off draws nothing")
+        off = answer(json.dumps({"state": "refused", "code": "reader_off"}), True)
+        self.assertNotEqual(off, old, "the door switched off is said on the strip, so an empty one is never a mystery")
         now = int(time.time() * 1000)
         working = answer(json.dumps({"state": "read", "agent": {"state": "working", "since_ms": now - 180000, "tool": "Bash", "started_ms": None, "tokens": None}}), True)
         self.assertNotEqual(working, old, "an answer draws the line")

@@ -107,8 +107,8 @@ def where(window, fresh=30):
 
 def agent_state(page):
     """What Terminal Delight says the agent that made this page is doing, or None when it can't say:
-    no window of its own, a Terminal Delight too old to answer, Notes from Hotiron switched off, or no answer
-    in time. Only what it sent is kept, and a value it did not know stays out: nothing here is made up."""
+    no window of its own, a Terminal Delight too old to answer, or no answer in time. With Notes from Hotiron
+    switched off it is {"state": "off"}, so the card can say why it knows nothing rather than look empty. Only what it sent is kept, and a value it did not know stays out: nothing here is made up."""
     if not (page.get("window") and page.get("session")):
         return None
     sock = where(page["window"])
@@ -124,6 +124,8 @@ def agent_state(page):
         return None
     except ValueError:
         return None  # an older window answers in plain words
+    if isinstance(got, dict) and got.get("state") == "refused" and got.get("code") == "reader_off":
+        return {"state": "off"}  # the person keeps Terminal Delight's agents from Hotiron: the card says so, and where to change it
     agent = got.get("agent") if isinstance(got, dict) and got.get("state") == "read" else None
     if not isinstance(agent, dict) or not isinstance(agent.get("state"), str):
         return None

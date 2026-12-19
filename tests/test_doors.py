@@ -155,9 +155,11 @@ class Doors(unittest.TestCase):
         self.assertEqual(got, {"state": "working", "since_ms": 1000, "tokens": 140000, "tool": "Bash", "model": "OPUS 5.5", "program": "CLAUDE"}, "a null, an unknown key and a true are left out")
         self.assertEqual(asked, ['agent-state {"window": "9", "agent": "conv-1", "pane": 4}'])
         # Everything that is not an answer is no answer: the card shows nothing new.
-        for said in ("err unknown command", '{"state":"refused","code":"reader_off"}', '{"state":"refused","code":"not_the_reader"}', '{"state":"read"}', '{"state":"unknown"}', '{"state":"unknown","agent":{"state":"working"}}', "", '{"state": "re'):
+        for said in ("err unknown command", '{"state":"refused","code":"not_the_reader"}', '{"state":"read"}', '{"state":"unknown"}', '{"state":"unknown","agent":{"state":"working"}}', "", '{"state": "re'):
             says[0] = said
             self.assertIsNone(doors.agent_state(page), said)
+        says[0] = '{"state":"refused","code":"reader_off"}'
+        self.assertEqual(doors.agent_state(page), {"state": "off"}, "a switch the person turned off is said, not hidden")
         self.assertIsNone(doors.agent_state({**page, "window": "8"}), "another window")
         n = len(asked); self.assertIsNone(doors.agent_state({**page, "session": ""})); self.assertEqual(len(asked), n, "a page with no conversation asks nothing")
 
