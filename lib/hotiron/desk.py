@@ -20,10 +20,13 @@ LOST = re.compile(rb"context lost via|context is marked as lost|context already 
                   rb"|Failed to initialize Skia for SharedContextState|SharedImageStub: unable to create context")
 SOFT = "The graphics card wouldn't draw the page, so it is drawn without the card until Hotiron opens again. Your notes are as you left them"
 MOST_LOG = 32 << 20  # window.log is emptied past this: an engine repeating itself would otherwise fill the disk
-# The page engine reaches nothing but this machine. A page's own walls (serve.walls) don't govern WebRTC or a connection
-# warmed up ahead of time, so everything bound past this machine goes to a proxy that isn't there, and WebRTC may go only
-# by the proxy. Addresses on this machine never go by a proxy, so the pages and the window are reached as before.
-SHUT = "--proxy-server=http://127.0.0.1:9 --force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+# The page engine reaches nothing but Hotiron. A page's own walls (serve.walls) don't govern WebRTC or a connection warmed
+# up ahead of time, so everything goes to a proxy that isn't there, and WebRTC may go only by the proxy. Chromium would
+# let every address on this machine, and link-local ones on the network, skip a proxy; only Hotiron's own port may.
+def shut(port):
+    return f"--proxy-server=http://127.0.0.1:9 --proxy-bypass-list=<-loopback>;127.0.0.1:{port};*.localhost:{port} --force-webrtc-ip-handling-policy=disable_non_proxied_udp --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\""
+
+
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
 MOST_POST = 8 * 1048576
 MOST_PICTURE = 40 * 1048576  # as a file; a third more on its way here
@@ -917,7 +920,7 @@ class Desk:
     def launch(self):
         """The window. Once the graphics card has failed it, the page engine draws without the card."""
         env = {**os.environ, "QT_QUICK_CONTROLS_STYLE": "Basic", "QT_FORCE_STDERR_LOGGING": "1", "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1"}
-        env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " " + SHUT).strip()
+        env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " " + shut(self.http.server_port)).strip()
         if self.soft:
             env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " --disable-gpu").strip()
         with open(self.store.home / "window.log", "a") as log:  # appended to, so a window opened again keeps what the last one said

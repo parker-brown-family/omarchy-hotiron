@@ -1,5 +1,5 @@
 """The real window, worked with a real mouse and keyboard on a display of its own."""
-import json, os, re, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest, urllib.request
+import json, os, re, secrets, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rig import ROOT, Rig
@@ -287,8 +287,8 @@ class Window(unittest.TestCase):
         self.assertEqual([u for u in self.r.js("window.stopped", page.name) if not re.match(r"(https?|wss?)://127\.0\.0\.1:%d" % far.server_port, u)], [], "its own PDF and pages stopped")
 
     def test_webrtc_and_a_warmed_up_connection_reach_nothing_past_this_machine(self):
-        # A page's walls don't govern these two, so the window sends the engine to a proxy that isn't there (desk.SHUT).
-        # The server stands at this machine's own address on its network: one on loopback would skip any proxy.
+        # A page's walls don't govern these two, so the window sends the engine to a proxy that isn't there (desk.shut).
+        # Servers stand at this machine's own address on its network and at another port on loopback, which Chromium would let skip a proxy.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             try:
                 s.connect(("192.0.2.1", 9)); here = s.getsockname()[0]  # no packet is sent
@@ -297,18 +297,23 @@ class Window(unittest.TestCase):
         u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind((here, 0)); u.settimeout(0.2); self.addCleanup(u.close)
         t = socket.socket(); t.bind((here, 0)); t.listen(8); t.settimeout(0.2); self.addCleanup(t.close)
         w = socket.socket(); w.bind((here, 0)); w.listen(8); w.settimeout(0.2); self.addCleanup(w.close)
+        t2 = socket.socket(); t2.bind(("127.0.0.1", 0)); t2.listen(8); t2.settimeout(0.2); self.addCleanup(t2.close)
+        w2 = socket.socket(); w2.bind(("127.0.0.1", 0)); w2.listen(8); w2.settimeout(0.2); self.addCleanup(w2.close)
+        # A server's name is looked up before any connection, and the name itself can carry the notes.
+        mark = "notes" + secrets.token_hex(6)
+        subprocess.run(["gcc", "-shared", "-fPIC", "-o", self.r.dir / "lookups.so", ROOT / "tests/lookups.c", "-ldl"], check=True); self.r.env["LD_PRELOAD"] = str(self.r.dir / "lookups.so")
         hits, done = [], threading.Event()
         def watch():
             while not done.is_set():
-                for sock, name in ((u, "udp"), (t, "turn over tcp"), (w, "warmed up")):
+                for sock, name in ((u, "udp"), (t, "turn over tcp"), (w, "warmed up"), (t2, "turn on loopback"), (w2, "warmed up on loopback")):
                     try:
                         sock.recvfrom(2048) if name == "udp" else sock.accept()[0].close(); hits.append(name)
                     except OSError:
                         pass
         threading.Thread(target=watch, daemon=True).start(); self.addCleanup(done.set)
-        go = ("async function go(w, name) { const pc = new w.RTCPeerConnection({ iceServers: [{ urls: 'stun:%s:%d' }, { urls: 'turn:%s:%d?transport=tcp', username: 'notes', credential: 'x' }] });"
-              " pc.createDataChannel('notes'); await pc.setLocalDescription(await pc.createOffer()); return name; }") % (here, u.getsockname()[1], here, t.getsockname()[1])
-        page = self.r.page("rtc.html", PLAIN + f"""<link rel=preconnect href="http://{here}:{w.getsockname()[1]}"><script>{go}
+        go = ("async function go(w, name) { const pc = new w.RTCPeerConnection({ iceServers: [{ urls: 'stun:%s:%d' }, { urls: 'turn:%s:%d?transport=tcp', username: 'notes', credential: 'x' }, { urls: 'turn:127.0.0.1:%d?transport=tcp', username: 'notes', credential: 'x' }, { urls: 'turn:%s.example.com:3478?transport=tcp', username: 'notes', credential: 'x' }] });"
+              " pc.createDataChannel('notes'); await pc.setLocalDescription(await pc.createOffer()); return name; }") % (here, u.getsockname()[1], here, t.getsockname()[1], t2.getsockname()[1], mark)
+        page = self.r.page("rtc.html", PLAIN + f"""<link rel=preconnect href="http://{here}:{w.getsockname()[1]}"><link rel=preconnect href="http://127.0.0.1:{w2.getsockname()[1]}"><script>{go}
           window.made = []; addEventListener('message', e => made.push(e.data));
           (async () => {{ made.push(await go(window, 'page'));
             const f = document.createElement('iframe'); document.body.append(f); made.push(await go(f.contentWindow, 'a blank frame'));
@@ -316,6 +321,8 @@ class Window(unittest.TestCase):
         self.r.start("open", page); self.up(page)
         self.r.until(lambda: len(self.r.js("window.made", page.name) or []) == 3, 10, "every attempt made"); time.sleep(4)
         self.assertEqual(hits, [], "WebRTC or a warmed-up connection left this machine")
+        self.assertIn("LOOKUPS WATCHED", self.r.log(), "the rig watches the window")
+        self.assertNotIn("LOOKUP " + mark, self.r.log(), "a server's name was looked up")
 
     def test_the_clipboard_is_written_by_a_press_and_never_read(self):
         page = self.r.page("clip.html", PLAIN + """<button id=b onclick="navigator.clipboard.writeText('mine').then(()=>window.put='yes',e=>window.put=e.name);navigator.clipboard.readText().then(t=>window.got=t,e=>window.got=e.name)">c</button>
