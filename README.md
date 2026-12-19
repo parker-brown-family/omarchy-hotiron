@@ -136,7 +136,7 @@ hotiron time
 
 ## What a page can do
 
-A page can show the files beside it, as in a browser, and nothing from the web: no picture, script, font or request of its own leaves your machine, so nothing in it can carry your notes anywhere before you send them. A link you press opens in your browser. A page can't read your files, use your camera, microphone or location, see your hand, start a program or an agent, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
+A page can show the files beside it, as in a browser, and nothing from the web: no picture, script, font or request of its own leaves your machine, so nothing in it can carry your notes anywhere before you send them. A link you press opens in your browser, at the address the page gives it. A page can't read your files, use your camera, microphone or location, see your hand, start a program or an agent, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
 
 Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 

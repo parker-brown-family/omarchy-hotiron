@@ -40,7 +40,7 @@ def walls(token, port):
     A frame made of data: or blob: takes the walls of the page that made it, and a PDF's frame is one."""
     own = f"'self' http://*.{token}.localhost:{port}"
     return (f"default-src {own} data: blob:; script-src {own} 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
-            f"style-src {own} 'unsafe-inline' data: blob:; worker-src {own} blob:; form-action 'self'; base-uri 'self'")
+            f"style-src {own} 'unsafe-inline' data: blob:; worker-src {own} blob:")
 
 
 def kind(path):
