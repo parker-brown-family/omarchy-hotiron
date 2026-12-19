@@ -177,7 +177,7 @@ class Woken(Rigged):
         self.assertEqual(run[:6], ["omarchy-agent", "--inline", "--agent", "claude", "--session", self.SESSION])
         told = run[run.index("--prompt") + 1].split("Read ")[1].split(":")[0]
         self.assertIn("Peas first", Path(told).read_text())
-        self.assertRegex(self.arg(a, "--pressed"), r"^hotiron:[0-9a-f]{32}$"); self.assertEqual(self.arg(a, "--pane"), "Woken")
+        self.assertRegex(self.arg(a, "--pressed"), r"^hotiron:[0-9a-f]{32}$"); self.assertEqual((self.arg(a, "--tab"), self.arg(a, "--pane")), ("garden", "Seeds"), "named by its project and its page")
 
 
 class Carried(Rigged):

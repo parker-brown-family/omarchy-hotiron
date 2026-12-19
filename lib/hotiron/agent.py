@@ -110,11 +110,12 @@ def where(page, cwd=None):
     return {"folder": short(cwd or (folder(page) if page else str(Path.home())))}
 
 
-def open_agent(page, notes=None, pickup=False, cwd=None, woken=None):
+def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", names=None):
     """Open the agent. Returns what to say in the foot, whether it went, and what Terminal Delight answered:
     opening when it took the press, queued when it asks the person first, failed when nothing opened.
-    `woken` is a conversation from wake.conversation, opened again with the notes in `notes` as its first prompt."""
-    agent, told = (woken["agent"] if woken else chosen()), ""
+    `woken` is a conversation from wake.conversation, opened again with the notes in `notes` as its first prompt.
+    `told` is the file it reads, when the caller wrote it first; `names` the tab's and the pane's titles."""
+    agent = woken["agent"] if woken else chosen()
     if not agent:
         return {"said": "No agent is chosen. Choose one with: omarchy default agent", "good": False, "state": "failed"}
     td, place = delight(), ["--workspace", os.environ.get("HOTIRON_WORKSPACE", "1")]
@@ -128,7 +129,7 @@ def open_agent(page, notes=None, pickup=False, cwd=None, woken=None):
     run = f"omarchy-agent --inline --agent {shlex.quote(agent)}"
     title = " ".join((page or {}).get("title", "").split()) or "a page"
     if woken:
-        told = note(page, notes or "")
+        told = told or note(page, notes or "")
         run += f" --session {shlex.quote(woken['session'])}"
         first = f"Hotiron: the person sent notes on your page {title[:120]}. Read {told}: their notes, in their own words."
         if len(run + " --prompt " + shlex.quote(first)) > MOST_RUN:
@@ -136,7 +137,7 @@ def open_agent(page, notes=None, pickup=False, cwd=None, woken=None):
         run += " --prompt " + shlex.quote(first)
         tab, pane = title[:80], "Woken"
     elif pickup:
-        told = note(page, brief(page, notes))
+        told = told or note(page, brief(page, notes))
         first = f"Pick up a page from Hotiron: {title[:120]}. First read {told}: it says what this is and how to start."
         run += " --prompt " + shlex.quote(first)
         if len(run) > MOST_RUN:
@@ -144,6 +145,7 @@ def open_agent(page, notes=None, pickup=False, cwd=None, woken=None):
         tab, pane = title[:80], "Pick up"
     else:
         tab, pane = Path(cwd).name or "Home", "New work"
+    tab, pane = names or (tab, pane)
     ask = [td, "ctl", "request-tab", "--cwd", cwd, "--run", run, "--from", "Hotiron", "--tab", tab, "--pane", pane]
     code = vouch()
     if code:

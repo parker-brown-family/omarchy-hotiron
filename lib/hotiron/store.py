@@ -390,7 +390,7 @@ class Store:
         try:
             rows = [dict(r) for r in self.db.execute("select id,text,state,via from sends where page=? and state in ('waiting','held') order by id", (id,))]
             if rows:
-                hand([("(These may have reached you once already.)\n" if r["state"] == "held" and r["via"] == "unsure" else "") + r["text"] for r in rows])
+                hand([("(These may have reached you once already.)\n" if r["state"] == "held" and (r["via"].startswith(("unsure", "{"))) else "") + r["text"] for r in rows])
             for r in rows:
                 self.db.execute("update sends set state='delivered',via=?,at=? where id=?", (via, time.time(), r["id"]))
             self.db.execute("commit")
@@ -422,11 +422,19 @@ class Store:
         return self.db.execute("update sends set state=?,at=?,via=coalesce(?,via) where id=? and state=?", (new, time.time(), via, send_id, old)).rowcount == 1
 
     def queued(self):
-        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest from sends where state='queued'")]
+        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='queued'")]
 
     def held(self, id):
         """What was sent about this page and never arrived, oldest first."""
-        return [dict(r) for r in self.db.execute("select id,text from sends where page=? and state='held' order by id", (id,))]
+        return [dict(r) for r in self.db.execute("select id,text,via from sends where page=? and state='held' order by id", (id,))]
+
+    def waking(self, transcript):
+        """A send is waiting for this conversation to wake with its notes."""
+        return bool(self.one("select 1 from sends where state='queued' and via like '{%' and json_extract(via, '$.transcript')=?", transcript))
+
+    def unread(self, since):
+        """Sends kept after a woken or new agent didn't read them in time, still looked for."""
+        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='held' and via like '{%' and made>?", (since,))]
 
     def kept(self, id):
         return "\n".join(r["text"] for r in self.held(id))

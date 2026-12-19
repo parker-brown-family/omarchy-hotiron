@@ -18,6 +18,11 @@ echo "4242 {answer}"
 """
 
 
+def said(text):
+    """A message typed to Claude, as its transcript writes it."""
+    return json.dumps({"type": "user", "message": {"role": "user", "content": text}})
+
+
 class Home(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.dir = Path(d.name)
@@ -45,7 +50,7 @@ class Finding(Home):
     def test_a_claude_conversation_is_found_with_the_folder_it_worked_in(self):
         self.claude()
         f = self.claude()
-        self.assertEqual(wake.conversation(self.page()), {"agent": "claude", "session": CLAUDE, "cwd": str(self.work), "transcript": str(f)})
+        self.assertEqual(wake.conversation(self.page()), {"agent": "claude", "session": CLAUDE, "cwd": str(self.work), "transcript": str(f), "running": False})
 
     def test_a_codex_conversation_is_found_too(self):
         self.codex()
@@ -66,12 +71,13 @@ class Finding(Home):
         self.assertIsNotNone(wake.conversation(self.page()))
         other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "--resume", CLAUDE]); self.addCleanup(other.wait); self.addCleanup(other.kill)
         time.sleep(0.2)
-        self.assertIsNone(wake.conversation(self.page()), "a program started with its id holds it")
+        self.assertTrue(wake.conversation(self.page())["running"], "a program started with its id holds it")
+        self.assertEqual(wake.route(self.page(), {"state": "gone"})["how"], "elsewhere", "its notes are kept for it, not given to a stranger")
 
     def test_a_conversation_still_running_somewhere_is_not_woken_twice(self):
         self.claude()
-        self.assertIsNone(wake.conversation(self.page(pid=os.getpid(), pid_started=started(os.getpid()))))
-        self.assertIsNotNone(wake.conversation(self.page(pid=os.getpid(), pid_started="1")), "a number reused by another program is not the agent")
+        self.assertTrue(wake.conversation(self.page(pid=os.getpid(), pid_started=started(os.getpid())))["running"])
+        self.assertFalse(wake.conversation(self.page(pid=os.getpid(), pid_started="1"))["running"], "a number reused by another program is not the agent")
 
     def test_each_state_says_what_a_press_will_do(self):
         self.claude()
@@ -123,7 +129,7 @@ class Sending(Home):
         self.assertIn("warmer, please", Path(told).read_text(), "the notes are in the file its first prompt names")
         self.assertEqual(self.copied, []); self.assertIn("queued for Claude, woken", d.store.label_of(d.store.get(id)))
         d.chase(); self.assertEqual(len(d.store.queued()), 1, "not delivered until the conversation has them")
-        with f.open("a") as w: w.write(json.dumps({"type": "user", "message": f"Hotiron: Read {told}: their notes"}) + "\n")
+        with f.open("a") as w: w.write(said(f"Hotiron: Read {told}: their notes") + "\n")
         d.chase(); self.assertEqual(d.store.queued(), []); self.assertEqual(d.store.kept(id), "")
         self.assertIn("sent to Claude, woken", d.store.label_of(d.store.get(id)))
 
@@ -134,10 +140,10 @@ class Sending(Home):
         _, run = self.run_of()
         self.assertNotIn("--session", run)
         told = self.told(run)
-        said = Path(told).read_text()
-        self.assertIn("warmer, please", said); self.assertIn(str(self.work / "p.html"), said)
+        brief = Path(told).read_text()
+        self.assertIn("warmer, please", brief); self.assertIn(str(self.work / "p.html"), brief)
         fresh = self.dir / "claude/projects/-work" / ("9" * 8 + "-new.jsonl"); fresh.parent.mkdir(parents=True, exist_ok=True)
-        fresh.write_text(json.dumps({"message": f"Read {told}: it says"}) + "\n")
+        fresh.write_text(said(f"Read {told}: it says") + "\n")
         d.chase(); self.assertEqual(d.store.queued(), [], "a new agent's fresh conversation that has the file has the notes")
 
     def test_notes_no_agent_reads_go_back_to_being_kept_with_the_ones_they_carried(self):
@@ -162,14 +168,100 @@ class Sending(Home):
         with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")):
             again = d.send(id, None)
         self.assertEqual((again["state"], "still waking" in again["why"]), ("copied", True), "a second press doesn't wake it twice")
-        self.assertEqual(len(self.run_of()), 2)
+        self.assertEqual(len([l for l in self.log.read_text().splitlines() if " request-tab " in f" {l} "]), 1, "one tab, however many presses")
 
     def test_a_reopen_that_opens_nothing_keeps_the_notes_and_copies_them(self):
         self.claude(); d, id = self.desk(); (self.dir / "terminal-delight").write_text("#!/bin/sh\nexit 1\n")
         with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")):
             got = d.send(id, None)
         self.assertEqual(got["state"], "copied"); self.assertIn("warmer, please", self.copied[-1]); self.assertIn("warmer, please", d.store.kept(id))
-        self.assertEqual(d.waking, {}, "nothing woke, so the next press may try again")
+        self.assertFalse(d.store.waking(str(self.dir / "claude/projects/-work" / f"{CLAUDE}.jsonl")), "nothing woke, so the next press may try again")
+
+    def test_a_wake_waiting_in_the_database_stops_a_second_after_a_restart(self):
+        self.claude(); d, id = self.desk("queued")
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")), mock.patch.object(agent, "asked_why", lambda: "why"):
+            d.send(id, None)
+        d2 = Desk(); self.addCleanup(d2.http.server_close); self.addCleanup(d2.store.db.close); d2.copy = self.copied.append  # Hotiron again
+        d2.store.notes_of = lambda page: ({"a": [{"text": "and cooler", "ts": 2}]}, {}, [])
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")):
+            again = d2.send(id, None)
+        self.assertEqual(again["state"], "copied"); self.assertIn("still waking", again["why"])
+        self.assertEqual(len([l for l in self.log.read_text().splitlines() if " request-tab " in f" {l} "]), 1)
+
+    def test_the_send_knows_its_notes_file_before_terminal_delight_is_asked(self):
+        self.claude(); d, id = self.desk()
+        seen = []
+        real = agent.open_agent
+        def watching(*a, **kw):
+            seen.append([dict(r) for r in d.store.db.execute("select state, via from sends")]); return real(*a, **kw)
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")), mock.patch.object(agent, "open_agent", watching):
+            d.send(id, None)
+        via = json.loads(seen[0][-1]["via"])
+        self.assertEqual(seen[0][-1]["state"], "queued"); self.assertTrue(Path(via["told"]).is_file(), "a Hotiron that stops now still knows where the notes went")
+
+    def test_notes_read_after_the_wait_count_as_delivered_not_sent_again(self):
+        f = self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")):
+            d.send(id, None)
+        _, run = self.run_of(); told = self.told(run)
+        with mock.patch("time.time", return_value=time.time() + 601):
+            d.chase()
+        self.assertIn("EARLIER notes", d.store.kept(id)); self.assertIn("kept for Claude", d.store.label_of(d.store.get(id)))
+        from hotiron.desk import maybe
+        self.assertTrue(all(maybe(r["via"]) for r in d.store.held(id)), "sent again, each says it may be a repeat")
+        with f.open("a") as w: w.write(said(f"Read {told}: their notes") + "\n")
+        d.chase()
+        self.assertEqual(d.store.kept(id), "", "read late: neither it nor what it carried is sent again")
+        self.assertIn("sent to Claude, woken", d.store.label_of(d.store.get(id)))
+
+    def test_a_conversation_open_elsewhere_keeps_its_notes_and_opens_no_stranger(self):
+        self.claude(); d, id = self.desk()
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")), mock.patch.object(wake, "running", lambda s: True):
+            got = d.send(id, None)
+        self.assertEqual(got["state"], "copied"); self.assertIn("open somewhere", got["why"]); self.assertFalse(self.log.exists())
+
+    def test_a_new_agent_counts_only_when_its_first_message_names_the_notes(self):
+        d, id = self.desk(); d.store.update(id, session="", window="", pane="")
+        d.send(id, None); _, run = self.run_of(); told = self.told(run)
+        busy = self.dir / "claude/projects/-other" / "busy.jsonl"; busy.parent.mkdir(parents=True)
+        busy.write_text(said("x" * (wake.FIRST + 10)) + "\n" + said(f"what is in {told}?") + "\n")
+        d.chase(); self.assertEqual(len(d.store.queued()), 1, "an agent already long at work that is shown the path hasn't been handed the notes")
+
+    def test_only_a_message_typed_to_the_agent_is_a_receipt(self):
+        f = self.dir / "t.jsonl"; told = "/run/hotiron/agent-7-x.md"
+        tool = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "text": f"cat {told}", "content": [{"type": "text", "text": told}]}]}}
+        f.write_text(json.dumps(tool) + "\n" + json.dumps({"type": "assistant", "message": {"content": told}}) + "\n")
+        self.assertFalse(wake.asked(f, told), "a tool's output or the agent's own words are not the person's notes arriving")
+        with f.open("a") as w: w.write(json.dumps({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": f"Read {told}."}]}}) + "\n")
+        self.assertTrue(wake.asked(f, told), "Codex's way of writing a typed message")
+        start = f.stat().st_size
+        self.assertFalse(wake.asked(f, told, start), "only what came after the wake counts")
+
+    def test_while_terminal_delight_asks_the_person_the_notes_are_not_given_up(self):
+        self.claude(); d, id = self.desk("queued")
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")), mock.patch.object(agent, "asked_why", lambda: "why"):
+            d.send(id, None)
+        with mock.patch("time.time", return_value=time.time() + 601):
+            d.chase()
+        self.assertEqual(len(d.store.queued()), 1, "the person may still say yes: nothing goes back to be sent again")
+
+    def test_a_new_agent_hotiron_cant_watch_is_trusted_once_opened(self):
+        d, id = self.desk(); d.store.update(id, session="", window="", pane="")
+        with mock.patch.dict(os.environ, {"HOTIRON_AGENT_OPENS": "opencode"}):
+            got = d.send(id, None)
+        self.assertEqual(got["state"], "waiting")
+        with mock.patch("time.time", return_value=time.time() + 601):
+            d.chase()
+        self.assertEqual((d.store.queued(), d.store.kept(id)), ([], ""), "never offered again, so never sent twice")
+        self.assertIn("can't see", d.store.label_of(d.store.get(id)))
+
+    def test_a_woken_tab_is_named_by_its_project_and_page(self):
+        self.claude(); d, id = self.desk()
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")):
+            d.send(id, None)
+        line, _ = self.run_of()
+        self.assertIn("--tab work --pane Wallpapers", line)
 
     def test_an_agent_that_refuses_for_another_reason_is_never_reopened(self):
         self.claude(); d, id = self.desk()
