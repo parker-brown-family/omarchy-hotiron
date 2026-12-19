@@ -9,8 +9,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import agent, doors, hands, home, links, pages, serve
+from . import agent, doors, hands, home, links, pages, serve, wake
 from .store import PILES, Store, repository, short_title
+
+AGAIN = ("gone", "nowhere")  # refusals that mean nobody holds the agent: a press then wakes its conversation or opens a new one
+WAKING = 120  # seconds a woken conversation is given to come up before another press may wake it
+WOKE_WAIT = 600  # seconds a woken or new agent is given to read the notes before they go back to being kept
 
 ROOT = Path(__file__).resolve().parents[2]
 # What the page engine writes, again and again, when the graphics card won't draw for it, and the page sits blank:
@@ -189,6 +193,7 @@ class Desk:
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
         self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
+        self.waking = {}                     # conversations woken by a send, and when: one is never woken twice at once
         self.states = {}                     # (window, agent) -> (when, what Terminal Delight said): one ask for many cards
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
@@ -447,7 +452,10 @@ class Desk:
         with self.lock:
             if not self.store.move(number, "waiting", "queued", via=key):
                 return {**there, "state": "delivered", "good": True}
-        got = doors.deliver(page, key, "".join(r["text"].rstrip() + "\n\n" for r in held) + text)
+        whole = "".join(r["text"].rstrip() + "\n\n" for r in held) + text
+        got = doors.deliver(page, key, whole)
+        if got["state"] == "refused" and got["code"] in AGAIN and not wake.alive(page):
+            got = self.reopen(page, number, whole, there)
         self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
             with self.lock:
@@ -458,6 +466,47 @@ class Desk:
         if got["state"] == "unknown":
             return {**there, "state": "unknown", "why": got["why"], "good": False}
         return {**there, "state": "copied", "why": got["why"], "good": False}
+
+    def reopen(self, page, number, whole, there):
+        """Nobody holds the page's agent: its own conversation is woken with the notes, else a new agent is told them.
+        The send waits until the notes are in that agent's conversation (chase looks), so a tab that opened and then
+        failed, or one Terminal Delight is still asking about, never counts as delivered and is never sent twice."""
+        woken = wake.conversation(page)
+        with self.lock:
+            if woken and self.waking.get(woken["session"], 0) > time.time() - WAKING:
+                return doors.answer("refused", f"{page['agent']} is still waking with your last notes. These are kept for it", "waking")
+            if woken:
+                self.waking[woken["session"]] = time.time()
+        start = os.path.getsize(woken["transcript"]) if woken else 0
+        opened = agent.open_agent(page, whole, pickup=not woken, woken=woken)
+        if not opened.get("told") or opened["state"] == "failed":
+            with self.lock:
+                self.waking.pop((woken or {}).get("session"), None)
+            return doors.answer("refused", opened["said"], "not_opened")
+        with self.lock:
+            self.store.move(number, "queued", "queued", via=json.dumps({"told": opened["told"], "transcript": (woken or {}).get("transcript", ""), "start": start}))
+        there.update(who=f"{page['agent']}, woken" if woken else "a new agent", how="reopen" if woken else "new")
+        return doors.answer("waiting", opened["said"])
+
+    def took(self, r):
+        """A woken or new agent has the notes once they are in its conversation. Until then they wait, and after
+        WOKE_WAIT they go back to being kept, with the earlier ones they carried, and the person is told."""
+        try:
+            w = json.loads(r["via"])
+        except ValueError:
+            w = {}
+        if not isinstance(w, dict) or not w.get("told"):
+            return False
+        if wake.took(w["told"], r["made"], w.get("transcript") or "", int(w.get("start") or 0)):
+            self.stands(r["id"], doors.answer("delivered"), "")
+        elif time.time() - r["made"] > WOKE_WAIT:
+            with self.lock:
+                self.store.move(r["id"], "queued", "held")
+                self.store.db.execute("update sends set state='held' where state='carried' and via=?", (str(r["id"]),))
+            page = json.loads(r["dest"] or "{}")
+            self.late = {"id": time.time(), "said": f"The agent opened for your notes on {page.get('title') or 'a page'} hasn't read them. They are kept, and Ctrl+Shift+C copies them"}
+            self.bump()
+        return True
 
     def stands(self, number, got, window):
         """Write down what a door said about an answer. Refused ones are kept for the agent's next look."""
@@ -485,6 +534,8 @@ class Desk:
             rows = [r for r in self.store.queued() if r["id"] not in self.handing]
         for r in rows:
             try:
+                if self.took(r):
+                    continue
                 page = json.loads(r["dest"] or "{}")
                 if not (page.get("window") and page["session"]):  # another door answers once; this one was cut off while asking
                     self.stands(r["id"], doors.answer("unknown"), "")
@@ -654,6 +705,20 @@ class Desk:
                 return {"agent": self.agent(id)}
             except Exception:
                 return {"agent": None}  # a card that says nothing new is all that is lost
+        elif do == "route":  # what a press of send will do, for the button
+            with self.lock:
+                page = self.store.get(id)
+            if not page:
+                return {"how": "send"}
+            try:
+                state = self.agent(id)
+                closed = bool(page["window"] and page["session"]) and not doors.where(page["window"])
+                got = wake.route(page, state, window_open=not closed)
+            except Exception:
+                return {"how": "send"}  # a button that says what it always said is all that is lost
+            if got.get("cwd"):
+                got["folder"] = agent.short(got.pop("cwd"))
+            return got
         elif do == "go":
             with self.lock:
                 page = self.store.get(id)

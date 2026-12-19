@@ -7,10 +7,18 @@ Item {
   required property var win
   property int n: 0
   property bool busy: false
+  property var route: ({ how: "send" })   // what a press will do, from Main's askRoute
   readonly property bool ready: n > 0 && !busy
   signal clicked()
+  readonly property string how: route && route.how ? route.how : "send"
+  readonly property string who: route && route.agent ? route.agent : "its agent"
+  readonly property string label: how === "new" ? "Send " + win.notes(n) + " to a new agent" : (how === "wake" || how === "reopen") ? "Wake and send " + win.notes(n) : "Send " + win.notes(n)
+  readonly property string does: how === "reopen" ? who + "'s terminal is closed. Its own conversation opens again in a new Terminal Delight tab" + (route.folder ? ", in " + route.folder : "") + ", with your notes as its first message."
+    : how === "wake" ? "The agent that made this page is asleep. Terminal Delight wakes it and types your notes in."
+    : how === "new" ? "No agent that made this page can be reached. A new agent opens in Terminal Delight, told this page and your notes."
+    : "They go to the agent that made this page, and it starts on them."
   readonly property var tip: busy ? { title: "Sending", words: "Your notes are on their way to the agent." }
-    : n ? { title: "Send " + win.notes(n), words: "They go to the agent that made this page, and it starts on them. Only notes added since your last send go.", keys: "Ctrl Shift Enter" }
+    : n ? { title: label, words: does + " Only notes added since your last send go.", keys: "Ctrl Shift Enter" }
     : { title: "Nothing to send yet", words: "Write a note first. Tab marks a passage, Enter opens a note on it." }
   width: row.implicitWidth + 34; height: 40
   readonly property color edge: win.phosphor
@@ -33,9 +41,8 @@ Item {
       id: row
       anchors.centerIn: parent; spacing: 10
       Mark { visible: root.n > 0; height: 18; anchors.verticalCenter: parent.verticalCenter; body: win.bg; iron: win.bg }
-      Text { anchors.verticalCenter: parent.verticalCenter; text: root.busy ? "Sending" : root.n ? "Send " + win.notes(root.n) : "No new notes"; color: root.ready ? win.bg : win.dim; font { family: win.family; pixelSize: 14; bold: root.n > 0 } }
-      Rectangle { visible: root.ready && root.win.roomW > 620; anchors.verticalCenter: parent.verticalCenter; width: cap.implicitWidth + 12; height: 20; radius: 4; color: win.tint(win.bg, 0.2); border { width: 1; color: win.tint(win.bg, 0.45) }
-        Text { id: cap; anchors.centerIn: parent; text: "Ctrl ⇧ ⏎"; color: win.bg; font { family: win.family; pixelSize: 11; bold: true } } }
+      // The key is in the hover card, with what a press will do; the button says only that.
+      Text { anchors.verticalCenter: parent.verticalCenter; text: root.busy ? "Sending" : root.n ? root.label : "No new notes"; color: root.ready ? win.bg : win.dim; font { family: win.family; pixelSize: 14; bold: root.n > 0 } }
     }
     MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: root.ready ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (root.ready) { win.tipHide(root); root.clicked() }
       onContainsMouseChanged: containsMouse ? win.tipShow(root, root.tip) : win.tipHide(root) }

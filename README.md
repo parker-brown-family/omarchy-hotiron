@@ -98,7 +98,11 @@ Hotiron tries these in order, and says which one it was:
 | [Herdr](https://herdr.dev) | Prompted through Herdr |
 | [T3 Code](https://t3.codes) | Sent to its thread |
 | tmux | The notes are put in its prompt, and you press Enter there. tmux can't tell whether the agent is asking you a question |
+| Its terminal has closed | A Claude Code or Codex conversation that made the page opens again in a new Terminal Delight tab, in the folder it worked in, with your notes as its first message |
+| No agent can be reached | A new agent opens in Terminal Delight, told the page and your notes |
 | Anywhere else | The notes go on your clipboard, and are kept for its next `hotiron news` |
+
+The send button says which of these a press will do before you press it, and its hover card says where.
 
 Send once, write another note, and send again: only the new one goes, with a line saying so.
 

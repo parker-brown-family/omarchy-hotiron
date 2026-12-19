@@ -22,6 +22,8 @@ hotiron add /abs/path/page.html --ask "Pick one of the two prices" --wait
 
 If your program can't wake you when a background command ends, leave off `--wait` and run `hotiron news` at the start of your next turn. Never hold your turn open to wait.
 
+If your terminal has closed by the time they send, Hotiron opens your conversation again (Claude Code and Codex) in the folder you worked in, and its first message names a file holding their notes. Read it and carry on.
+
 - **`--ask`** is the one line they see above the page: what you need from them, in their terms. "Pick one of the two prices", never "Please review". Leave it off when you need nothing.
 - **`--follows OLD.html`** when this page answers their notes on an older one. The old card is marked done.
 - **Everything the page shows lives beside it or inside it.** Hotiron loads nothing from the web: a script, font or picture from another site stays blank. Links to the web still open in the person's browser.

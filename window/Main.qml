@@ -240,6 +240,12 @@ Window {
   function goToAgent() { var id = now; act({ do: "go", id: id }, function() {}); closeSent() }
   // ---- a picture, a film or a sound, out of its page ----
   function query(a, then) { request("POST", "act", a, function(r) { then(r || {}) }) }
+  // What a press of send will do for the open page: into its agent's prompt, wake it, open its own conversation again,
+  // or a new agent. Asked when a page opens and every few seconds while it is open, so the button says it first.
+  property var route: ({ how: "send" })
+  function askRoute() { var id = now; if (!id) return; query({ do: "route", id: id }, function(r) { if (now === id) route = r.how ? r : { how: "send" } }) }
+  onNowChanged: { route = { how: "send" }; askRoute() }
+  Timer { running: win.now > 0 && win.visible; interval: 5000; repeat: true; onTriggered: win.askRoute() }
   property var zoomed: null           // the page a picture has grown out of
   function grow(from, spot, file) { zoomed = from; zoom1.open(spot, file) }
   function lift() { if (zoomed) zoomed.guest("lift()") }
@@ -551,7 +557,7 @@ Window {
           tip: win.page && win.page.status === "later" ? { title: "Unpin", words: "Puts this page back in the line with the ones that need you.", keys: "Ctrl P" } : { title: "Pin", words: "Takes this page out of the line and keeps it under Pinned, for when you can give it your full attention. Its agent can't put it back.", keys: "Ctrl P" }; onClicked: win.pin() }
         Pill { win: main; anchors.verticalCenter: parent.verticalCenter; label: win.page && win.page.status === "done" ? "not done" : "done"
           tip: win.page && win.page.status === "done" ? { title: "Not done", words: "Puts this page back with the ones that need you.", keys: "Ctrl D" } : { title: "Done", words: "You have finished with this page. It moves to Done and the next one opens. Ctrl Z brings it back.", keys: "Ctrl D" }; onClicked: win.done() }
-        Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending > 0; onClicked: win.send() }
+        Strike { win: main; n: win.page ? win.page.unsent : 0; busy: win.sending > 0; route: win.route; onClicked: win.send() }
       }
     }
 

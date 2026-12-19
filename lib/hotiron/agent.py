@@ -110,22 +110,32 @@ def where(page, cwd=None):
     return {"folder": short(cwd or (folder(page) if page else str(Path.home())))}
 
 
-def open_agent(page, notes=None, pickup=False, cwd=None):
-    """Open the agent. Returns what to say in the foot, and whether it went."""
-    agent = chosen()
+def open_agent(page, notes=None, pickup=False, cwd=None, woken=None):
+    """Open the agent. Returns what to say in the foot, whether it went, and what Terminal Delight answered:
+    opening when it took the press, queued when it asks the person first, failed when nothing opened.
+    `woken` is a conversation from wake.conversation, opened again with the notes in `notes` as its first prompt."""
+    agent, told = (woken["agent"] if woken else chosen()), ""
     if not agent:
-        return {"said": "No agent is chosen. Choose one with: omarchy default agent", "good": False}
+        return {"said": "No agent is chosen. Choose one with: omarchy default agent", "good": False, "state": "failed"}
     td, place = delight(), ["--workspace", os.environ.get("HOTIRON_WORKSPACE", "1")]
     if page and page.get("window"):
         at = doors.delight(page["window"])  # the Terminal Delight the page's own agent is in, when it is open
         if at:
             place = ["--pid", str(at[1])]
     if not shutil.which(td) or doors.run([td, "ctl", "ping", *place], seconds=5)[0] != 0:
-        return {"said": "Terminal Delight isn't running, so no agent was opened", "good": False}
-    cwd = cwd or (folder(page) if page else str(Path.home()))
+        return {"said": "Terminal Delight isn't running, so no agent was opened", "good": False, "state": "failed"}
+    cwd = woken["cwd"] if woken else cwd or (folder(page) if page else str(Path.home()))
     run = f"omarchy-agent --inline --agent {shlex.quote(agent)}"
     title = " ".join((page or {}).get("title", "").split()) or "a page"
-    if pickup:
+    if woken:
+        told = note(page, notes or "")
+        run += f" --session {shlex.quote(woken['session'])}"
+        first = f"Hotiron: the person sent notes on your page {title[:120]}. Read {told}: their notes, in their own words."
+        if len(run + " --prompt " + shlex.quote(first)) > MOST_RUN:
+            first = f"Hotiron: the person sent notes on your page. Read {told}."
+        run += " --prompt " + shlex.quote(first)
+        tab, pane = title[:80], "Woken"
+    elif pickup:
         told = note(page, brief(page, notes))
         first = f"Pick up a page from Hotiron: {title[:120]}. First read {told}: it says what this is and how to start."
         run += " --prompt " + shlex.quote(first)
@@ -139,14 +149,18 @@ def open_agent(page, notes=None, pickup=False, cwd=None):
     if code:
         ask += ["--pressed", f"hotiron:{code}"]
     status, out, err = doors.run(ask + place, seconds=20)
+    if status is None and told:  # it may have opened all the same: the notes are looked for, never sent twice
+        return {"said": "Terminal Delight didn't answer in time", "good": True, "state": "unknown", "told": told}
     if status != 0:
-        return {"said": f"Terminal Delight didn't open it: {(err or out or 'no answer in time')[:160]}", "good": False}
+        return {"said": f"Terminal Delight didn't open it: {(err or out or 'no answer in time')[:160]}", "good": False, "state": "failed"}
     m = re.match(r"(\d+)", out)
     if m and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         doors.focus(int(m[1]))  # its window comes to you, wherever it is
     if "queued" in out.split():  # "opening" when it took the press; "queued" when it asks the person first
-        return {"said": "Terminal Delight is asking you first: " + asked_why(), "good": True}
-    return {"said": (f"Opening an agent to pick up: {title}" if pickup else f"Opening an agent in {short(cwd)}"), "good": True}
+        return {"said": "Terminal Delight is asking you first: " + asked_why(), "good": True, "state": "queued", "told": told}
+    said = (f"Waking {woken['agent'].capitalize()} in {short(cwd)} with your notes" if woken
+            else f"Opening an agent to pick up: {title}" if pickup else f"Opening an agent in {short(cwd)}")
+    return {"said": said, "good": True, "state": "opening", "told": told}
 
 
 def asked_why():

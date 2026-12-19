@@ -1,6 +1,6 @@
 """The agent button: a click opens a new agent, a drop opens one that picks a page up. Terminal Delight is a stand-in
 that writes down what it was asked, so no agent and no window opens anywhere while this runs."""
-import json, os, re, shutil, socket, subprocess, sys, time, unittest, urllib.error, urllib.request
+import json, os, re, shlex, shutil, socket, subprocess, sys, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
@@ -146,6 +146,38 @@ class Button(Rigged):
             req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b'{"do":"agent","id":1,"pickup":true}', headers={"Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError): urllib.request.urlopen(req, timeout=5)
         time.sleep(.5); self.assertEqual(self.tabs(), [])
+
+
+class Woken(Rigged):
+    """A page whose agent's terminal has closed: the button says it wakes it, and a press opens that agent's own
+    conversation again with the notes, in the folder it worked in, without asking."""
+    SESSION = "0d4f5c1e-7b2a-4c3d-9e8f-1a2b3c4d5e6f"
+
+    def test_a_send_to_an_agent_whose_terminal_closed_wakes_its_own_conversation(self):
+        proj = self.project("garden"); page = self.r.page("garden/seeds.html", PLAIN)
+        claude = self.r.dir / "claude"; self.r.env["CLAUDE_CONFIG_DIR"] = str(claude)
+        talk = claude / "projects/-garden" / f"{self.SESSION}.jsonl"; talk.parent.mkdir(parents=True)
+        talk.write_text(json.dumps({"type": "user", "cwd": str(proj)}) + "\n" + json.dumps({"input": f"hotiron add {page}"}) + "\n")
+        who = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": self.SESSION, "TD_SESSION": "1", "TD_PANE_ID": "2"}
+        self.r.env.update(who); self.add(page)  # by an agent that has since stopped
+        for k in who: self.r.env.pop(k)
+        (self.r.dir / "td-up").touch()
+        self.r.start("open", page); self.up(page)
+        self.note(page, "p", "Peas first"); self.r.until(lambda: words(page), 5, "the note")
+        time.sleep(6)  # the button asks what a press will do every few seconds
+        if self.shots():
+            self.r.shot(self.shots() / "send-wakes.png")
+            self.r.xdo("mousemove", str(self.width - 150), "277"); time.sleep(1.2); self.r.shot(self.shots() / "send-wakes-tip.png")
+            self.r.xdo("mousemove", "20", str(self.height // 2)); time.sleep(.4)
+        self.r.key("ctrl+shift+Return")
+        self.r.until(self.tabs, 8, "the request for a tab")
+        a = self.tabs()[0]
+        self.assertEqual(self.arg(a, "--cwd"), str(proj), "where that conversation worked")
+        run = shlex.split(self.arg(a, "--run"))
+        self.assertEqual(run[:6], ["omarchy-agent", "--inline", "--agent", "claude", "--session", self.SESSION])
+        told = run[run.index("--prompt") + 1].split("Read ")[1].split(":")[0]
+        self.assertIn("Peas first", Path(told).read_text())
+        self.assertRegex(self.arg(a, "--pressed"), r"^hotiron:[0-9a-f]{32}$"); self.assertEqual(self.arg(a, "--pane"), "Woken")
 
 
 class Carried(Rigged):
