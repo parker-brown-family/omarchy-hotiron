@@ -24,6 +24,7 @@ If your program can't wake you when a background command ends, leave off `--wait
 
 - **`--ask`** is the one line they see above the page: what you need from them, in their terms. "Pick one of the two prices", never "Please review". Leave it off when you need nothing.
 - **`--follows OLD.html`** when this page answers their notes on an older one. The old card is marked done.
+- **Everything the page shows lives beside it or inside it.** Hotiron loads nothing from the web: a script, font or picture from another site stays blank. Links to the web still open in the person's browser.
 - **Hand over one page per piece of work.** A card that needs nothing from them makes the others easier to ignore. Supporting files are links inside the page.
 - **The same file again** brings its card back to the pile that needs them. Keep their notes when you rebuild a page: they are in the `report-notes` block of the file.
 - **The page says what they did with it.** When they send it or finish it, the `report-notes` block's tag carries `data-label="sent to Claude, 3 notes, 2026-12-17 14:02 UTC"` or `data-label="done, …"`. Read it to see where a page stands. Leave it alone: it is theirs.

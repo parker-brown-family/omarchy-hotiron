@@ -164,6 +164,7 @@ def theme():
     return t
 
 
+# Narrower than the walls every page gets (serve.walls), which keep its pictures from going past its own addresses.
 MARKDOWN_MAY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src http: https: data:; media-src http: https:; font-src 'self'"
 
 
