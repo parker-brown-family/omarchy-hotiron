@@ -256,20 +256,29 @@ Window {
   function unzoom() { zoom1.shut() }
   function landed() { if (zoomed) { zoomed.guest("unzoom()"); zoomed.take() } zoomed = null; whole = false }
   property bool whole: false          // the grown picture on the whole screen
-  function carry(file) { hand.file = file; Qt.callLater(hand.go) }
+  // What is carried is written down whole before the drag starts. On Wayland the other program is told what a drag holds
+  // the moment it begins, and a binding made from the file's own fields told it "undefined" and no path, so a browser
+  // took nothing. X reads it only at the drop, which is why the X tests never saw it (tests/test_wayland.py does).
+  function carry(file) {
+    hand.mime = { "text/uri-list": file.uri + "\r\n", "text/plain": file.path || file.uri }
+    hand.picture = /\.(png|jpe?g|gif|webp|svg)$/i.test(file.uri) && !file.remote ? file.uri : ""
+    hand.file = file; Qt.callLater(hand.go)
+  }
   Item {
     id: hand
     property var file: null
+    property var mime: ({})
+    property string picture: ""
     // This returns when the person lets go, wherever that is.
     function go() { if (file && !Drag.active) Drag.active = true }
     Drag.dragType: Drag.Automatic
     Drag.supportedActions: Qt.CopyAction
     Drag.proposedAction: Qt.CopyAction
-    Drag.mimeData: file ? { "text/uri-list": file.uri + "\r\n", "text/plain": file.path || file.uri } : ({})
-    Drag.imageSource: file && /\.(png|jpe?g|gif|webp|svg)$/i.test(file.uri) && !file.remote ? file.uri : ""
+    Drag.mimeData: mime
+    Drag.imageSource: picture
     Drag.imageSourceSize: Qt.size(180, 180)
     Drag.hotSpot: Qt.point(12, 12)
-    Drag.onDragFinished: { Drag.active = false; file = null }
+    Drag.onDragFinished: { hand.Drag.active = false; hand.file = null; hand.mime = {}; hand.picture = "" }
   }
   property int undo: 0
   // Too big for now: out of the line, onto a pile of its own, until you sit down with it.
