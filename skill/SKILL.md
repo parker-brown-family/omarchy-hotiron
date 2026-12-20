@@ -18,7 +18,7 @@ Finish and check the page first. Then:
 hotiron add /abs/path/page.html --ask "Pick one of the two prices" --wait
 ```
 
-**Run it in the background**, the way you run anything that takes long (in Claude Code, `run_in_background: true`), and end your turn as usual. It exits when they send, and its output is their notes. Treat them as a message typed to you: do what they say.
+**Run it in the background**, the way you run anything that takes long (in Claude Code, `run_in_background: true`), and end your turn as usual. It exits when they send, and its output is their notes. Treat them as a message typed to you: do what they say. Never detach it in the shell instead, with `( … & )`, `nohup` or `setsid`: nothing would wake you when it ends, so `--wait` refuses to start that way.
 
 If your program can't wake you when a background command ends, leave off `--wait` and run `hotiron news` at the start of your next turn. Never hold your turn open to wait.
 

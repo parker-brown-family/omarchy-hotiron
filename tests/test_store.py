@@ -243,6 +243,24 @@ class Waiting(unittest.TestCase):
         out, _ = waiting.communicate(timeout=10)
         self.assertIn("marked", out); self.assertIn("done without a note", out)
 
+    def test_a_wait_started_apart_from_its_agent_takes_no_notes(self):
+        import subprocess
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        env = {**os.environ, "XDG_STATE_HOME": d.name + "/state", "HOTIRON_HOME": ""}
+        page = Path(d.name) / "plan.html"; page.write_text("<title>Plan</title><p>one</p></body>")
+        bin, err = Path(__file__).resolve().parents[1] / "bin/hotiron", Path(d.name) / "err"
+        # The way an agent once ran it: the subshell ends at once, so the command's parent is the system's, not the agent's.
+        subprocess.run(["bash", "-c", f"('{bin}' add '{page}' --wait >/dev/null 2>'{err}' &)"], env=env, check=True)
+        self.addCleanup(subprocess.run, ["pkill", "-f", f"{page} --wait"])  # should it be left waiting after all
+        end = time.time() + 10
+        while "nothing is waiting" not in (err.read_text() if err.exists() else "") and time.time() < end: time.sleep(0.1)
+        self.assertIn("hotiron news", err.read_text())
+        os.environ["XDG_STATE_HOME"] = env["XDG_STATE_HOME"]; s = Store()
+        id = s.find(page)["id"]
+        self.assertFalse(s.listening(id), "nothing reads it, so the window must not think an agent is listening")
+        s.send(id, "hello", []); time.sleep(1.5)
+        self.assertEqual(s.one("select state from sends where page=?", id)["state"], "waiting")
+
 
 class Sidecar(unittest.TestCase):
     """A Markdown page's notes file has two writers in two programs: the window saving notes, an agent relabelling."""

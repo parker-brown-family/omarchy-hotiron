@@ -96,6 +96,12 @@ def through_shell(id):
 
 def wait(s, page):
     id, known_as, agent, begun = page["id"], False, above(), time.time()
+    if not program():
+        # Started apart from the agent that ran it, with ( … & ) or setsid: its parent is gone and the agent never hears
+        # it end. It would take the notes and print them where no one reads (19 December: 21 notes on a wallpaper page).
+        return fail("nothing is waiting on this command, because it was started apart from the program that ran it, so what it "
+                    "prints would reach no one. Run it as your program's own background command (in Claude Code, run_in_background: true). "
+                    "Until then their notes come to your terminal, or to: hotiron news")
     while True:
         if any(started(p) != t for p, t in agent):
             return fail("the program that was waiting has closed, so the answer is kept for: hotiron news")
