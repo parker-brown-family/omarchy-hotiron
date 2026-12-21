@@ -20,6 +20,8 @@ hotiron add /abs/path/page.html --ask "Pick one of the two prices" --wait
 
 **Run it in the background**, the way you run anything that takes long (in Claude Code, `run_in_background: true`), and end your turn as usual. It exits when they send, and its output is their notes. Treat them as a message typed to you: do what they say. Never detach it in the shell instead, with `( … & )`, `nohup` or `setsid`: nothing would wake you when it ends, so `--wait` refuses to start that way.
 
+Never send its output to `/dev/null` either: `--wait` refuses that too, since their notes would be thrown away. Those two are all Hotiron can check. It can't know whether anyone reads the file or pipe the notes are printed to, and it records them as delivered once they are printed, so wait only where you will read the output when the command ends.
+
 If your program can't wake you when a background command ends, leave off `--wait` and run `hotiron news` at the start of your next turn. Never hold your turn open to wait.
 
 If your terminal has closed by the time they send, Hotiron opens your conversation again (Claude Code and Codex) in the folder you worked in, and its first message names a file holding their notes. Read it and carry on.

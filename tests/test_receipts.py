@@ -1,7 +1,7 @@
-"""When notes count as read, and what a new agent opened for them is told.
+"""When notes count as read, what a new agent opened for them is told, and when a wait may take them.
 Every conversation here is invented and lives in the test's own folder; Terminal Delight is the stand-in of test_wake,
 so no agent and no window opens anywhere while this runs."""
-import json, os, sys, time, unittest
+import json, os, pty, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -9,7 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import test_wake
 from test_wake import said
 from hotiron import agent, wake
+from hotiron.store import Store
 
+BIN = Path(__file__).resolve().parents[1] / "bin/hotiron"
 TOLD = "/run/hotiron/agent-7-x.md"
 PROMPT = f"Pick up a page from Hotiron: Beds. First read {TOLD}: it says what this is and how to start."
 WOKEN = f"Hotiron: the person sent notes on your page Beds. Read {TOLD}: their notes, in their own words."
@@ -107,6 +109,67 @@ class Told(test_wake.Home):
 
     def test_the_agent_button_still_says_it_is_the_persons_go(self):
         self.assertIn("That is their go for the work the page is about", agent.brief(self.page(), None))
+
+
+class Waiting(unittest.TestCase):
+    """Whether `hotiron add --wait` may take notes, by where what it prints goes."""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.dir = Path(d.name)
+        p = mock.patch.dict(os.environ, {"XDG_STATE_HOME": d.name + "/state", "HOTIRON_HOME": ""}); p.start(); self.addCleanup(p.stop)
+        self.html = self.dir / "beds.html"; self.html.write_text("<title>Beds</title><p>one</p></body>")
+        self.store = Store(); self.addCleanup(self.store.db.close)
+
+    def until(self, what, seconds=10):
+        end = time.time() + seconds
+        while time.time() < end:
+            if what(): return True
+            time.sleep(0.1)
+        return False
+
+    def id(self):
+        page = self.store.find(self.html); return page and page["id"]
+
+    def state(self):
+        return self.store.one("select state from sends where page=?", self.id())["state"]
+
+    def hears(self, **kw):
+        """Start a wait that prints to `stdout`, send it a note, and see it end well."""
+        w = subprocess.Popen([BIN, "add", self.html, "--wait"], **kw); self.addCleanup(w.wait); self.addCleanup(w.kill)
+        self.assertTrue(self.until(lambda: self.id() and self.store.listening(self.id())), "it waits")
+        self.store.send(self.id(), "warmer, please", [])
+        self.assertEqual(w.wait(10), 0); self.assertEqual(self.state(), "delivered")
+        return w
+
+    def refuses(self, command):
+        """Run by a program that stays, in a session of its own, as a launcher does."""
+        err = self.dir / "err"
+        launcher = subprocess.Popen([sys.executable, "-c", f"import subprocess, time\nsubprocess.Popen({command!r}, stdout=subprocess.DEVNULL, stderr=open({str(err)!r}, 'w'), start_new_session=True).wait()\ntime.sleep(60)"])
+        self.addCleanup(launcher.wait); self.addCleanup(launcher.kill)
+        self.addCleanup(subprocess.run, ["pkill", "-f", f"{self.html} --wait"])  # should it be left waiting after all
+        self.until(lambda: self.id() and (self.store.listening(self.id()) or err.exists() and err.read_text()))
+        self.store.send(self.id(), "warmer, please", []); time.sleep(1.5)
+        self.assertEqual(self.state(), "waiting", "kept for a road that someone reads")
+        self.assertFalse(self.store.listening(self.id()))
+        self.assertIn("hotiron news", err.read_text())
+
+    def test_a_wait_whose_output_is_thrown_away_takes_no_notes(self):
+        self.refuses([str(BIN), "add", str(self.html), "--wait"])
+
+    def test_a_wait_with_its_output_closed_takes_no_notes(self):
+        self.refuses(["bash", "-c", f"'{BIN}' add '{self.html}' --wait >&-; true"])
+
+    def test_a_wait_into_a_pipe_hears_the_notes(self):
+        self.assertIn(b"warmer, please", self.hears(stdout=subprocess.PIPE).stdout.read())
+
+    def test_a_wait_into_a_file_hears_the_notes(self):
+        out = self.dir / "out"
+        with out.open("w") as f: self.hears(stdout=f, start_new_session=True)  # as Claude Code runs one in the background
+        self.assertIn("warmer, please", out.read_text())
+
+    def test_a_wait_in_a_terminal_hears_the_notes(self):
+        ours, its = pty.openpty(); self.addCleanup(os.close, ours)
+        self.hears(stdout=its); os.close(its)
+        self.assertIn(b"warmer, please", os.read(ours, 4096))
 
 
 if __name__ == "__main__":
