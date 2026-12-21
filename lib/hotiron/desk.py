@@ -384,7 +384,14 @@ class Desk:
 
     def save(self, id, request):
         with self.lock:
-            got = pages.save_brief(Path(self.store.get(id)["path"]), request)
+            page = self.store.get(id)
+            got = pages.save_brief(Path(page["path"]), request)
+            lost = got.pop("lost", None)
+            if lost:  # notes on passages the rebuilt page no longer has: kept, and said
+                kept = f"{id}-gone-{int(time.time() * 1000)}"
+                self.rescue(kept, page, {"notes_on_passages_now_gone": lost})
+                self.late = {"id": time.time(), "said": f"The agent rebuilt {page['title'] or 'this page'} without the passages {len(lost)} of your notes were on. They are kept in {self.store.home}/unsaved/{kept}.json"}
+                self.bump()
             before = self.store.get(id)
             self.settle(id)
             after = self.store.get(id)
@@ -404,7 +411,7 @@ class Desk:
                 if shown <= set(self.store.keys(notes, concurs)):
                     break
                 if time.time() > end:
-                    raise ValueError("Your last note hasn't reached the file yet, so nothing was sent. If the page was rewritten, press Ctrl+R first")
+                    raise ValueError("Your newest notes haven't reached the file yet, so nothing was sent. Send again in a moment; copy map at the foot of the page holds every note meanwhile")
                 time.sleep(0.1)
         with self.lock:
             message, page, held = self.store.compose(id), self.store.get(id), self.store.held(id)

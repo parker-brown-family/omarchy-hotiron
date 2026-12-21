@@ -175,5 +175,43 @@ class Label(unittest.TestCase):
             pages.label(page, "done, 2026-12-17 14:02 UTC", False)
         self.assertEqual(page.read_bytes(), before)
 
+class Rebuilt(unittest.TestCase):
+    """A built brief the agent rebuilds while the person is writing on it: their notes still reach the file."""
+    def setUp(self):
+        from hotiron import brief_format as fmt
+        self.dir = tempfile.TemporaryDirectory(); self.addCleanup(self.dir.cleanup)
+        self.page = Path(self.dir.name) / "brief.html"; self.page.write_bytes((HERE / "pages/brief.html").read_bytes())
+        text = self.page.read_text()
+        self.meta, self.anchor = fmt.island(text, "brief-meta")[1], next(iter(fmt.Page(text).targets))
+
+    def save(self, revision, edits):
+        session = {"session": "s1", "document": self.meta["id"], "revision": revision, "host": "browser", "method": 1, "targets": [], "gaps": []}
+        return pages.save_brief(self.page, {"format": 1, "reading": session, "note_edits": edits})
+
+    def add(self, anchor, text):
+        return {"op": "add", "anchor": anchor, "note": {"text": text, "ts": "2026-12-21 14:50"}}
+
+    def test_notes_written_on_the_version_before_a_rebuild_are_saved(self):
+        from hotiron import brief_format as fmt
+        before = self.page.read_bytes()
+        got = self.save("sha256:" + "0" * 64, [self.add(self.anchor, "Push the bell jar line")])
+        self.assertEqual(got["state"], "saved"); self.assertNotIn("lost", got)
+        self.assertEqual(fmt.notes(self.page.read_text())[1][self.anchor], [{"text": "Push the bell jar line", "ts": "2026-12-21 14:50"}])
+        self.assertEqual(pages.authored(self.page.read_bytes()), pages.authored(before), "only the notes block moved")
+        self.assertEqual(fmt.island(self.page.read_text(), "report-reading")[1], fmt.island(before.decode(), "report-reading")[1], "the old version's reading time is set aside")
+
+    def test_a_note_on_a_passage_the_rebuild_removed_is_handed_back_not_dropped(self):
+        from hotiron import brief_format as fmt
+        gone = self.add("sec-not-there-any-more", "Keep the helmet visor")
+        got = self.save("sha256:" + "0" * 64, [gone, self.add(self.anchor, "Yes")])
+        self.assertEqual(got["lost"], [gone])
+        self.assertEqual(fmt.notes(self.page.read_text())[1], {self.anchor: [{"text": "Yes", "ts": "2026-12-21 14:50"}]})
+
+    def test_a_reading_for_the_current_version_still_goes_through_the_strict_path(self):
+        from hotiron import reading
+        with self.assertRaises(reading.ReadingError):  # the same version, so a note on a missing passage is refused as before
+            self.save(self.meta["revision"], [self.add("sec-not-there-any-more", "x")])
+
+
 if __name__ == "__main__":
     unittest.main()

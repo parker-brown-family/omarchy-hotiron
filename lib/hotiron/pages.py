@@ -386,13 +386,25 @@ def save_brief(path, request):
         original = raw.decode("utf-8")
         _, meta = fmt.island(original, "brief-meta")
         revision = fmt.content_revision(original, meta["id"], meta["purpose"])
-        changed, acknowledged = reading.plan_reading_write(original, request["reading"], fmt)
-        changed = reading.plan_note_edits(changed, request["note_edits"], fmt)
+        given, edits, lost = request["reading"], request["note_edits"], []
+        if isinstance(given, dict) and given.get("document") == meta["id"] and given.get("revision") != revision and revision == meta["revision"]:
+            # The agent rebuilt the page while it was open. Its reading time was for words that are gone, so it is set
+            # aside; the notes are not. Before, both were refused, and every note written after the rebuild stayed in
+            # the open window and never reached the file or the agent (21 December: 20 notes on a page).
+            acknowledged, changed = reading.validate_session(given, meta["id"]), original
+            if not isinstance(edits, list):
+                raise reading.ReadingError("invalid note edit list")
+            anchors = set(fmt.Page(original).targets)
+            lost = [e for e in edits if isinstance(e, dict) and e.get("op") != "delete" and e.get("anchor") not in anchors]
+            edits = [e for e in edits if e not in lost]
+        else:
+            changed, acknowledged = reading.plan_reading_write(original, given, fmt)
+        changed = reading.plan_note_edits(changed, edits, fmt)
         if fmt.content_revision(changed, meta["id"], meta["purpose"]) != revision:
             raise reading.ReadingError("the save would have changed the page itself")
         if changed != original:
             replace(path, changed.encode("utf-8"), raw)
-    return {"state": "saved", "acknowledged": acknowledged, "file_revision": revision}
+    return {"state": "saved", "acknowledged": acknowledged, "file_revision": revision, **({"lost": lost} if lost else {})}
 
 
 # ---- looking at a page -------------------------------------------------------------
