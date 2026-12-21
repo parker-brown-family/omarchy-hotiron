@@ -21,7 +21,7 @@ create table if not exists pages (
   label_was text);  -- the page's label before it was marked done, put back if that is undone
 create table if not exists sends (
   id integer primary key, page integer not null, text text not null, made real not null,
-  state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered, or carried (into the agent by a later send, named in via)
+  state text not null default 'waiting', via text not null default '', at real,  -- waiting, queued at a door, held for the agent's next look, delivered, or carried (along with a later send, named in via, with how it was held after a colon)
   dest text not null default '');  -- who it is for, as the page said when it was sent
 create table if not exists listeners (page integer primary key, pid integer not null, started text not null, beat real not null);
 create table if not exists attention (page integer not null, part text not null, title text not null default '', words integer not null default 0,
@@ -51,6 +51,11 @@ PILES = ("new", "sent", "later", "done")
 # A page is in flight only while its agent has the notes. Notes a door refused are still the person's to deal with.
 HELD = "exists(select 1 from sends x where x.page=p.id and x.state='held')"
 PILE = f"case when p.later is not null and p.status<>'done' then 'later' when p.status='sent' and {HELD} then 'new' else p.status end"
+
+
+# The answers a send took along, by that send's id twice over, and how each was held before. An earlier version wrote the id alone.
+ALONG = "state='carried' and (via=? or via like ?)"
+WAS = "case when instr(via,':') then substr(via,instr(via,':')+1) else 'unsure:'||via end"
 
 
 def started(pid):
@@ -139,6 +144,10 @@ class Store:
             except sqlite3.OperationalError as e:
                 if "duplicate" not in str(e):
                     raise
+        # An earlier version could keep a send and leave behind the earlier answers it had taken along.
+        left = "state='carried' and exists(select 1 from sends p where p.id=cast(sends.via as integer) and p.state='held')"
+        if self.one(f"select 1 from sends where {left}"):
+            self.db.execute(f"update sends set state='held',via='unsure:'||cast(via as integer) where {left}")
 
     def version(self):
         return self.db.execute("pragma data_version").fetchone()[0]
@@ -152,6 +161,17 @@ class Store:
 
     def find(self, path):
         return self.one("select * from pages where path=?", str(Path(path).resolve()))
+
+    @contextlib.contextmanager
+    def together(self):
+        """Several writes as one: all of them, or none when something stops this program partway."""
+        self.db.execute("begin immediate")
+        try:
+            yield
+            self.db.execute("commit")
+        except BaseException:
+            self.db.execute("rollback")
+            raise
 
     def update(self, id, **kv):
         self.db.execute(f"update pages set {','.join(k + '=?' for k in kv)} where id=?", (*kv.values(), id))
@@ -386,28 +406,32 @@ class Store:
         """Hand over every answer waiting for this page, once. It counts as delivered only when `hand` has written it out."""
         if not self.one("select 1 from sends where page=? and state in ('waiting','held')", id):
             return 0  # asked every moment by every waiting agent, so it must not write
-        self.db.execute("begin immediate")
-        try:
+        with self.together():
             rows = [dict(r) for r in self.db.execute("select id,text,state,via from sends where page=? and state in ('waiting','held') order by id", (id,))]
             if rows:
                 hand([("(These may have reached you once already.)\n" if r["state"] == "held" and (r["via"].startswith(("unsure", "{"))) else "") + r["text"] for r in rows])
             for r in rows:
                 self.db.execute("update sends set state='delivered',via=?,at=? where id=?", (via, time.time(), r["id"]))
-            self.db.execute("commit")
-        except BaseException:
-            self.db.execute("rollback")
-            raise
         if rows:
-            self.taken(id)
+            self.taken(id, [r["id"] for r in rows])
         return len(rows)
 
-    def taken(self, id):
-        """A page that said its notes were queued for its agent now says they were sent. A label that can't be written
+    def about(self, page, sends):
+        """Whether the page's label is about one of these answers: it is about the newest one that wrote these words.
+        Words no answer is known to have written, as an earlier version left them, are about these unless another is on its way."""
+        was = self.label_of(page) or ""
+        row = self.one("select id from sends where page=? and json_extract(nullif(dest,''),'$.label')=? order by id desc", page["id"], was)
+        if row:
+            return row["id"] in sends
+        return was.startswith(("queued for ", "kept for ")) and all(r["id"] in sends for r in self.queued() if r["page"] == page["id"])
+
+    def taken(self, id, sends):
+        """A page that said these notes were queued for its agent now says they were sent. A label that can't be written
         never undoes a delivery."""
         try:
             page = self.get(id)
             was = self.label_of(page) or ""
-            if was.startswith("queued for "):
+            if was.startswith("queued for ") and self.about(page, sends):
                 self.label(page, "sent to " + was.removeprefix("queued for "))
         except (OSError, ValueError):
             pass
@@ -421,6 +445,36 @@ class Store:
         """One step for one answer. False when somebody else moved it first."""
         return self.db.execute("update sends set state=?,at=?,via=coalesce(?,via) where id=? and state=?", (new, time.time(), via, send_id, old)).rowcount == 1
 
+    def carry(self, send_id, via):
+        """An answer sets out for its agent and takes along every earlier one that never arrived, before a word of them
+        goes anywhere, so nobody else is handed them meanwhile. False when somebody took the answer first."""
+        with self.together():
+            moved = self.move(send_id, "waiting", "queued", via=via)
+            if moved:
+                self.db.execute("update sends set state='carried',via=?||via where state='held' and page=(select page from sends where id=?)", (f"{send_id}:", send_id))
+        return moved
+
+    def carried(self, send_id):
+        """The earlier answers this one took along, oldest first, each with how it was held."""
+        return [dict(r) for r in self.db.execute(f"select id,text,{WAS} as via from sends where {ALONG} order by id", (str(send_id), f"{send_id}:%"))]
+
+    def keep(self, send_id, via=None, unsure=False):
+        """An answer that didn't arrive is kept, and with it, in the same step, the earlier ones it took along: as they
+        were, or, when the agent may have had them after all, as possible repeats. False when somebody moved it first."""
+        with self.together():
+            moved = self.move(send_id, "queued", "held", via=via)
+            if moved:
+                self.db.execute(f"update sends set state='held',via={'?' if unsure else WAS} where {ALONG}", (*([f"unsure:{send_id}"] if unsure else []), str(send_id), f"{send_id}:%"))
+        return moved
+
+    def read_late(self, send_id):
+        """A kept answer reached its agent after all, and so did the earlier ones that were kept with it."""
+        with self.together():
+            moved = self.move(send_id, "held", "delivered")
+            if moved:
+                self.db.execute("update sends set state='carried',via=? where state='held' and via=?", (str(send_id), f"unsure:{send_id}"))
+        return moved
+
     def queued(self):
         return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='queued'")]
 
@@ -433,8 +487,8 @@ class Store:
         return bool(self.one("select 1 from sends where state='queued' and via like '{%' and json_extract(via, '$.transcript')=?", transcript))
 
     def unread(self, since):
-        """Sends kept after a woken or new agent didn't read them in time, still looked for."""
-        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='held' and via like '{%' and made>?", (since,))]
+        """Sends kept, since then, because a woken or new agent didn't read them in time: still looked for."""
+        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='held' and via like '{%' and at>?", (since,))]
 
     def kept(self, id):
         return "\n".join(r["text"] for r in self.held(id))
