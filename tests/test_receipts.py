@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import test_wake
 from test_wake import said
-from hotiron import agent, wake
+from hotiron import agent, pages, wake
 from hotiron.store import Store
 
 BIN = Path(__file__).resolve().parents[1] / "bin/hotiron"
@@ -170,6 +170,36 @@ class Waiting(unittest.TestCase):
         ours, its = pty.openpty(); self.addCleanup(os.close, ours)
         self.hears(stdout=its); os.close(its)
         self.assertIn(b"warmer, please", os.read(ours, 4096))
+
+    def marked_done(self, page, notes=(), spoil=False):
+        """What a waiting agent is told when the person leaves these notes on the page unsent and marks it done."""
+        self.html = page
+        w = subprocess.Popen([BIN, "add", page, "--wait"], stdout=subprocess.PIPE, text=True); self.addCleanup(w.wait); self.addCleanup(w.kill); self.addCleanup(w.stdout.close)
+        self.assertTrue(self.until(lambda: self.id() and self.store.listening(self.id())), "it waits")
+        edits = [{"op": "add", "nid": "a", "text": t, "ts": str(i)} for i, t in enumerate(notes)]
+        if edits and page.suffix == ".md": self.store.save_markdown(page, edits, [])
+        elif edits: pages.save_loose(page, edits, [{"nid": "a", "title": "Beds"}], "beds.html", False, True)
+        if spoil: page.unlink()
+        self.store.set_status(self.id(), "done")  # the list's own count is left as it was: it can trail the file
+        self.assertEqual(w.wait(10), 0)
+        return w.stdout.read()
+
+    def test_a_page_marked_done_with_notes_left_on_it_says_how_many_and_does_not_show_them(self):
+        md = self.dir / "beds.md"; md.write_text("# Beds\n\nDig the long bed.\n")
+        for page in (self.html, md):
+            told = self.marked_done(page, ["warmer, please", "and deeper"])
+            self.assertIn("2 notes", told, page.name); self.assertIn("did not send", told); self.assertIn(f"hotiron notes {page}", told)
+            self.assertNotIn("without a note", told); self.assertNotIn("warmer", told, "they were not sent")
+
+    def test_one_note_left_is_one_note(self):
+        self.assertIn("1 note ", self.marked_done(self.html, ["warmer, please"]))
+
+    def test_a_page_marked_done_with_no_notes_says_so_as_ever(self):
+        self.assertEqual(self.marked_done(self.html), f"The person marked {self.html} done without a note.\n")
+
+    def test_a_page_marked_done_that_cannot_be_read_does_not_say_there_were_no_notes(self):
+        told = self.marked_done(self.html, ["warmer, please"], spoil=True)
+        self.assertIn("done", told); self.assertNotIn("without a note", told); self.assertIn("could not", told)
 
 
 if __name__ == "__main__":

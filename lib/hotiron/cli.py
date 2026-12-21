@@ -15,7 +15,7 @@ For you
   hotiron time [PAGE]      where your reading time went, on one page or across all of them
   hotiron gather FOLDER   put the pages already in a folder under Done, so search finds them
   hotiron setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
-import argparse, json, os, shutil, sqlite3, stat, subprocess, sys, time
+import argparse, json, os, shlex, shutil, sqlite3, stat, subprocess, sys, time
 from pathlib import Path
 
 from . import pages
@@ -103,6 +103,20 @@ def through_shell(id):
     return False
 
 
+def finished(s, page):
+    """What a waiting agent hears when the person marks the page done. Notes they left on it unsent are counted, from the
+    page as it is now, and not shown: they never sent them."""
+    try:
+        s.recount(page["id"])
+        n = s.get(page["id"])["unsent"]
+    except (OSError, ValueError, TypeError):  # the page, or its place on the list, has gone
+        return f"The person marked {page['path']} done and sent no notes. The page could not be read, so whether notes were left on it isn't known."
+    if not n:
+        return f"The person marked {page['path']} done without a note."
+    return (f"The person marked {page['path']} done with {n} note{'' if n == 1 else 's'} left on it that they did not send. "
+            f"To see {'it' if n == 1 else 'them'}: hotiron notes {shlex.quote(page['path'])}")
+
+
 def wait(s, page):
     id, known_as, agent, begun = page["id"], False, above(), time.time()
     if not program():
@@ -129,7 +143,7 @@ def wait(s, page):
                 print(f"The person took {page['path']} off their list without an answer.")
                 return 0
             if now["status"] == "done" and (now["done"] or 0) > begun:
-                print(f"The person marked {page['path']} done without a note.")
+                print(finished(s, page))
                 return 0
         except sqlite3.OperationalError:
             pass  # the list is busy; the next look is in a moment
