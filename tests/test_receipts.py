@@ -1,0 +1,96 @@
+"""When notes count as read.
+Every conversation here is invented and lives in the test's own folder; Terminal Delight is the stand-in of test_wake,
+so no agent and no window opens anywhere while this runs."""
+import json, os, sys, time, unittest
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import test_wake
+from test_wake import said
+from hotiron import agent, wake
+
+TOLD = "/run/hotiron/agent-7-x.md"
+PROMPT = f"Pick up a page from Hotiron: Beds. First read {TOLD}: it says what this is and how to start."
+WOKEN = f"Hotiron: the person sent notes on your page Beds. Read {TOLD}: their notes, in their own words."
+LONG = "Dig the long bed first. " * 3000  # 72 KB
+
+
+def codex(*texts, role="user"):
+    """One message in a Codex transcript, a part for each text."""
+    return json.dumps({"type": "response_item", "payload": {"type": "message", "role": role, "content": [{"type": "input_text", "text": t} for t in texts]}})
+
+
+class Reading(test_wake.Home):
+    """wake.took on a new agent's conversation, and on a woken one's."""
+    def write(self, *lines, codex=False, name="new"):
+        f = self.dir / ("codex/sessions/2026/12/21/rollout-" if codex else "claude/projects/-work/"); f = Path(f"{f}{'' if codex else '/'}{name}.jsonl")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("".join(l + "\n" for l in lines))
+        return f
+
+    def took(self):
+        return wake.took(TOLD, time.time() - 5)
+
+    def test_a_first_prompt_after_long_instructions_is_a_receipt(self):
+        self.write(json.dumps({"type": "attachment", "content": LONG}), json.dumps({"type": "user", "isMeta": True, "message": {"role": "user", "content": LONG}}), said(PROMPT))
+        self.assertTrue(self.took())
+
+    def test_codex_writes_its_instructions_as_the_persons_and_the_prompt_after_them_is_a_receipt(self):
+        self.write(json.dumps({"type": "session_meta", "payload": {"cwd": "/w", "base_instructions": LONG}}), codex(LONG, role="developer"),
+                   codex("# AGENTS.md instructions for /w\n\n" + LONG, "<environment_context>\n  <cwd>/w</cwd>\n</environment_context>"), codex(PROMPT), codex=True)
+        self.assertTrue(self.took())
+
+    def test_a_later_question_that_names_the_file_is_not_a_receipt(self):
+        self.write(said("Plan the long bed"), said(f"what is in {TOLD}?"))
+        self.assertFalse(self.took(), "Claude")
+        self.write(codex("<environment_context></environment_context>"), codex("Plan the long bed"), codex(f"what is in {TOLD}?"), codex=True)
+        self.assertFalse(self.took(), "Codex")
+
+    def test_instructions_that_name_the_file_are_not_a_receipt(self):
+        self.write(codex("# AGENTS.md instructions for /w\n\n" + PROMPT), codex("Plan the long bed"), codex=True)
+        self.assertFalse(self.took())
+
+    def test_a_first_prompt_still_being_written_is_found_once_it_is_whole(self):
+        line = said(PROMPT)
+        f = self.write(json.dumps({"type": "summary"})); self.assertFalse(self.took())
+        with f.open("a") as w: w.write(line[:60])
+        self.assertFalse(self.took())
+        with f.open("a") as w: w.write(line[60:] + "\n")
+        self.assertTrue(self.took())
+
+    def test_a_conversation_whose_first_prompt_is_known_is_never_read_again(self):
+        f = self.write(said("Plan the long bed")); self.assertFalse(self.took())
+        with f.open("a") as w: w.write(said("and the short one") + "\n")
+        with mock.patch("builtins.open", side_effect=AssertionError("read again")):
+            self.assertFalse(self.took())
+
+    def test_a_woken_conversation_asked_about_the_file_has_not_been_handed_it(self):
+        f = self.write(said("Plan the long bed")); start = f.stat().st_size
+        with f.open("a") as w: w.write(said(f"what is in {TOLD}?") + "\n")
+        self.assertFalse(wake.took(TOLD, 0, str(f), start))
+        with f.open("a") as w: w.write(said(WOKEN) + "\n")
+        self.assertTrue(wake.took(TOLD, 0, str(f), start), "the prompt it is woken with, even after something else was typed")
+
+    def test_each_first_prompt_hotiron_types_is_a_receipt(self):
+        """The words agent.py types and the words wake.py looks for can't drift apart."""
+        runs = []
+        def run(command, seconds=0):
+            runs.append(command); return 0, "4242 opening", ""
+        page = {"id": 7, "path": str(self.work / "p.html"), "title": "Beds"}
+        woken = {"agent": "claude", "session": test_wake.CLAUDE, "cwd": str(self.work)}
+        with mock.patch.dict(os.environ, {"HOTIRON_AGENT_OPENS": "claude", "HOTIRON_DELIGHT": "sh", "HYPRLAND_INSTANCE_SIGNATURE": ""}), \
+             mock.patch.object(agent.doors, "run", run), mock.patch.object(agent, "vouch", lambda: ""):
+            for told in (TOLD, "/run/" + "d" * 150 + "/agent-7-x.md"):  # the second is too long for the page's title to fit
+                for how in ({"woken": woken}, {"pickup": True}):
+                    agent.open_agent({**page, "title": "B" * 120}, "notes", told=told, **how)
+                    command = agent.shlex.split(runs[-1][runs[-1].index("--run") + 1])
+                    line = said(command[command.index("--prompt") + 1])
+                    f = self.write(said("Plan the long bed"), line, name="woken")
+                    self.assertTrue(wake.took(told, 0, str(f), 0), command)
+                    f.unlink(); self.write(line, name=f"new{len(runs)}")
+                    self.assertTrue(wake.took(told, time.time() - 5), command)
+
+
+if __name__ == "__main__":
+    unittest.main()
