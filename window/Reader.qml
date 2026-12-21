@@ -223,7 +223,7 @@ Item {
         portrait.restart()
       } else if (i.status === WebEngineView.LoadFailedStatus) win.tell("Couldn't load the page: " + i.errorString, false)
     }
-    onRenderProcessTerminated: function(how) { if (how !== WebEngineView.NormalTerminationStatus) { root.ready = false; if (win.sending === root.pageId) win.sending = 0; win.tell("The page crashed. Ctrl+R loads it again", false) } }
+    onRenderProcessTerminated: function(how) { if (how !== WebEngineView.NormalTerminationStatus) { root.ready = false; if (win.sending === root.pageId) { win.sending = 0; win.callOff() } win.tell("The page crashed. Ctrl+R loads it again", false) } }
     onJavaScriptConsoleMessage: function(level, text) {
       if (!root.given || text.indexOf(root.given.nonce) !== 0) return
       try { var m = JSON.parse(text.slice(root.given.nonce.length)) } catch (e) { return }

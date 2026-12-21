@@ -1,6 +1,8 @@
 """The strike (window/Forge.qml) in the real window, on a display of its own: sending lays the window down and strikes it,
-a delivery welds it back as the next page, a key skips to the end, and notes that did not go end on the red card."""
-import subprocess, sys, time, unittest
+a delivery welds it back as the next page, a key skips to the end, notes that did not go end on the red card, and an answer
+that is slow to come gives the window back. The display is drawn in software: the first frame of the anvil took 0.6 s on an
+idle machine and 3 s on a busy one, so these wait for what they look for, and never judge one picture at a fixed moment."""
+import os, signal, subprocess, sys, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rig import Rig
@@ -13,6 +15,13 @@ def differ(a, b):
     return float(r.stderr.split("(")[1].split(")")[0])
 
 
+def no_3d():
+    """What the window lacks to draw the strike, or None. Forge.qml loads only where all of these are installed."""
+    roots = [Path(p) for p in os.environ.get("QML_IMPORT_PATH", "").split(":") if p] + [Path("/usr/lib/qt6/qml"), Path("/usr/lib64/qt6/qml")]
+    return next((m for m in ("QtQuick3D", "QtQuick3D/Helpers", "QtQuick3D/Particles3D") if not any((r / m / "qmldir").is_file() for r in roots)), None)
+
+
+@unittest.skipIf(no_3d(), f"{no_3d()} is not installed (qt6-quick3d), so the window has no strike to look at, only its card")
 class Strike(unittest.TestCase):
     def setUp(self):
         self.r = Rig("1280x800", strike=True); self.addCleanup(self.r.stop)
@@ -32,24 +41,43 @@ class Strike(unittest.TestCase):
         self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file"); self.r.key("Escape"); time.sleep(.6)
         return page, nxt, listen
 
+    def lies_down(self, before, seconds=25):
+        """Wait until the screen is no longer the window as it was. Says why, when it never moves."""
+        end, worst = time.time() + seconds, 0
+        while time.time() < end:
+            worst = max(worst, differ(before, self.r.shot(self.r.dir / "mid.png")))
+            if worst > 0.08:
+                return
+            self.assertEqual(self.r.complaints(), [], "the strike could not be loaded or drawn")
+        self.fail(f"the strike loaded without a complaint, and the window never lay down in {seconds} s (it moved by {worst:.3f}); the log ends: {self.r.log()[-600:]}")
+
+    def stands(self, before, seconds):
+        """Wait until the screen is the window as it was, whatever its belt and its button now say."""
+        end, last = time.time() + seconds, 1
+        while time.time() < end and last > 0.05:
+            time.sleep(.3); last = differ(before, self.r.shot(self.r.dir / "up.png"))
+        return last
+
     def shown(self, page):
         return self.r.js("document.visibilityState", page.name) == "visible"
 
     def test_a_delivered_send_strikes_the_window_and_welds_it_back_as_the_next_page(self):
         page, nxt, agent = self.ready()
         before = self.r.shot(self.r.dir / "before.png")
-        self.r.key("ctrl+shift+Return"); time.sleep(1.2)
-        self.assertGreater(differ(before, self.r.shot(self.r.dir / "mid.png")), 0.08, "the window lay down under the anvil")
-        out, _ = agent.communicate(timeout=10)
+        self.r.key("ctrl+shift+Return"); self.lies_down(before)
+        out, _ = agent.communicate(timeout=20)
         self.assertEqual(out.count("Peas first"), 1, out)
-        self.r.until(lambda: self.shown(nxt), 12, "the next page")
-        time.sleep(1.5); after = self.r.shot(self.r.dir / "after.png"); time.sleep(.5)
-        self.assertLess(differ(after, self.r.shot(self.r.dir / "still.png")), 0.01, "the strike is over and nothing moves")
+        self.r.until(lambda: self.shown(nxt), 25, "the next page")
+        def still():
+            after = self.r.shot(self.r.dir / "after.png"); time.sleep(.5)
+            return differ(after, self.r.shot(self.r.dir / "still.png")) < 0.01
+        self.r.until(still, 20, "the end of the strike, with nothing moving")
         self.assertEqual(self.r.complaints(), [])
 
     def test_a_key_skips_the_strike(self):
         page, nxt, agent = self.ready()
-        self.r.key("ctrl+shift+Return"); time.sleep(.9); self.r.key("space"); t = time.time()
+        before = self.r.shot(self.r.dir / "before.png")
+        self.r.key("ctrl+shift+Return"); self.lies_down(before); self.r.key("space"); t = time.time()
         self.r.until(lambda: self.shown(nxt), 6, "the next page")
         self.assertLess(time.time() - t, 2.5, "skipped, not played out")
         self.assertEqual(self.r.complaints(), [])
@@ -72,11 +100,53 @@ class Strike(unittest.TestCase):
         page, nxt, _ = self.ready(agent=False)
         self.r.key("ctrl+shift+Return")
         self.r.until(lambda: "wl-copy" in self.r.actions(), 6, "the notes on the clipboard")
-        time.sleep(5)
+        def red():
+            shot = self.r.shot(self.r.dir / "card.png")
+            return float(subprocess.run(["magick", str(shot), "-fuzz", "12%", "-fill", "white", "-opaque", "#d9636c", "-fill", "black", "+opaque", "white", "-format", "%[fx:mean*w*h]", "info:"], capture_output=True, text=True).stdout)
+        time.sleep(3); self.r.until(lambda: red() > 800, 20, "the card's red edge")
         self.assertTrue(self.shown(page), "the same page stands back up")
-        shot = self.r.shot(self.r.dir / "card.png")
-        red = subprocess.run(["magick", str(shot), "-fuzz", "12%", "-fill", "white", "-opaque", "#d9636c", "-fill", "black", "+opaque", "white", "-format", "%[fx:mean*w*h]", "info:"], capture_output=True, text=True).stdout
-        self.assertGreater(float(red), 800, "the card's red edge")
+        self.assertEqual(self.r.complaints(), [])
+
+    def held(self):
+        """A send under the anvil whose answer does not come: the desk behind the window stands still. Returns the way to let it go on."""
+        got = self.ready(); before = self.r.shot(self.r.dir / "before.png")
+        desk = self.r.app.pid; os.kill(desk, signal.SIGSTOP); self.addCleanup(os.kill, desk, signal.SIGCONT)
+        self.r.key("ctrl+shift+Return"); self.lies_down(before)
+        return got, before, lambda: os.kill(desk, signal.SIGCONT)
+
+    def test_an_answer_that_is_slow_to_come_gives_the_window_back_and_strikes_when_it_does(self):
+        # 2026-12-21: the anvil hung over the page while the send behind it waited, and nothing ever took it away.
+        (page, nxt, agent), before, go_on = self.held()
+        self.assertLess(self.stands(before, 25), 0.05, "the window stands back up, though no answer has come")
+        self.assertIsNone(agent.poll(), "and nothing has been handed over yet")
+        go_on(); self.lies_down(before)
+        out, _ = agent.communicate(timeout=20)
+        self.assertEqual(out.count("Peas first"), 1, out)
+        self.r.until(lambda: self.shown(nxt), 25, "the next page")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_late_answer_leaves_a_note_being_written_alone(self):
+        (page, nxt, agent), before, go_on = self.held()
+        self.assertLess(self.stands(before, 25), 0.05, "the window stands back up")
+        self.r.click(640, 700); self.r.key("Tab"); time.sleep(.4); self.r.key("ctrl+Return"); time.sleep(.6); self.r.type("Then the beans")
+        writing = self.r.shot(self.r.dir / "writing.png")
+        go_on(); out, _ = agent.communicate(timeout=20)
+        self.assertEqual((out.count("Peas first"), out.count("Then the beans")), (1, 0), out)
+        time.sleep(2)
+        self.assertLess(differ(writing, self.r.shot(self.r.dir / "still.png")), 0.08, "no anvil comes down on the note")
+        self.assertTrue(self.shown(page), "and the page stays")
+        self.r.key("ctrl+Return"); self.r.until(lambda: sorted(words(page)) == ["Peas first", "Then the beans"], 8, "the second note in the file")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_page_that_dies_under_the_anvil_takes_the_anvil_with_it(self):
+        # Nothing will ever answer for a page whose process has ended, so nothing would ever take the anvil away.
+        _, before, _ = self.held()
+        for p in [p for p in self.r.ours() if b"--type=renderer" in Path(f"/proc/{p}/cmdline").read_bytes()]:
+            os.kill(p, signal.SIGKILL)
+        def quiet():  # under the anvil the iron breathes, so two pictures are never the same
+            a = self.r.shot(self.r.dir / "gone.png"); time.sleep(.5)
+            return differ(a, self.r.shot(self.r.dir / "gone2.png")) < 0.0005
+        self.r.until(quiet, 15, "the window, still, with no anvil over it")
         self.assertEqual(self.r.complaints(), [])
 
 
