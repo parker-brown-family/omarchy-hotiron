@@ -503,7 +503,7 @@ class Desk:
         found = wake.conversation(page)
         if found and found["running"]:
             return doors.answer("refused", f"{page['agent']}'s conversation is open somewhere Hotiron can't type into. These are kept for it", "elsewhere")
-        told = agent.note(page, whole if found else agent.brief(page, whole))
+        told = agent.note(page, whole if found else agent.answer_brief(page, whole))
         with self.lock:
             if found and self.store.waking(found["transcript"]):
                 os.unlink(told)
