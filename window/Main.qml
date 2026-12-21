@@ -204,31 +204,36 @@ Window {
     var r = reader, id = now, into = at === "page"
     if (!r || sending) return
     if (hands.hearing) return tell("You are still saying a note. Thumb up ends it, then send", false)
-    sending = id
+    sending = id; overdue = false
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
     // The strike starts on the key when there is something to send: notes not yet sent, or one still being written.
     // The answer to the send decides the blows. A send that could not go calls it off, and the window says why.
     var anvil = function() { if (forge.item && sending === id && !win.striking) forge.item.begin() }
     if (page && page.unsent > 0) anvil(); else r.guest("writing()", function(busy) { if (busy) anvil() })
-    var off = function() { if (win.striking) forge.item.cancel() }
-    r.finish(function(whole) { if (!whole) { sending = 0; off(); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
+    r.finish(function(whole) { if (!whole) { sending = 0; callOff(); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
       act({ do: "send", id: id, state: state }, function(got) {
         if (sending === id) sending = 0
-        if (got.failed) return off()
-        if (now !== id) { if (win.striking) forge.item.answer(null); return }
+        if (got.failed) return callOff()
+        if (now !== id) { if (win.striking) forge.item.answer(null); if (overdue) tell(sent.said(got), got.good); return }
         got.title = title; sentInto = into
         if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
         // The 3D strike, where it is installed, decides the blows from the answer. Without it, the card: taken, the page
         // is in flight, and the next one that needs you comes up after the card's strike, or at once.
         // Notes the window did not know were there, taken all the same, strike now.
-        if (got.state === "delivered" && forge.item && !win.striking) forge.item.begin()
-        if (win.striking) forge.item.answer(got)
-        else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
-        else { sent.light(got); keys.forceActiveFocus() }
+        var play = function() {
+          if (got.state === "delivered" && forge.item && !win.striking) forge.item.begin()
+          if (win.striking) forge.item.answer(got)
+          else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
+          else { sent.light(got); keys.forceActiveFocus() }
+        }
+        // The window was given back before this answer came. Whoever is writing another note by now is told, and left to it.
+        if (overdue) r.guest("writing()", function(busy) { busy ? tell(sent.said(got), got.good) : play() }); else play()
       })
     }) })
   }
+  property bool overdue: false        // the strike gave the window back before the send was answered
+  function callOff() { if (striking) forge.item.cancel() }
   property int wasAt: 0
   property bool sentInto: false
   function closeSent() { sent.out(); moveOn(sentInto) }
@@ -690,6 +695,7 @@ Window {
     Connections {
       target: forge.item
       ignoreUnknownSignals: true
+      function onTired() { win.overdue = true; if (win.sending) win.tell("Your notes are still on their way. This window says when an agent has them", true) }
       function onAway() { win.moveOn(false) }                            // the next page opens under the broken glass
       function onDone(n) { var went = !!n && n.state === "delivered"; if (n && !went) sent.light(n); if (went && win.sentInto) win.goIn(); else keys.forceActiveFocus() }
     }
