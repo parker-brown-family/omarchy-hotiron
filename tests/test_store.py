@@ -171,6 +171,32 @@ class ShortTitle(unittest.TestCase):
         self.assertEqual(short_title("2026-12-18 launch"), "2026-12-18 launch")
 
 
+class RebuiltBrief(unittest.TestCase):
+    """A brief rebuilt while the person writes on it: a note whose passage is gone is kept aside and holds nothing up."""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        os.environ["XDG_STATE_HOME"] = d.name + "/state"; os.environ["XDG_CONFIG_HOME"] = d.name + "/config"
+        from hotiron.desk import Desk
+        self.desk = Desk(); self.addCleanup(self.desk.http.server_close); self.desk.copy = lambda *a: None
+        # Never handed on: a page with no agent falls to opening one, and that would open a real tab in the person's
+        # Terminal Delight (21 December, an OpenCode tab with this test's page in it).
+        self.desk.hand = lambda page, number, text, n, *a: {"state": "held", "who": "nobody", "n": n}
+        self.page = Path(d.name) / "brief.html"; self.page.write_bytes((Path(__file__).resolve().parent / "pages/brief.html").read_bytes())
+
+    def test_a_note_kept_aside_does_not_stop_the_others_being_sent(self):
+        from hotiron import brief_format as fmt
+        text = self.page.read_text()
+        meta, anchor = fmt.island(text, "brief-meta")[1], next(iter(fmt.Page(text).targets))
+        id = self.desk.store.add(self.page)["id"]; self.desk.docs[id] = {"kind": "brief"}
+        ok, gone = {"text": "Yes", "ts": "2026-12-21 14:50"}, {"text": "Keep the visor", "ts": "2026-12-21 14:51"}
+        session = {"session": "s1", "document": meta["id"], "revision": "sha256:" + "0" * 64, "host": "browser", "method": 1, "targets": [], "gaps": []}
+        self.desk.save(id, {"format": 1, "reading": session, "note_edits": [{"op": "add", "anchor": anchor, "note": ok}, {"op": "add", "anchor": "sec-gone", "note": gone}]})
+        self.assertIn("Keep the visor", next((self.desk.store.home / "unsaved").iterdir()).read_text())
+        self.desk.send(id, {"notes": {anchor: [ok], "sec-gone": [gone]}, "concurs": {}})
+        text = self.desk.store.one("select text from sends where page=?", id)["text"]
+        self.assertIn("Yes", text); self.assertNotIn("Keep the visor", text)
+
+
 class Labels(unittest.TestCase):
     """Done writes the word into the page; undoing it puts back what the page said before."""
     def setUp(self):

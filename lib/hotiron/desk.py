@@ -204,6 +204,7 @@ class Desk:
         self.docs = {}                       # page id -> what the open page was given
         self.wanted = None                   # a page to bring up: [serial, id]
         self.serial, self.changed = 0, {}    # page id -> rewritten since it was drawn
+        self.gone = {}                       # page id -> keys of notes kept aside because their passage was rebuilt away
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
         self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
@@ -388,6 +389,11 @@ class Desk:
             got = pages.save_brief(Path(page["path"]), request)
             lost = got.pop("lost", None)
             if lost:  # notes on passages the rebuilt page no longer has: kept, and said
+                gone = {}
+                for e in lost:
+                    if e.get("op") == "add" and isinstance(e.get("note"), dict):
+                        gone.setdefault(e["anchor"], []).append(e["note"])
+                self.gone.setdefault(id, set()).update(self.store.keys(gone, {}))  # a send no longer waits for these
                 kept = f"{id}-gone-{int(time.time() * 1000)}"
                 self.rescue(kept, page, {"notes_on_passages_now_gone": lost})
                 self.late = {"id": time.time(), "said": f"The agent rebuilt {page['title'] or 'this page'} without the passages {len(lost)} of your notes were on. They are kept in {self.store.home}/unsaved/{kept}.json"}
@@ -404,7 +410,8 @@ class Desk:
         self.pull(id, state)
         if self.docs.get(id, {}).get("kind") == "brief" and isinstance(state, dict):
             # The page saves for itself; nothing goes out until the file holds what is on screen.
-            shown, end = set(self.store.keys(state.get("notes") or {}, state.get("concurs") or {})), time.time() + 4
+            shown = set(self.store.keys(state.get("notes") or {}, state.get("concurs") or {})) - self.gone.get(id, set())
+            end = time.time() + 4
             while True:
                 with self.lock:
                     notes, concurs, _ = self.store.notes_of(self.store.get(id))
