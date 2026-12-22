@@ -37,6 +37,10 @@ LOST = re.compile(rb"context lost via|context is marked as lost|context already 
                   rb"|Failed to initialize Skia for SharedContextState|SharedImageStub: unable to create context")
 SOFT = "The graphics card wouldn't draw the page, so it is drawn without the card until Hotiron opens again. Your notes are as you left them"
 BARE = "The graphics card had no memory left, so Hotiron is drawn without it until it opens again, and moves less smoothly. Your notes are as you left them"
+FULL = "The graphics card is nearly full, so pages are drawn without it until Hotiron opens again"
+CRASHED = "Hotiron's window crashed, so it was opened again. Your notes are as you left them"
+CRASHES = tuple(-s for s in (signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS, signal.SIGILL, signal.SIGFPE, signal.SIGTRAP))
+ROOM = 1024  # MiB free on the card, under which the page engine doesn't start on it
 MESA = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")  # the drawing library that can work on the processor alone
 MOST_LOG = 32 << 20  # window.log is emptied past this: an engine repeating itself would otherwise fill the disk
 # The page engine reaches nothing but Hotiron. A page's own walls (serve.walls) don't govern WebRTC or a connection warmed
@@ -55,6 +59,15 @@ def runtime():
     d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / ("hotiron" + (f"-{hashlib.sha256(str(pages.apart()).encode()).hexdigest()[:8]}" if pages.apart() else ""))
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     return d
+
+
+def room():
+    """MiB free on the card the desktop is drawn with, or None when nothing here can say. Only NVIDIA's is asked, and only
+    where the desktop uses it: asking a second card that sleeps would wake it."""
+    if os.environ.get("__GLX_VENDOR_LIBRARY_NAME") != "nvidia" or not shutil.which("nvidia-smi"):
+        return None
+    free = re.findall(r"(?m)^\s*(\d+)\s*$", doors.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], seconds=3)[1] or "")
+    return max(map(int, free)) if free else None
 
 
 def config_file():
@@ -233,6 +246,7 @@ class Desk:
         self.showing = None                  # the page the window last opened
         self.leave, self.soft = False, False # the window asked to close itself; the page engine drawing without the card
         self.bare = False                    # and the window itself drawing without it
+        self.crashed = None                  # when the window last crashed and was opened again
         self.log_at, self.losses = 0, []     # how far window.log has been read; when the engine last said its context was lost
 
     def listen(self):
@@ -1099,7 +1113,14 @@ class Desk:
         threading.Thread(target=self.control, args=(sock,), daemon=True).start()
         threading.Thread(target=self.follow, daemon=True).start()
         self.place()
-        (self.store.home / "window.log").write_bytes(b"")
+        log = self.store.home / "window.log"
+        if log.exists() and log.stat().st_size:  # what the last window said is kept: it is all there is to go on after a crash
+            os.replace(log, log.with_name("window.log.1"))
+        log.write_bytes(b"")
+        free = room()
+        if free is not None and free < ROOM:  # it would lose the card again and again, and the page would flash
+            print(f"hotiron: the graphics card has {free} MiB free; pages are drawn without it", file=sys.stderr)
+            self.soft, self.late = True, {"id": time.time(), "said": FULL}
         self.launch()
         # Open until the person closes it: a window the shell took down when it restarted comes back with the shell.
         was_open = self.store.home / "was-open"
@@ -1108,12 +1129,8 @@ class Desk:
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda n, _f: (told.append(n), self.child.terminate()))
         self.store.tell_bar()
-        while self.child.poll() is None or (self.child.returncode == 3 and not self.bare and not told):
+        while self.child.poll() is None or (not told and self.back()):
             try:
-                if self.child.returncode == 3:  # the card gave the window nowhere to draw: once more, on the processor
-                    print("hotiron: the graphics card would not give the window anywhere to draw; opening it again without the card", file=sys.stderr)
-                    self.bare = True
-                    self.again(BARE)
                 self.tick()
                 if self.lost() and not self.soft:  # read even once off the card, so the log is still kept small
                     self.without_the_card()
@@ -1126,7 +1143,8 @@ class Desk:
         if not told and self.child.returncode >= 0:  # closed by the person, or by the window for a reason it says below
             was_open.unlink(missing_ok=True)
         said = {3: "Neither the graphics card nor the processor would draw the window. The card does this when its memory is full. Open Hotiron again in a moment.",
-                4: "The window couldn't make itself known to Hotiron, so it closed. Open Hotiron again."}.get(self.child.returncode)
+                4: "The window couldn't make itself known to Hotiron, so it closed. Open Hotiron again.",
+                **{c: "It crashed twice within a minute, so it was left closed. Your notes are saved. What it said is in ~/.local/state/hotiron/window.log" for c in CRASHES}}.get(self.child.returncode)
         if said:  # Main.qml ended it for a reason the person should hear
             print(f"hotiron: {said}", file=sys.stderr)
             try:
@@ -1149,6 +1167,21 @@ class Desk:
                                           env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, preexec_fn=lambda me=os.getpid(): die_with_parent(me))
         if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # it opens where the person keeps it
             threading.Thread(target=home.go_home, args=(self.child.pid, self.store.home / "place.json", 10), daemon=True).start()
+
+    def back(self):
+        """The window ended without being asked to. True once it is open again, on the page it was on."""
+        code = self.child.returncode
+        if code == 3 and not self.bare:  # the card gave the window nowhere to draw: once more, on the processor
+            print("hotiron: the graphics card would not give the window anywhere to draw; opening it again without the card", file=sys.stderr)
+            self.bare = True
+            self.again(BARE)
+            return True
+        if code in CRASHES and (self.crashed is None or time.time() - self.crashed > 60):  # one that crashes on opening isn't opened for ever
+            print(f"hotiron: the window crashed ({signal.Signals(-code).name}); opening it again", file=sys.stderr)
+            self.crashed = time.time()
+            self.again(CRASHED, soft=self.soft)
+            return True
+        return False
 
     def lost(self):
         """Has the page engine lost its drawing context for good, or never had one? Ten times in five seconds: one loss
@@ -1183,9 +1216,9 @@ class Desk:
                 self.child.kill(); self.child.wait()
         self.again(SOFT)
 
-    def again(self, said):
-        """Open the window once more, on the page it was on, with the page engine off the card, and say why."""
-        self.leave, self.soft, self.ticket = False, True, secrets.token_urlsafe(32)
+    def again(self, said, soft=True):
+        """Open the window once more, on the page it was on, with the page engine off the card unless told, and say why."""
+        self.leave, self.soft, self.ticket = False, soft, secrets.token_urlsafe(32)
         self.late = {"id": time.time(), "said": said}
         if self.showing:
             self.want(self.showing)

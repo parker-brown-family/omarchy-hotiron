@@ -18,6 +18,11 @@ Window {
   // every page handed to it. It ends instead, so the program behind it can say why and the next open starts afresh.
   onSceneGraphError: function(error, message) { console.error("hotiron: the window cannot draw: " + message); Qt.exit(3) }
 
+  // The strike's own letters, loaded here, before there is a page engine. The engine reads the list of fonts from threads of
+  // its own, and a font added to the list while one of them reads it ends the program (2026-12-22). No other file loads one.
+  FontLoader { id: letters; source: "fonts/NotoSans-Black-latin.woff2" }
+  readonly property string black: letters.font.family
+
   property string address: Qt.application.arguments[Qt.application.arguments.length - 2]  // a ticket at first, good for one use
   readonly property string home: Qt.application.arguments[Qt.application.arguments.length - 1]
   property var model: ({ v: 0, piles: { new: [], sent: [], later: [], done: [] }, counts: { new: 0, sent: 0, later: 0, done: 0 }, changed: [], wanted: null, now: 0,
@@ -94,7 +99,7 @@ Window {
       if (r.same) return Qt.callLater(watch)
       // The graphics card lost the page's drawing context and the page sits blank. Hotiron opens the window again
       // without the card, on the same page; this one closes the way Ctrl+Q does, so a note being typed is written down.
-      if (r.leave) return win.close()
+      if (r.leave) { win.lost = true; return win.close() }
       if (agentCarry.dragging) return again.start()  // the list holds still under the agent being carried
       var wanted = r.wanted && (!model.wanted || r.wanted[0] !== model.wanted[0]) ? r.wanted[1] : 0, first = model.v === 0
       if (r.late && (!model.late || r.late.id !== model.late.id)) tell(r.late.said, false)
@@ -422,6 +427,7 @@ Window {
 
   // Notes typed a moment ago go into the file before the window goes.
   property bool leaving: false
+  property bool lost: false        // the card has let the page go: covered from now until the window opens again
   onClosing: function(e) {
     if (leaving || !reader || !reader.given) return
     e.accepted = false
@@ -617,6 +623,10 @@ Window {
         text: win.pile === "new" ? "Nothing needs you" : win.pile === "sent" ? "Nothing in flight" : win.pile === "later" ? "Nothing pinned for your full attention" : "Nothing done yet"
         color: win.dim; font { family: win.family; pixelSize: 16 }
       }
+      // An engine without the card asks for it again fifty times a second, and the page flashes white and black each time.
+      Rectangle { anchors.fill: parent; z: 5; visible: win.lost; color: win.paneFill
+        Text { anchors.centerIn: parent; width: parent.width - 60; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: win.dim; font { family: win.family; pixelSize: 16 }
+          text: "The graphics card stopped drawing this page. Opening it again without the card. Your notes are safe" } }
       WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: function(e) { win.pageBy(e.angleDelta.y > 0 ? 1 : -1) } }
 
       Rectangle {

@@ -58,7 +58,8 @@ class Window(unittest.TestCase):
             for _ in range(12):
                 log.write("[1:2:1218/092000.000:ERROR:shared_context_state.cc(1313)] SharedContextState context lost via Skia OOM.\n"); log.flush(); time.sleep(.03)
         self.r.until(lambda: window() and window() != was, 25, "the window again")
-        flags = lambda: (Path(f"/proc/{window()[0]}/environ").read_bytes().split(b"QTWEBENGINE_CHROMIUM_FLAGS=")[1].split(b"\0")[0])
+        flags = lambda: b"".join(Path(f"/proc/{w}/environ").read_bytes() for w in window()).partition(b"QTWEBENGINE_CHROMIUM_FLAGS=")[2].partition(b"\0")[0]
+        self.r.until(flags, 5, "the new window's surroundings")  # a program just started has none for a moment
         self.assertIn(b"--disable-gpu", flags(), "the page engine off the card")
         self.up(page)
         self.assertEqual(self.r.js(drafts, page.name), "Half typed", "the note being typed is as it was left")
@@ -406,6 +407,25 @@ class Window(unittest.TestCase):
         self.r.key("Return"); self.r.until(lambda: tabs() == 1, 6, "the new agent"); time.sleep(1.5)
         if os.environ.get("KEEP"): self.r.shot(Path(os.environ["KEEP"]) / "after.png")
         self.assertEqual(tabs(), 1); self.assertEqual(self.r.complaints(), [])
+
+    def test_a_page_the_card_let_go_is_covered_until_the_window_is_back(self):
+        # 2026-12-22: the engine asked a full card for the page 47 times a second for three seconds, and the page flashed each time.
+        # This page's script never answers, so the window takes its longest to close; what it shows meanwhile is one still card.
+        page = self.r.page("seeds.html", PLAIN.replace("<style>", "<style>html{background:#fff}")); self.r.start("open", page); self.up(page)
+        at = (500, 900); self.assertEqual(self.r.pixel(*at).upper(), "FFFFFF", "the page's own paper")
+        threading.Thread(target=self.r.js, args=("(()=>{const t=Date.now();while(Date.now()-t<6000);})()", page.name), daemon=True).start(); time.sleep(.5)
+        with open(self.r.dir / "state/hotiron/window.log", "a") as log:
+            log.write("[1:2:1218/092000.000:ERROR:shared_context_state.cc(1313)] SharedContextState context lost via Skia OOM.\n" * 12)
+        time.sleep(1.2); got = {self.r.pixel(*at).upper() for _ in range(5)}
+        if os.environ.get("KEEP"): self.r.shot(Path(os.environ["KEEP"]) / "covered.png")
+        self.assertEqual(len(got), 1); self.assertNotIn("FFFFFF", got)
+        self.r.until(lambda: "opening the window again without it" in (self.r.dir / "out").read_text() and self.r.js("document.readyState", page.name) == "complete", 20, "the page again")
+        self.r.until(lambda: self.r.pixel(*at).upper() == "FFFFFF", 8, "the page uncovered")
+
+    def test_the_last_windows_log_is_kept(self):
+        home = self.r.dir / "state/hotiron"; home.mkdir(parents=True, exist_ok=True); (home / "window.log").write_text("what the last one said\n")
+        page = self.r.page("seeds.html", PLAIN); self.r.start("open", page); self.up(page)
+        self.assertEqual((home / "window.log.1").read_text(), "what the last one said\n"); self.assertNotIn("the last one", (home / "window.log").read_text())
 
     def test_sound_video_and_motion_play(self):
         d = self.r.dir / "pages"

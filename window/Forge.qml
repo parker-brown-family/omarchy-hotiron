@@ -628,7 +628,6 @@ Item {
   }
 
   // ---- the word, torn: strike.html's glitch(), and the bar that says who has the notes ----
-  FontLoader { id: black; source: "fonts/NotoSans-Black-latin.woff2" }
   readonly property real wS: Math.min(height * .17, width / 4.6)       // the word's size
   readonly property real wY: height * .43                              // its middle
   readonly property real barF: Math.max(16, height * .046)              // the bar's letters
@@ -658,7 +657,7 @@ Item {
   }
   Item {
     id: plain; width: root.wS * 4.2; height: root.wS * 1.5
-    Text { anchors.centerIn: parent; text: "STRUCK"; color: "white"; font { family: black.font.family; weight: Font.Black; pixelSize: root.wS; letterSpacing: root.wS * .03 } }
+    Text { anchors.centerIn: parent; text: "STRUCK"; color: "white"; font { family: root.win && root.win.black ? root.win.black : "sans-serif"; weight: Font.Black; pixelSize: root.wS; letterSpacing: root.wS * .03 } }
   }
   ShaderEffectSource { id: plainTex; sourceItem: plain; hideSource: true; width: 1; height: 1; visible: false }
   Item {
@@ -693,6 +692,6 @@ Item {
       Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: -root.barF * .12; text: barText.text; color: win ? win.bad : "red"; font: barText.font; textFormat: Text.PlainText }
       Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: root.barF * .12; text: barText.text; color: "white"; font: barText.font; textFormat: Text.PlainText } }
     Text { id: barText; anchors.centerIn: parent; text: root.news && win ? win.notes(root.news.n) + " handed to " + root.news.who : ""; color: win ? win.bg : "black"; textFormat: Text.PlainText
-      font { family: black.font.family; weight: Font.Black; pixelSize: root.barF; letterSpacing: root.barF * .04 } }
+      font { family: root.win && root.win.black ? root.win.black : "sans-serif"; weight: Font.Black; pixelSize: root.barF; letterSpacing: root.barF * .04 } }
   }
 }
