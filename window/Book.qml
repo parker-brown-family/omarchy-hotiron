@@ -45,7 +45,9 @@ Rectangle {
       { page: "sending", kind: "flag", as: "words", name: "Words after the smash", kept: "config.toml", keys: "",
         says: "STRUCK, and who has your notes, once the glass breaks. Off, the strike plays without them. Enter turns them on or off." },
       { page: "sending", kind: "style", as: "style", name: "The word", kept: "config.toml", keys: "",
-        says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." }]
+        says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." },
+      { page: "sending", kind: "style", as: "look", name: "The anvil", kept: "config.toml", keys: "",
+        says: "Forged steel over your wallpaper, or a shiny plastic toy on a stage with planets, in the opposite of your theme's colour." }]
       .concat(dials.map(function(d) { return { page: "sending", kind: "dial", as: d[0], name: d[1], says: d[2] + " Enter puts it back as tuned.", kept: "config.toml", keys: "" } }))
       .concat([
       { page: "reading", kind: "page", name: "Page size", kept: "window.ini", keys: "Ctrl +  –  0", says: "The page itself, bigger or smaller: every page you open. Enter puts it back as made." },
@@ -107,7 +109,7 @@ Rectangle {
     else if (r.kind === "page") win.pageBy(by)
     else if (r.kind === "frame") win.frameBy(by)
     else if (r.kind === "screen") screen(by < 0 ? "tall" : "here")
-    else if (r.kind === "style") strike("style", by < 0 ? "glitch" : "glow")
+    else if (r.kind === "style") strike(r.as, picks[r.as][by < 0 ? 0 : 1][0])
     else if (r.kind === "flag") strike(r.as, by > 0)
     else if (r.kind === "dial") { var g = range(r.as); if (g) strike(r.as, Math.max(g[0], Math.min(g[1], Math.round((played(r.as) + by * dial(r.as)[3]) * 100) / 100))) }
   }
@@ -121,7 +123,10 @@ Rectangle {
     else if (r.kind === "dial" && info.tuned[r.as] !== undefined) strike(r.as, info.tuned[r.as])
   }
   // How the strike plays: what the window was handed, or as tuned until it has been
-  function played(key) { var s = win.model.strike || {}; return s[key] !== undefined ? s[key] : info.tuned[key] !== undefined ? info.tuned[key] : key === "style" ? "glitch" : key === "on" || key === "words" ? true : 0 }
+  readonly property var picks: ({
+    style: [["glitch", "torn signal", "STRUCK tears in like a bad signal, in the theme's colours."], ["glow", "glow", "The quiet word that glows, with the count of notes under it."]],
+    look: [["steel", "steel", "A forged anvil, and the glass breaks into your wallpaper."], ["plastic", "plastic", "A moulded toy under hard lamps, with planets that are plainly models."]] })
+  function played(key) { var s = win.model.strike || {}; return s[key] !== undefined ? s[key] : info.tuned[key] !== undefined ? info.tuned[key] : key === "style" ? "glitch" : key === "look" ? "steel" : key === "on" || key === "words" ? true : 0 }
   function strike(key, to) { if (played(key) !== to) win.query({ do: "strike", key: key, to: to }, hear) }
   function screen(to) { if (info.screen !== to) win.query({ do: "screen", to: to }, hear) }
   function pct(v) { return Math.round(v * 100) + "%" }
@@ -295,9 +300,9 @@ Rectangle {
           Pill { win: line.win; label: "+"; tip: ({ title: parent.isPage ? "Bigger page" : "Bigger frame", keys: parent.isPage ? "Ctrl +" : "Alt +" }); onClicked: { book.take(line.at); book.change(line.item, 1) } }
           Pill { win: line.win; label: "as made"; enabled: Math.abs((parent.isPage ? line.win.zoom : line.win.ui) - 1) > 0.01; tip: ({ title: parent.isPage ? "Page as made" : "Frame as made", keys: parent.isPage ? "Ctrl 0" : "Alt 0" }); onClicked: { book.take(line.at); book.press(line.item) } }
         } }
-      Repeater { model: line.item.kind === "style" ? [["glitch", "torn signal", "STRUCK tears in like a bad signal, in the theme's colours."], ["glow", "glow", "The quiet word that glows, with the count of notes under it."]] : []
-        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.played("style") === modelData[0]
-          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.strike("style", modelData[0]); Qt.callLater(book.hold) } } }
+      Repeater { model: line.item.kind === "style" ? book.picks[line.item.as] : []
+        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.played(line.item.as) === modelData[0]
+          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.strike(line.item.as, modelData[0]); Qt.callLater(book.hold) } } }
       Repeater { model: line.item.kind === "flag" ? [[false, "off"], [true, "on"]] : []
         Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.played(line.item.as) === modelData[0]
           tip: ({ title: line.item.name + ": " + modelData[1] }); onClicked: { book.take(line.at); book.strike(line.item.as, modelData[0]); Qt.callLater(book.hold) } } }

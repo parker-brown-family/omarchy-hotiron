@@ -18,6 +18,10 @@ class Settings(unittest.TestCase):
         for slip in ("burst", "GLITCH", 3, True, ["glitch"]):
             self.assertEqual(strike_settings({"strike": {"style": slip}})["style"], "glitch", slip)
 
+    def test_the_anvil_is_steel_unless_the_person_picks_plastic(self):
+        self.assertEqual(STRIKE["look"], "steel"); self.assertEqual(strike_settings({"strike": {"look": "plastic"}})["look"], "plastic")
+        self.assertEqual(strike_settings({"strike": {"look": "wood"}})["look"], "steel")
+
     def test_the_settings_card_changes_one_line_of_the_strike(self):
         with tempfile.TemporaryDirectory() as d:
             os.environ["XDG_CONFIG_HOME"] = d; self.addCleanup(os.environ.pop, "XDG_CONFIG_HOME")
@@ -40,7 +44,7 @@ class Settings(unittest.TestCase):
         rows = re.findall(r'kind: "(?:flag|style)", as: "(\w+)"', book)
         dials = re.findall(r'^    \["(\w+)", "[^"]+", "[^"]+", [\d.]+, "[^"]*"\]', book, re.M)
         self.assertEqual(sorted(rows + dials), sorted(STRIKE_RANGES), "every [strike] key has one row on the card")
-        self.assertEqual(len(STRIKE_RANGES), 15)
+        self.assertEqual(len(STRIKE_RANGES), 16)
         with tempfile.TemporaryDirectory() as d:
             os.environ["XDG_CONFIG_HOME"] = d; self.addCleanup(os.environ.pop, "XDG_CONFIG_HOME")
             f = Path(d) / "hotiron/config.toml"
