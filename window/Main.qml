@@ -201,7 +201,7 @@ Window {
 
   // ---- what you do with one ----
   function send() {
-    var r = reader, id = now, into = at === "page"
+    var r = reader, id = now, into = at === "page", shown = route   // what the button said, at the press
     if (!r || sending) return
     if (hands.hearing) return tell("You are still saying a note. Thumb up ends it, then send", false)
     sending = id; overdue = false
@@ -212,16 +212,17 @@ Window {
     var anvil = function() { if (forge.item && sending === id && !win.striking) forge.item.begin() }
     if (page && page.unsent > 0) anvil(); else r.guest("writing()", function(busy) { if (busy) anvil() })
     r.finish(function(whole) { if (!whole) { sending = 0; callOff(); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
-      act({ do: "send", id: id, state: state }, function(got) {
+      act({ do: "send", id: id, state: state, shown: shown.how, session: shown.session }, function(got) {
         if (sending === id) sending = 0
         if (got.failed) return callOff()
         if (now !== id) { if (win.striking) forge.item.answer(null); if (overdue) tell(sent.said(got), got.good); return }
-        got.title = title; sentInto = into
+        got.title = title; got.page = id; sentInto = into
         if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
         // The 3D strike, where it is installed, decides the blows from the answer. Without it, the card: taken, the page
         // is in flight, and the next one that needs you comes up after the card's strike, or at once.
         // Notes the window did not know were there, taken all the same, strike now.
         var play = function() {
+          if (got.state === "ask") { callOff(); sent.light(got); keys.forceActiveFocus(); return }
           if (got.state === "delivered" && forge.item && !win.striking) forge.item.begin()
           if (win.striking) forge.item.answer(got)
           else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
@@ -236,12 +237,27 @@ Window {
   function callOff() { if (striking) forge.item.cancel() }
   property int wasAt: 0
   property bool sentInto: false
+  // Their yes to going somewhere the button didn't say: the card's own send, to the place the card named.
+  function sendOn() {
+    var n = sent.news
+    if (!n || n.state !== "ask" || sending) return
+    sending = n.page; sent.out(); tell("Starting it with your notes", true)
+    act({ do: "send on", id: n.page, send: n.send, how: n.how }, function(got) {
+      sending = 0
+      if (got.failed) return
+      got.title = n.title; got.page = n.page
+      if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
+      if (now !== n.page) return tell(sent.said(got), got.good)
+      sent.light(got); keys.forceActiveFocus()
+    })
+  }
   function closeSent() { sent.out(); moveOn(sentInto) }
   function moveOn(into) {
     var id = now
     if (pile !== "new") { pile = "new"; project = ""; wasAt = 0 }  // sent from another pile: the next is still the one that needs you most
     onward(id, into)
   }
+  function askToLeave(what) { if (sent.visible || striking) return; leave.ask(what); keys.forceActiveFocus() }
   function goToAgent() { var id = now; act({ do: "go", id: id, opened: !!(sent.news && sent.news.how) }, function() {}); closeSent() }
   // ---- a picture, a film or a sound, out of its page ----
   function query(a, then) { request("POST", "act", a, function(r) { then(r || {}) }) }
@@ -249,7 +265,7 @@ Window {
   // or a new agent. Asked when a page opens and every few seconds while it is open, so the button says it first.
   property var route: ({ how: "send" })
   function askRoute() { var id = now; if (!id) return; query({ do: "route", id: id }, function(r) { if (now === id) route = r.how ? r : { how: "send" } }) }
-  onNowChanged: { route = { how: "send" }; askRoute() }
+  onNowChanged: { leave.out(); route = { how: "send" }; askRoute() }
   Timer { running: win.now > 0 && win.visible; interval: 5000; repeat: true; onTriggered: win.askRoute() }
   property var zoomed: null           // the page a picture has grown out of
   function grow(from, spot, file) { zoomed = from; zoom1.open(spot, file) }
@@ -336,7 +352,7 @@ Window {
   Shortcut { sequences: ["Ctrl+,"]; onActivated: { win.finding = win.helping = false; win.setting = !win.setting } }
   // The count of unsent notes trails the page's own save by a moment, so a send right after a note is never refused
   // on it: the desk waits for the file to hold what is on screen, and says itself when there is nothing new.
-  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible && !win.striking; onActivated: win.page && win.reader ? win.send() : win.tell("No new notes to send", true) }
+  Shortcut { sequences: ["Ctrl+Shift+Return", "Ctrl+Shift+Enter"]; enabled: !sent.visible && !leave.visible && !win.striking; onActivated: win.page && win.reader ? win.send() : win.tell("No new notes to send", true) }
   Shortcut { sequences: ["Alt+Left"]; onActivated: win.travel(-1) }
   Shortcut { sequences: ["Alt+Right"]; onActivated: win.travel(1) }
   Shortcut { sequences: ["Ctrl+P"]; enabled: win.now > 0; onActivated: win.pin() }
@@ -353,7 +369,7 @@ Window {
   Shortcut { sequences: ["Ctrl+0"]; onActivated: win.zoom = 1 }
   Shortcut { sequences: ["Ctrl+Shift+H"]; onActivated: win.act({ do: "home" }) }
   Shortcut { sequences: ["Ctrl+Shift+C"]; enabled: win.now > 0; onActivated: win.act({ do: "copy", id: win.now }) }
-  Shortcut { sequences: ["Ctrl+B"]; enabled: win.now > 0; onActivated: win.act({ do: "browser", id: win.now }) }
+  Shortcut { sequences: ["Ctrl+B"]; enabled: win.now > 0; onActivated: win.askToLeave({ page: true }) }
   Shortcut { sequences: ["F2"]; onActivated: kept.belt = win.folded ? "open" : "folded" }
   Shortcut { sequences: ["F11"]; onActivated: zoom1.up ? win.whole = !win.whole : win.bare = !win.bare }
   Shortcut { sequences: ["Ctrl+Q"]; onActivated: win.close() }
@@ -363,7 +379,7 @@ Window {
   // A film on the whole screen goes back into its page. The engine leaves this key to the window that holds it.
   Shortcut { sequences: ["Escape"]; enabled: win.film && !hands.on; onActivated: win.reader.unfull() }
   Shortcut { sequences: ["Ctrl+M"]; enabled: hands.on; onActivated: hands.speak() }
-  readonly property bool over: zoom1.up || sent.visible || finding || helping || setting   // something lies over the page
+  readonly property bool over: zoom1.up || sent.visible || leave.visible || finding || helping || setting   // something lies over the page
   property bool bare: false
   readonly property bool film: !!reader && reader.full
   visibility: film || whole ? Window.FullScreen : Window.AutomaticVisibility
@@ -375,7 +391,9 @@ Window {
     Keys.onPressed: function(e) { tips.hide(null)
       var k = e.key
       if (win.striking) { if (!e.isAutoRepeat) forge.item.skip(); return }
-      if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
+      if (leave.visible) leave.key(e)
+      else if (sent.visible && sent.asks) { if (k === Qt.Key_Escape) win.stay(); else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && !e.isAutoRepeat && !(e.modifiers & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier))) sent.yes() }
+      else if (sent.visible) { if (k === Qt.Key_Return || k === Qt.Key_Enter) { if (!e.isAutoRepeat && sent.news.can_go) win.goToAgent() } else if (k === Qt.Key_Escape) win.stay(); else return }
       else if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
       else if (win.wide && (k === Qt.Key_Down || k === Qt.Key_J)) win.step(1)
       else if (win.wide && (k === Qt.Key_Up || k === Qt.Key_K)) win.step(-1)
@@ -589,7 +607,7 @@ Window {
             else if (what === "after") win.step(1, true)
             else if (what === "escape") win.bare ? win.bare = false : win.goUp()
             else if (what === "pull") pull()
-            else if (what === "link") win.act({ do: "link", url: more.url })
+            else if (what === "link") win.act({ do: "link", url: more.url }, function(r) { if (r.leave && current) win.askToLeave(r.leave) })
           }
         }
       }
@@ -668,9 +686,12 @@ Window {
       readonly property bool whole: !!on && (win.wide ? cardTop >= belt.y - 1 && cardTop + on.height <= belt.y + belt.height + 1 : cardLeft >= -1 && cardLeft + on.width <= belt.width + 1)
       card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
     }
-    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } length: win.strike; onGo: win.goToAgent(); onStay: win.stay(); onFinished: win.closeSent() }
+    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } length: win.strike; onGo: win.goToAgent(); onSendOn: win.sendOn(); onStay: win.stay(); onFinished: win.closeSent() }
     // The mouse's back and forward buttons, over everything that isn't the page itself.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
+    Leave { id: leave; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height }
+      onNo: { out(); win.goIn() }
+      onYes: function(what) { out(); win.act(what.page ? { do: "browser", id: win.now } : { do: "leave", url: what.url }); win.goIn() } }
     Zoom { id: zoom1; win: main }
     // Over the page, and over whatever covers it: a camera that is on is never out of sight.
     Hands { id: hands; win: main; x: stage.x; y: stage.y; width: stage.width; height: stage.height

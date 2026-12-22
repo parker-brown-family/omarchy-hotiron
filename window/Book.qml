@@ -28,7 +28,7 @@ Rectangle {
   property int row: 0          // the lit row on the open page
   property int pick: 0         // the lit result while searching
   property bool inPage: false  // where ↑ ↓ go: the spine's pages, or the open page's rows
-  property var info: ({ place: null, screen: "tall", keeps: false, tuned: {}, ranges: {}, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
+  property var info: ({ place: null, screen: "tall", new_agent: "ask", keeps: false, tuned: {}, ranges: {}, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
   property string news: ""
   property bool newsGood: true
   readonly property int strikeAt: Math.max(0, win.strikes.findIndex(function(s) { return s.ms === win.strike }))
@@ -40,6 +40,8 @@ Rectangle {
     return [
       { page: "sending", kind: "strike", name: "Strike", kept: "window.ini", keys: "",
         says: "After a send an agent took, how long the strike plays before the next page that needs you opens. A send nobody took always waits for you." },
+      { page: "sending", kind: "word", as: "new_agent", name: "When its agent can't take them", kept: "config.toml", keys: "",
+        says: "Ask first: a card says which agent or conversation your notes would go to instead, and waits for your yes. Straight away: that one is opened with them at once, and the card says so after." },
       { page: "sending", kind: "flag", as: "on", name: "The strike plays", kept: "config.toml", keys: "",
         says: "Off: no anvil and no hammer, only the card saying where your notes went. Enter turns it on or off." },
       { page: "sending", kind: "flag", as: "words", name: "Words after the smash", kept: "config.toml", keys: "",
@@ -59,7 +61,7 @@ Rectangle {
       .concat(KeyList.rows.filter(function(k) { return k[0] !== "" }).map(function(k) { return { page: "keys", kind: "key", name: k[0], says: k[1], kept: "", keys: "" } }))
       .concat([["window.ini", "The strike, the page and frame sizes, and how the cards are folded", info.files.window],
                ["place.json", "Where the window opens, kept with Ctrl Shift H", info.files.place],
-               ["config.toml", "Which screen it opens on while no place is kept, and how the strike plays", info.files.config]]
+               ["config.toml", "Which screen it opens on while no place is kept, what a send does when its agent can't take it, and how the strike plays", info.files.config]]
         .map(function(f) { return { page: "files", kind: "file", name: f[0], says: f[1], path: f[2], kept: "", keys: "" } }))
   }
 
@@ -102,13 +104,14 @@ Rectangle {
   function range(key) { return (info.ranges || {})[key] || null }
 
   // A row's own change, from ← → or its controls. A row with nothing to change gives ← back to the spine.
-  function changes(r) { return ["strike", "page", "frame", "screen", "style", "flag", "dial"].indexOf(r.kind) >= 0 }
+  function changes(r) { return ["strike", "page", "frame", "screen", "word", "style", "flag", "dial"].indexOf(r.kind) >= 0 }
   function change(r, by) {
     Qt.callLater(hold)
     if (r.kind === "strike") win.strike = win.strikes[Math.max(0, Math.min(win.strikes.length - 1, strikeAt + by))].ms
     else if (r.kind === "page") win.pageBy(by)
     else if (r.kind === "frame") win.frameBy(by)
     else if (r.kind === "screen") screen(by < 0 ? "tall" : "here")
+    else if (r.kind === "word") newAgent(by < 0 ? "ask" : "straight")
     else if (r.kind === "style") strike(r.as, picks[r.as][by < 0 ? 0 : 1][0])
     else if (r.kind === "flag") strike(r.as, by > 0)
     else if (r.kind === "dial") { var g = range(r.as); if (g) strike(r.as, Math.max(g[0], Math.min(g[1], Math.round((played(r.as) + by * dial(r.as)[3]) * 100) / 100))) }
@@ -128,6 +131,7 @@ Rectangle {
     look: [["steel", "steel", "A forged anvil, and the glass breaks into your wallpaper."], ["plastic", "plastic", "A moulded toy under hard lamps, with planets that are plainly models."]] })
   function played(key) { var s = win.model.strike || {}; return s[key] !== undefined ? s[key] : info.tuned[key] !== undefined ? info.tuned[key] : key === "style" ? "glitch" : key === "look" ? "steel" : key === "on" || key === "words" ? true : 0 }
   function strike(key, to) { if (played(key) !== to) win.query({ do: "strike", key: key, to: to }, hear) }
+  function newAgent(to) { if (info.new_agent !== to) win.query({ do: "new_agent", to: to }, hear) }
   function screen(to) { if (info.screen !== to) win.query({ do: "screen", to: to }, hear) }
   function pct(v) { return Math.round(v * 100) + "%" }
 
@@ -320,6 +324,9 @@ Rectangle {
         Pill { required property var modelData; win: line.win; strong: line.lit; enabled: book.info.keeps; label: "⏎  Keep it here"
           tip: book.info.keeps ? { title: "Keep it here", words: "The window opens here from now on, this size, on this screen and workspace.", keys: "Ctrl Shift H" } : { title: "Keep it here", words: "Only Hyprland can keep the window's place." }
           onClicked: { book.take(line.at); book.press(line.item) } } }
+      Repeater { model: line.item.kind === "word" ? [["ask", "ask first", "Nothing starts until you have seen where your notes would go."], ["straight", "straight away", "A send always lands: another agent is started with your notes, without asking."]] : []
+        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.info.new_agent === modelData[0]
+          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.newAgent(modelData[0]); Qt.callLater(book.hold) } } }
       Repeater { model: line.item.kind === "screen" ? [["tall", "the upright screen", "That is where a page is read. With one screen, it opens there."], ["here", "where you are", "On whichever screen you are using when it opens."]] : []
         Pill { required property var modelData; win: line.win; label: modelData[1]; strong: (book.info.screen === "here") === (modelData[0] === "here")
           tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.screen(modelData[0]); Qt.callLater(book.hold) } } }

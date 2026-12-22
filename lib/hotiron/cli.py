@@ -291,10 +291,10 @@ def main(argv):
                 page = s.find(path) or s.add(path)
                 id = page["id"]
             if not os.path.exists(WEBENGINE):
-                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron needs the page engine", "Install it with: omarchy pkg add qt6-webengine"])
-                if id:
-                    from .links import browser
-                    browser(Path(page["path"]).as_uri())
+                # The page isn't opened in a browser instead: there it could reach the web, with the person's notes in it.
+                say = "Install it with: omarchy pkg add qt6-webengine" + (". The page is on your stack and opens once it is there" if id else "")
+                subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron needs the page engine", say])
+                print(f"Hotiron needs the page engine. {say}", file=sys.stderr)
                 return 2
             from .desk import alive, ask, show
             if a.do == "window":
