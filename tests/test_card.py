@@ -1,6 +1,7 @@
-import sys, tempfile, time, unittest
+import os, signal, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,6 +69,52 @@ class Card(unittest.TestCase):
             self.assertTrue(log.read_bytes().startswith(b"GBM"))
         finally:
             desk.MOST_LOG = most
+
+
+class Back(unittest.TestCase):
+    """A window that ended by itself comes back, and one that can't stay up is let go."""
+
+    def ended(self, code, **kv):
+        again = []
+        d = SimpleNamespace(child=SimpleNamespace(returncode=code), bare=False, soft=False, crashed=None, **kv)
+        d.again = lambda said, soft=True: again.append((said, soft))
+        return d, again
+
+    def test_a_crash_is_opened_again_once_and_not_for_ever(self):
+        # 2026-12-22: the window died in the font library, and nothing brought it back.
+        d, again = self.ended(-signal.SIGSEGV)
+        self.assertTrue(Desk.back(d)); self.assertEqual(again, [(desk.CRASHED, False)], "with the card, as it was")
+        self.assertFalse(Desk.back(d), "a second one within the minute stays closed"); self.assertEqual(len(again), 1)
+        d.crashed -= 61
+        self.assertTrue(Desk.back(d), "one an hour later is another crash")
+
+    def test_a_window_somebody_closed_stays_closed(self):
+        for code in (0, 1, 4, -signal.SIGTERM, -signal.SIGKILL):
+            d, again = self.ended(code)
+            self.assertFalse(Desk.back(d), code); self.assertEqual(again, [])
+
+    def test_nowhere_to_draw_is_tried_once_more_without_the_card(self):
+        d, again = self.ended(3)
+        self.assertTrue(Desk.back(d)); self.assertEqual(again, [(desk.BARE, True)]); self.assertFalse(Desk.back(d))
+
+
+class Room(unittest.TestCase):
+    """How much of the card is free, asked before the page engine starts on it."""
+
+    def room(self, out, card="nvidia"):
+        with mock.patch.dict(os.environ, {"__GLX_VENDOR_LIBRARY_NAME": card}), mock.patch.object(desk.shutil, "which", return_value="/usr/bin/nvidia-smi"), \
+                mock.patch.object(desk.doors, "run", return_value=(0, out, "")) as ran:
+            return desk.room(), ran.call_count
+
+    def test_what_the_card_says(self):
+        self.assertEqual(self.room("419")[0], 419); self.assertEqual(self.room("0\n")[0], 0); self.assertEqual(self.room("300\n9000\n")[0], 9000)
+
+    def test_a_card_that_cant_say_is_not_a_full_one(self):
+        for out in ("", None, "[N/A]", "No devices were found"):
+            self.assertIsNone(self.room(out)[0], out)
+
+    def test_a_card_the_desktop_isnt_drawn_with_is_never_woken_to_ask(self):
+        self.assertEqual(self.room("419", card="mesa"), (None, 0))
 
 
 if __name__ == "__main__":

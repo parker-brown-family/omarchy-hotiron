@@ -6,7 +6,7 @@ import os, signal, subprocess, sys, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import still  # nothing here reaches the desktop
-from rig import Rig
+from rig import ROOT, Rig
 from test_window import CLAUDE, PLAIN, words
 
 
@@ -41,6 +41,15 @@ class Strike(unittest.TestCase):
         self.r.key("Tab"); time.sleep(.4); self.r.key("ctrl+Return"); time.sleep(.6); self.r.type("Peas first"); self.r.key("ctrl+Return")
         self.r.until(lambda: words(page) == ["Peas first"], 5, "the note in the file"); self.r.key("Escape"); time.sleep(.6)
         return page, nxt, listen
+
+    def test_every_font_is_added_before_there_is_a_page_engine(self):
+        # 2026-12-22: the strike loaded its letters while a thread of the engine was going through the list of fonts, and
+        # the window died. Whether the two meet is chance, so what is held to is that they can't.
+        subprocess.run(["gcc", "-shared", "-fPIC", "-o", self.r.dir / "fonts.so", ROOT / "tests/fonts.c", "-ldl"], check=True)
+        self.r.env["LD_PRELOAD"] = str(self.r.dir / "fonts.so")
+        page = self.r.page("seeds.html", PLAIN); self.r.start("open", page)
+        self.r.until(lambda: self.r.js("document.readyState", page.name) == "complete", 20, "the page"); time.sleep(3)  # and the strike built behind it
+        self.assertEqual([l for l in self.r.log().splitlines() if l.startswith("FONT ADDED")], ["FONT ADDED before the engine"])
 
     def lies_down(self, before, seconds=25):
         """Wait until the screen is no longer the window as it was. Says why, when it never moves."""

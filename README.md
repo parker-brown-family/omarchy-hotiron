@@ -145,6 +145,10 @@ A page can show the files beside it, as in a browser, and nothing from the web: 
 
 Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 
+## When the graphics card is full
+
+Another program can fill the card's memory, and a page drawn with it then flashes or goes blank. With less than 1 GB free on an NVIDIA card, Hotiron draws pages without the card from the start. If the card lets a page go later, the page is covered and opened again without it, on the note you were writing. Close and open Hotiron to go back to the card. A window that crashes is opened again once, on the same page. What the last window said is in `~/.local/state/hotiron/window.log.1`.
+
 ## Settings
 
 **Ctrl+,** opens them as a book over the window, or the *settings* button at the foot of the window does. Its pages run down the left: Sending, Reading, Window, Keys and Files, where Files says where each setting is kept. The open page's settings are on the right. Type to find any setting or key on any page; Enter goes to it. With nothing typed, **↑ ↓** choose a setting, **← →** change it, **Enter** presses its button, **Tab** turns the page and **Esc** closes. Each setting is kept where it was before:
