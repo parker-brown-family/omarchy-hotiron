@@ -180,6 +180,7 @@ Sending strikes the window: it lies down, an anvil drops on it, the hammer strik
 on = true        # false: the card alone
 words = true     # the word after the smash: STRUCK, and who has the notes
 style = "glitch" # "glitch": torn signal; "glow": the quiet glowing word
+look = "steel"   # "steel": a forged anvil; "plastic": a moulded toy on a dark stage
 hold = 2.25      # 0.5 to 3 s the word stays, at pace 1
 clunks = 4       # 1 to 4: the anvil landing and bouncing
 strikes = 2      # 1 to 5 blows; the last one smashes

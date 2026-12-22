@@ -27,6 +27,8 @@ Item {
   signal tired()                            // no answer yet, and the window is given back without one
   readonly property real patience: 2        // how long the hammer waits for the answer, in the strike's own seconds
   property bool warming: false
+  // "plastic": the same strike as a moulded toy on a dark stage, under hard lamps, with planets that are plainly models.
+  readonly property bool plastic: cfg.look === "plastic"
   visible: running && !skipped || warming
   // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
   // small and just off the window's left edge, soon after the window opens, and the first send starts at once.
@@ -85,6 +87,12 @@ Item {
   readonly property color hotc: mixc(acc, white, 0.42)
   readonly property color whitec: mixc(acc, white, 0.8)
   readonly property color steelc: { var c = mixc(win.bg, win.hot, 0.28); return Qt.hsla(c.hslHue < 0 ? 0 : c.hslHue, Math.min(c.hslSaturation, 0.35), 0.27, 1) }
+
+  // The toy wears the opposite of the theme's colour, so it never looks like the cracks, which wear the colour itself.
+  // Notes that didn't arrive drain it.
+  function toy(turn, sat, light) { var h = win.hot.hslSaturation < .12 ? .47 : win.hot.hslHue; return Qt.hsla((h + turn) % 1, failed ? sat * .1 : sat, failed ? light * .7 : light, 1) }
+  readonly property color toyc: toy(.517, .84, .45)
+  readonly property color toyDark: toy(.156, .72, .4)
 
   // ---- the timeline, as strike.html builds it ----
   function pk() { return 1 / (cfg.pace || 1) }    // pace is speed: 2 plays twice as fast, so every time is halved
@@ -214,7 +222,7 @@ Item {
   readonly property var cut: [[0.02, 0.44], [-0.01, 0.37], [0.03, 0.30], [-0.02, 0.21], [0.025, 0.12], [-0.015, 0.05], [-0.03, 0]]
   readonly property var rightPts: [[-0.03, 0], [0.32, 0], [0.30, 0.06]].concat(quadPts([0.30, 0.06], [0.15, 0.08], [0.13, 0.20]), [[0.14, 0.29]], quadPts([0.14, 0.29], [0.20, 0.345], [0.42, 0.35]), [[0.44, 0.44], [0.02, 0.44]], cut.slice(1, -1))
   readonly property var leftPts: [[0.02, 0.44], [-0.34, 0.44], [-0.34, 0.28]].concat(quadPts([-0.34, 0.28], [-0.16, 0.24], [-0.14, 0.11]), quadPts([-0.14, 0.11], [-0.17, 0.07], [-0.30, 0.06]), [[-0.32, 0], [-0.03, 0]], cut.slice(1, -1).reverse())
-  function extrude(pts) {
+  function extrude(pts, capsOnly) {
     var D = 0.12, pos = [], nor = [], idx = [], n = pts.length, i, area = 0
     for (i = 0; i < n; i++) area += pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1]
     if (area < 0) pts = pts.slice().reverse()
@@ -230,13 +238,40 @@ Item {
     if (rest.length === 3) tris.push(rest.slice())
     ;[D, -D].forEach(function(z) { tris.forEach(function(t) { var o = z > 0 ? t : [t[0], t[2], t[1]]
       o.forEach(function(k) { idx.push(pos.length); pos.push(Qt.vector3d(pts[k][0], pts[k][1], z)); nor.push(Qt.vector3d(0, 0, z > 0 ? 1 : -1)) }) }) })
-    for (i = 0; i < n; i++) { var p0 = pts[i], p1 = pts[(i + 1) % n], nx = p1[1] - p0[1], ny = -(p1[0] - p0[0]), l = Math.hypot(nx, ny) || 1, N = Qt.vector3d(nx / l, ny / l, 0), b0 = pos.length
+    if (!capsOnly) for (i = 0; i < n; i++) { var p0 = pts[i], p1 = pts[(i + 1) % n], nx = p1[1] - p0[1], ny = -(p1[0] - p0[0]), l = Math.hypot(nx, ny) || 1, N = Qt.vector3d(nx / l, ny / l, 0), b0 = pos.length
       pos.push(Qt.vector3d(p0[0], p0[1], D), Qt.vector3d(p1[0], p1[1], D), Qt.vector3d(p1[0], p1[1], -D), Qt.vector3d(p0[0], p0[1], -D)); nor.push(N, N, N, N)
       idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2) }
     return { pos: pos, nor: nor, idx: idx }
   }
-  readonly property var leftMesh: extrude(leftPts)
-  readonly property var rightMesh: extrude(rightPts)
+  // moulded: corners eased, and the edge between face and side rolled over, so a lamp runs along it
+  function eased(pts, r) {
+    var o = [], n = pts.length
+    for (var i = 0; i < n; i++) { var a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n]
+      var la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]), ra = Math.min(r, la * .4), rc = Math.min(r, lc * .4)
+      var p0 = [b[0] + (a[0] - b[0]) * ra / la, b[1] + (a[1] - b[1]) * ra / la], p1 = [b[0] + (c[0] - b[0]) * rc / lc, b[1] + (c[1] - b[1]) * rc / lc]
+      o.push(p0); o = o.concat(quadPts(p0, b, p1)) }
+    return o
+  }
+  function moulded(pts, D, r) {
+    var area = 0, i, k, n = pts.length
+    for (i = 0; i < n; i++) area += pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1]
+    if (area < 0) pts = pts.slice().reverse()
+    pts = eased(pts, r * 1.4); n = pts.length
+    var N = pts.map(function(b, i) { var a = pts[(i + n - 1) % n], c = pts[(i + 1) % n], x = c[1] - a[1], y = a[0] - c[0], l = Math.hypot(x, y) || 1; return [x / l, y / l] })
+    var pos = [], nor = [], idx = [], K = 6, rings = []
+    for (k = 0; k <= K; k++) { var th = Math.PI / 2 * (1 - k / K); rings.push([r * (1 - Math.cos(th)), D - r + r * Math.sin(th), Math.cos(th), Math.sin(th)]) }
+    for (k = K; k >= 0; k--) rings.push([rings[k][0], -rings[k][1], rings[k][2], -rings[k][3]])
+    rings.forEach(function(q) { for (i = 0; i < n; i++) { pos.push(Qt.vector3d(pts[i][0] - N[i][0] * q[0], pts[i][1] - N[i][1] * q[0], q[1])); nor.push(Qt.vector3d(N[i][0] * q[2], N[i][1] * q[2], q[3])) } })
+    for (k = 0; k < rings.length - 1; k++) for (i = 0; i < n; i++) { var a = k * n + i, b = k * n + (i + 1) % n, c = a + n, d = b + n; idx.push(a, c, b, b, c, d) }
+    var cap = extrude(pts.map(function(p, i) { return [p[0] - N[i][0] * r, p[1] - N[i][1] * r] }), true), b0 = pos.length
+    cap.pos.forEach(function(p) { pos.push(Qt.vector3d(p.x, p.y, p.z > 0 ? D : -D)) }); cap.nor.forEach(function(v) { nor.push(v) }); cap.idx.forEach(function(v) { idx.push(v + b0) })
+    return { pos: pos, nor: nor, idx: idx }
+  }
+  function block(w, h) { return [[-w, -h], [w, -h], [w, h], [-w, h]] }
+  readonly property var leftMesh: plastic ? moulded(leftPts, .15, .024) : extrude(leftPts)
+  readonly property var rightMesh: plastic ? moulded(rightPts, .15, .024) : extrude(rightPts)
+  readonly property var plateMesh: plastic ? moulded(block(.345, .118), .022, .018) : null
+  readonly property var headMesh: plastic ? moulded(block(.19, .085), .085, .03) : null
 
   // ---- what each play works out: crack times, chips, homecomings, sparks ----
   property var bursts: []
@@ -424,25 +459,40 @@ Item {
     id: view3d
     width: root.warming ? 256 : parent.width; height: root.warming ? 160 : parent.height
     environment: ExtendedSceneEnvironment {
-      backgroundMode: SceneEnvironment.Color; clearColor: win.bg
+      backgroundMode: SceneEnvironment.Color; clearColor: root.plastic ? "#05040c" : win.bg
+      lightProbe: root.plastic ? lamps : null; probeExposure: 1.6
       tonemapMode: SceneEnvironment.TonemapModeNone
       antialiasingMode: SceneEnvironment.MSAA; antialiasingQuality: SceneEnvironment.High
       glowEnabled: view3d.width >= 128 && view3d.height >= 128; glowStrength: 1.1; glowIntensity: 0.9; glowBloom: 0.4; glowHDRMinimumValue: 1.0  // smaller, the glow's last buffer has no height
       glowLevel: ExtendedSceneEnvironment.GlowLevel.One | ExtendedSceneEnvironment.GlowLevel.Two | ExtendedSceneEnvironment.GlowLevel.Three
     }
-    PrincipledMaterial { id: steel; baseColor: root.steelc; metalness: 0.15; roughness: 0.42 }  // no world for metal to reflect here, so mostly not metal
-    PrincipledMaterial { id: steelDark; baseColor: Qt.darker(root.steelc, 1.5); metalness: 0.15; roughness: 0.5 }
+    Texture { id: lamps; source: root.plastic ? "forge/lamps.png" : "" }
+    PrincipledMaterial { id: steel; baseColor: root.plastic ? root.toyc : root.steelc; metalness: root.plastic ? 0 : 0.15; roughness: root.plastic ? .22 : 0.42; clearcoatAmount: root.plastic ? 1 : 0; clearcoatRoughnessAmount: .03 }  // no world for metal to reflect here, so mostly not metal
+    PrincipledMaterial { id: steelDark; baseColor: root.plastic ? root.toyDark : Qt.darker(root.steelc, 1.5); metalness: root.plastic ? 0 : 0.15; roughness: root.plastic ? .25 : 0.5; clearcoatAmount: root.plastic ? 1 : 0; clearcoatRoughnessAmount: .04 }
+    PrincipledMaterial { id: facing; baseColor: root.mixc(root.steelc, root.whitec, .35); metalness: .3; roughness: .25 }
+    PrincipledMaterial { id: shaft; baseColor: root.mixc(win.paneFill, root.acc, .35); roughness: .65 }
+    PrincipledMaterial { id: cream; baseColor: "#c9b28c"; roughness: .3; clearcoatAmount: 1; clearcoatRoughnessAmount: .04 }
     PerspectiveCamera { id: camera; fieldOfView: 34; clipNear: 0.05; clipFar: 60; position: Qt.vector3d(0, 0, root.camD) }
-    DirectionalLight { eulerRotation: Qt.vector3d(-40, -25, 0); brightness: 1.7; ambientColor: Qt.rgba(0.32, 0.33, 0.36, 1) }  // with a sky's worth of fill, as the workshop had
-    DirectionalLight { eulerRotation: Qt.vector3d(-30, 160, 0); brightness: 1.8; color: root.acc }
+    DirectionalLight { eulerRotation: Qt.vector3d(-40, -25, 0); brightness: root.plastic ? 1.5 : 1.7; color: root.plastic ? "#fff1d8" : "white"; ambientColor: root.plastic ? Qt.rgba(.05, .04, .10, 1) : Qt.rgba(0.32, 0.33, 0.36, 1) }  // with a sky's worth of fill, as the workshop had
+    DirectionalLight { eulerRotation: Qt.vector3d(-30, 160, 0); brightness: root.plastic ? 1.1 : 1.8; color: root.plastic ? "#6a5cff" : root.acc }
     // the wallpaper behind the glass
     Model {
-      visible: !!win.model.ground
+      visible: root.plastic || !!win.model.ground
       source: "#Rectangle"; z: -7
       readonly property real vh: 2 * (root.camD + 7) * Math.tan(34 * Math.PI / 360) * 1.3
       readonly property real vw: vh * root.width / Math.max(1, root.height)
       scale: vw / vh > 1.6 ? Qt.vector3d(vw / 100, vw / 1.6 / 100, 1) : Qt.vector3d(vh * 1.6 / 100, vh / 100, 1)
-      materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; baseColorMap: Texture { source: win.model.ground ? "file://" + win.model.ground : "" } }
+      materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; baseColorMap: Texture { source: root.plastic ? "forge/night.png" : win.model.ground ? "file://" + win.model.ground : "" } }
+    }
+    // the stage behind the glass: a chequered floor, and planets hung on it
+    Node {
+      visible: root.plastic
+      Model { source: "#Rectangle"; position: Qt.vector3d(0, -1.45, -4.2); eulerRotation.x: -90; scale: Qt.vector3d(.18, .056, 1)
+        materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; baseColorMap: Texture { source: root.plastic ? "forge/floor.png" : ""; scaleU: 9; scaleV: 2.8; generateMipmaps: true; mipFilter: Texture.Linear; tilingModeHorizontal: Texture.Repeat; tilingModeVertical: Texture.Repeat } } }
+      Model { source: "#Sphere"; position: Qt.vector3d(-2.75, 1.72, -5); scale: Qt.vector3d(.0125, .0125, .0125); materials: PrincipledMaterial { baseColor: "#c4552a"; roughness: .3; clearcoatAmount: 1; clearcoatRoughnessAmount: .08; baseColorMap: Texture { source: root.plastic ? "forge/planet.png" : "" } } }
+      Model { source: "#Sphere"; position: Qt.vector3d(2.35, 2.0, -5.6); scale: Qt.vector3d(.0065, .0065, .0065); materials: cream }
+      Model { source: "#Cylinder"; position: Qt.vector3d(2.35, 2.0, -5.6); eulerRotation: Qt.vector3d(14, 0, 18); scale: Qt.vector3d(.0125, .00008, .0125); materials: PrincipledMaterial { baseColor: "#4a78d8"; roughness: .25; clearcoatAmount: 1 } }
+      Model { source: "#Sphere"; position: Qt.vector3d(.75, 2.35, -6.2); scale: Qt.vector3d(.0026, .0026, .0026); materials: steelDark }
     }
     Node {
       id: tiltNode; y: -0.6
@@ -510,11 +560,13 @@ Item {
               Node { id: leftHalf
                 Model { materials: steel
                   geometry: ProceduralMesh { positions: root.leftMesh.pos; normals: root.leftMesh.nor; indexes: root.leftMesh.idx } }
-                Model { source: "#Cone"; position: Qt.vector3d(-0.54, 0.36, 0); eulerRotation.z: 90; scale: Qt.vector3d(.0017, .004, .0021); materials: steel } }
+                Model { visible: root.plastic; source: "#Sphere"; position: Qt.vector3d(-0.33, 0.362, 0); scale: Qt.vector3d(.0088, .00155, .0022); materials: steel }
+                Model { visible: !root.plastic; source: "#Cone"; position: Qt.vector3d(-0.54, 0.36, 0); eulerRotation.z: 90; scale: Qt.vector3d(.0017, .004, .0021); materials: steel } }
               Node { id: rightHalf
                 Model { materials: steel
                   geometry: ProceduralMesh { positions: root.rightMesh.pos; normals: root.rightMesh.nor; indexes: root.rightMesh.idx } }
-                Model { source: "#Cube"; position: Qt.vector3d(0.07, 0.446, 0); scale: Qt.vector3d(.0074, .00012, .0023); materials: PrincipledMaterial { baseColor: root.mixc(root.steelc, root.whitec, .35); metalness: .3; roughness: .25 } } } }
+                Model { visible: !root.plastic; source: "#Cube"; position: Qt.vector3d(0.07, 0.446, 0); scale: Qt.vector3d(.0074, .00012, .0023); materials: facing }
+                Model { visible: root.plastic; position: Qt.vector3d(0.05, 0.445, 0); eulerRotation.x: 90; materials: cream; geometry: ProceduralMesh { positions: root.plateMesh ? root.plateMesh.pos : []; normals: root.plateMesh ? root.plateMesh.nor : []; indexes: root.plateMesh ? root.plateMesh.idx : [] } } } }
             Model { id: anvilCrack; source: "#Cube"; position: Qt.vector3d(0.0, 0.146, 0.3); scale: Qt.vector3d(.00025, .00005, .0049)
               materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; baseColor: root.hotc; emissiveFactor: Qt.vector3d(3, 3, 3); emissiveMap: null } }
           }
@@ -533,9 +585,10 @@ Item {
           }
           Node {
             id: hammer
-            Model { source: "#Cylinder"; z: -0.45; eulerRotation.x: 90; scale: Qt.vector3d(.0005, .014, .0005); materials: PrincipledMaterial { baseColor: root.mixc(win.paneFill, root.acc, .35); roughness: .65 } }
-            Model { source: "#Cube"; z: -1.15; scale: Qt.vector3d(.0034, .0012, .0012); materials: steel }
-            Model { source: "#Cylinder"; position: Qt.vector3d(0.18, 0, -1.15); eulerRotation.z: 90; scale: Qt.vector3d(.0014, .0004, .0014); materials: PrincipledMaterial { baseColor: root.mixc(root.steelc, root.whitec, .35); metalness: .3; roughness: .25 } }
+            Model { source: "#Cylinder"; z: -0.45; eulerRotation.x: 90; scale: root.plastic ? Qt.vector3d(.0007, .014, .0007) : Qt.vector3d(.0005, .014, .0005); materials: root.plastic ? steelDark : shaft }
+            Model { visible: !root.plastic; source: "#Cube"; z: -1.15; scale: Qt.vector3d(.0034, .0012, .0012); materials: steel }
+            Model { visible: root.plastic; z: -1.15; materials: cream; geometry: ProceduralMesh { positions: root.headMesh ? root.headMesh.pos : []; normals: root.headMesh ? root.headMesh.nor : []; indexes: root.headMesh ? root.headMesh.idx : [] } }
+            Model { visible: !root.plastic; source: "#Cylinder"; position: Qt.vector3d(0.18, 0, -1.15); eulerRotation.z: 90; scale: Qt.vector3d(.0014, .0004, .0014); materials: facing }
           }
           ParticleSystem3D {
             id: sparkSystem
