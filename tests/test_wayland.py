@@ -97,6 +97,25 @@ class Wayland(unittest.TestCase):
         self.assertRegex(got.read_text(), r"GOT (?!undefined )\S+ PLAIN /\S*/pages/f\.mp4\n")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_a_card_that_gives_the_window_nowhere_to_draw_leaves_it_drawn_without_the_card(self):
+        # 2026-12-22: a painting job had filled the graphics card and Hotiron closed. A drawing library that isn't there
+        # fails the window in the same place, without filling a card that other programs share.
+        page = self.r.page("seeds.html", "<!doctype html><title>Seeds</title><body style='background:#c00'><p>Beans</p></body>")
+        self.r.env["__EGL_VENDOR_LIBRARY_FILENAMES"] = "/nowhere/egl.json"
+        self.r.app = subprocess.Popen([ROOT / "bin/hotiron", "open", page], env=self.r.env, stdout=open(self.r.dir / "out", "w"), stderr=subprocess.STDOUT)
+        said = lambda: "".join(f.read_text() for f in (self.r.dir / "out", self.r.dir / "state/hotiron/window.log") if f.exists())
+        self.r.until(lambda: "opening it again without the card" in said(), 30, "the window giving up on the card")
+        self.assertIn("the window cannot draw", said())
+        self.r.until(lambda: any(n == "Hotiron" for n, _ in self.windows()), 30, "the window again")
+        self.r.until(lambda: self.r.js("document.readyState", "seeds.html") == "complete", 30, "the page it was on")
+        time.sleep(3); shot = self.d / "shot.png"
+        subprocess.run(["grim", shot], env={**self.base, "WAYLAND_DISPLAY": self.wl}, check=True)
+        if os.environ.get("SHOTS"): shutil.copy(shot, Path(os.environ["SHOTS"]) / "without-the-card.png")
+        x = dict(self.windows())["Hotiron"]
+        seen = subprocess.run(["magick", shot, "-format", f"%[hex:p{{{x['x'] + x['width'] // 2},{x['y'] + x['height'] * 2 // 3}}}]", "info:"], capture_output=True, text=True).stdout
+        self.assertRegex(seen, r"^C[A-F]0[0-4]0[0-4]", "the page's red is on the screen, not only open")
+        self.assertIsNone(self.r.app.poll()); self.assertNotIn("notify-send", self.r.actions())
+
 
 if __name__ == "__main__":
     unittest.main()

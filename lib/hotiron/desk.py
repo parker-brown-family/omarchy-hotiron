@@ -36,6 +36,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LOST = re.compile(rb"context lost via|context is marked as lost|context already lost"
                   rb"|Failed to initialize Skia for SharedContextState|SharedImageStub: unable to create context")
 SOFT = "The graphics card wouldn't draw the page, so it is drawn without the card until Hotiron opens again. Your notes are as you left them"
+BARE = "The graphics card had no memory left, so Hotiron is drawn without it until it opens again, and moves less smoothly. Your notes are as you left them"
+MESA = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")  # the drawing library that can work on the processor alone
 MOST_LOG = 32 << 20  # window.log is emptied past this: an engine repeating itself would otherwise fill the disk
 # The page engine reaches nothing but Hotiron. A page's own walls (serve.walls) don't govern WebRTC or a connection warmed
 # up ahead of time, so everything goes to a proxy that isn't there, and WebRTC may go only by the proxy. Chromium would
@@ -217,6 +219,7 @@ class Desk:
         self.said = None                     # where the dictation in progress will be written
         self.showing = None                  # the page the window last opened
         self.leave, self.soft = False, False # the window asked to close itself; the page engine drawing without the card
+        self.bare = False                    # and the window itself drawing without it
         self.log_at, self.losses = 0, []     # how far window.log has been read; when the engine last said its context was lost
 
     def listen(self):
@@ -1039,8 +1042,12 @@ class Desk:
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda n, _f: (told.append(n), self.child.terminate()))
         self.store.tell_bar()
-        while self.child.poll() is None:
+        while self.child.poll() is None or (self.child.returncode == 3 and not self.bare and not told):
             try:
+                if self.child.returncode == 3:  # the card gave the window nowhere to draw: once more, on the processor
+                    print("hotiron: the graphics card would not give the window anywhere to draw; opening it again without the card", file=sys.stderr)
+                    self.bare = True
+                    self.again(BARE)
                 self.tick()
                 if self.lost() and not self.soft:  # read even once off the card, so the log is still kept small
                     self.without_the_card()
@@ -1052,7 +1059,7 @@ class Desk:
         (runtime() / "desk.sock").unlink(missing_ok=True)
         if not told and self.child.returncode >= 0:  # closed by the person, or by the window for a reason it says below
             was_open.unlink(missing_ok=True)
-        said = {3: "The graphics card would not give the window anywhere to draw, which happens when its memory is full. Open Hotiron again in a moment.",
+        said = {3: "Neither the graphics card nor the processor would draw the window. The card does this when its memory is full. Open Hotiron again in a moment.",
                 4: "The window couldn't make itself known to Hotiron, so it closed. Open Hotiron again."}.get(self.child.returncode)
         if said:  # Main.qml ended it for a reason the person should hear
             print(f"hotiron: {said}", file=sys.stderr)
@@ -1069,6 +1076,8 @@ class Desk:
         env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " " + shut(self.http.server_port)).strip()
         if self.soft:
             env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " --disable-gpu").strip()
+        if self.bare:
+            env.update(LIBGL_ALWAYS_SOFTWARE="1", **({"__EGL_VENDOR_LIBRARY_FILENAMES": str(MESA)} if MESA.exists() else {}))
         with open(self.store.home / "window.log", "a") as log:  # appended to, so a window opened again keeps what the last one said
             self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ticket}", str(self.store.home)],
                                           env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, preexec_fn=lambda me=os.getpid(): die_with_parent(me))
@@ -1106,8 +1115,12 @@ class Desk:
                 self.child.wait(5)
             except subprocess.TimeoutExpired:
                 self.child.kill(); self.child.wait()
+        self.again(SOFT)
+
+    def again(self, said):
+        """Open the window once more, on the page it was on, with the page engine off the card, and say why."""
         self.leave, self.soft, self.ticket = False, True, secrets.token_urlsafe(32)
-        self.late = {"id": time.time(), "said": SOFT}
+        self.late = {"id": time.time(), "said": said}
         if self.showing:
             self.want(self.showing)
         self.launch()
