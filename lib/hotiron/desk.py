@@ -68,21 +68,33 @@ def config():
         return {}
 
 
-SCREENS = ("tall", "here")
+# Settings that are one word at the top of config.toml, each with the words it may be. The first stands until one is picked.
+# screen: which screen the window opens on while no place is kept.
+# new_agent: what a send does when it can't go where its button said. "ask" shows the person where it would go instead
+# and waits for their yes; "straight" goes there at once.
+WORDS = {"screen": ("tall", "here"), "new_agent": ("ask", "straight")}
 
 
-def set_screen(to):
-    """Which screen the window opens on while no place is kept. Only that one line of config.toml changes."""
-    if to not in SCREENS:
-        raise ValueError("unknown screen")
+def word(key):
+    to = config().get(key)
+    return to if to in WORDS[key] else WORDS[key][0]
+
+
+def set_word(key, to):
+    """One of those settings, from the settings book. Only its one line of config.toml changes."""
+    if to not in WORDS.get(key, ()):
+        raise ValueError("There is no such setting")
     f = config_file()
     text = f.read_text() if f.exists() else ""
-    line = f'screen = "{to}"'
-    have = re.compile(r'(?m)^[ \t]*screen[ \t]*=.*$')
+    line = f'{key} = "{to}"'
+    # Only above the first [table]: the same word inside one is that table's own.
+    top = re.search(r"(?m)^[ \t]*\[", text)
+    head, rest = (text[:top.start()], text[top.start():]) if top else (text, "")
+    have = re.compile(rf'(?m)^[ \t]*{key}[ \t]*=.*$')
     # A key put after a [table] would belong to that table, so a new one goes at the top.
-    new = have.sub(line, text, count=1) if have.search(text) else line + "\n" + text
+    new = (have.sub(line, head, count=1) if have.search(head) else line + "\n" + head) + rest
     try:
-        if tomllib.loads(new).get("screen") != to:
+        if tomllib.loads(new).get(key) != to:
             raise ValueError
     except (tomllib.TOMLDecodeError, ValueError):
         raise ValueError(f"{f} can't be read as settings, so it was left as it is")
@@ -209,6 +221,7 @@ class Desk:
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
         self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
+        self.asked = {}                      # a send waiting for a yes to going elsewhere -> what its card said
         self.opened = {}                     # page -> the Terminal Delight window its last send opened a tab in
         self.states = {}                     # (window, agent) -> (when, what Terminal Delight said): one ask for many cards
         self.http, self.key = self.listen()
@@ -409,7 +422,8 @@ class Desk:
         return got
 
     # ---- answers going out ----
-    def send(self, id, state):
+    def send(self, id, state, shown=None, session=None):
+        """`shown` is where the button said a press would put the notes, from wake.route, and `session` whose they would be."""
         self.pull(id, state)
         if self.docs.get(id, {}).get("kind") == "brief" and isinstance(state, dict):
             # The page saves for itself; nothing goes out until the file holds what is on screen.
@@ -425,6 +439,8 @@ class Desk:
                 time.sleep(0.1)
         with self.lock:
             message, page, held = self.store.compose(id), self.store.get(id), self.store.held(id)
+            if page and session is not None and session != page["session"]:  # asked here, where the notes are taken: saving them can wait seconds
+                raise ValueError("Another agent has taken this page over since the button was drawn, so nothing was sent. Send again to send to that one")
             if not message:
                 raise ValueError("Nothing new to send. Your last notes are kept for the agent, and Ctrl+Shift+C copies them" if held
                                  else "Nothing new to send. Ctrl+D marks the page done")
@@ -433,8 +449,30 @@ class Desk:
             listening = self.store.listening(id)
             number = self.store.send(id, text, message["keys"])
             self.handing.add(number)
+        return self.labelled(id, number, lambda: self.hand(page, number, text, len(message["keys"]), listening, shown))
+
+    def send_on(self, id, number, how):
+        """The person was shown where a send would go instead, and said yes: it goes there, and nowhere else."""
+        with self.lock:
+            page, row = self.store.get(id), self.store.one("select text,state from sends where id=? and page=?", number, id)
+            asked = self.asked.pop(number, None)
+            if not (page and row and asked and asked.pop("session_of") == page["session"]):
+                raise ValueError("That send isn't waiting for an answer any more")
+            if not self.store.move(number, "held", "waiting"):
+                raise ValueError("An agent has picked those notes up already, so nothing was started")
+            self.handing.add(number)
+
+        def go():
+            with self.lock:
+                if not self.store.carry(number, "hotiron-" + secrets.token_hex(12)):
+                    return {**asked, "state": "delivered", "good": True}
+                whole = self.whole(number, row["text"])
+            return self.landed(page, number, row["text"], self.reopen(page, number, whole, asked, how), asked)
+        return self.labelled(id, number, go)
+
+    def labelled(self, id, number, go):
         try:
-            got = self.hand(page, number, text, len(message["keys"]), listening)
+            got = go()
             # Only a send an agent took, or that Terminal Delight holds for it, goes on the page as sent.
             if got["state"] in ("delivered", "waiting"):
                 word = "sent to" if got["state"] == "delivered" else "queued for"
@@ -479,7 +517,7 @@ class Desk:
         """A send as its agent gets it: first the earlier ones it takes along."""
         return "".join(("(These may have reached you once already.)\n" if maybe(r["via"]) else "") + r["text"].rstrip() + "\n\n" for r in self.store.carried(number)) + text
 
-    def hand(self, page, number, text, n, listening):
+    def hand(self, page, number, text, n, listening, shown=None):
         """Into the agent's prompt, with any earlier answers that never reached it first, so "the earlier ones" are ones it has.
         Those are this send's from before it goes until it is refused; the clipboard only ever gets what is new."""
         self.bump()
@@ -499,7 +537,16 @@ class Desk:
         got = doors.deliver(page, key, whole)
         if got["state"] == "refused" and got["code"] != "unknown_state":  # an answer nobody here can read may have been a yes
             there["because"] = got["why"]
-            got = self.reopen(page, number, whole, there)
+            got = self.reopen(page, number, whole, there, None if word("new_agent") == "straight" else shown or "send")
+        return self.landed(page, number, text, got, there)
+
+    def landed(self, page, number, text, got, there):
+        """What the window is told, once a send has gone somewhere, nowhere, or waits for the person's word."""
+        if got["state"] == "ask":  # kept, exactly as a refused one is, until they answer
+            self.stands(number, doors.answer("refused"), "")
+            self.asked[number] = {k: v for k, v in there.items() if k in ("who", "n", "because")} | {"session_of": page["session"]}
+            self.copy(text)
+            return {**there, "state": "ask", "send": number, "why": "", "good": False, "can_go": False}
         self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
             return {**there, "state": got["state"], "why": got["why"], "good": True}
@@ -508,15 +555,21 @@ class Desk:
             return {**there, "state": "unknown", "why": got["why"], "good": False}
         return {**there, "state": "copied", "why": got["why"], "good": False}
 
-    def reopen(self, page, number, whole, there):
-        """The page's agent didn't take the notes, and a send always lands somewhere (Parker, 2026-12-22). A conversation nobody
-        has open is woken with them, one that is open gets a copy started beside it, and without one a new agent is told them.
+    def reopen(self, page, number, whole, there, may=None):
+        """The page's agent didn't take the notes. A conversation nobody has open is woken with them, one that is open gets a
+        copy started beside it, and without one a new agent is told them. `may` is the one of those the person was shown
+        before they sent: any other is asked about first, and nothing is started or written meanwhile. None is any of them,
+        for a person whose settings say a send always lands somewhere.
         The notes file and the send's record of it are written before Terminal Delight is asked, so a Hotiron that stops
         while it answers still knows where the notes went. The send waits until they are in that agent's conversation
         (chase looks): a tab that opened and then failed, or one Terminal Delight is still asking about, never counts
         as delivered, and the database, not this process, says a conversation is already being woken."""
         found = wake.conversation(page)
         copy = bool(found and found["running"])
+        how = "copy" if copy else "reopen" if found else "new"
+        if may is not None and how != may and agent.ready(page):  # with nowhere to open one there is nothing to ask
+            there.update(how=how, session=found["session"][:8] if found else "", folder=agent.short(found["cwd"] if found else agent.folder(page)))
+            return doors.answer("ask")
         # A harness whose conversation Hotiron can't read is never seen to have the notes.
         watch = bool(found) or (agent.chosen() in wake.HARNESS.values())
         told = agent.note(page, agent.copy_brief(page, whole) if copy else whole if found else agent.answer_brief(page, whole))
@@ -535,7 +588,7 @@ class Desk:
         with self.lock:
             self.store.move(number, "queued", "queued", via=json.dumps({**w, "asked": opened["state"] != "opening", "who": opened.get("who", "")}))
         self.opened[page["id"]] = opened.get("window") or 0
-        there.update(who="a new agent" if copy or not found else f"{page['agent']}, woken", how="copy" if copy else "reopen" if found else "new",
+        there.update(who="a new agent" if copy or not found else f"{page['agent']}, woken", how=how,
                      asks=opened["state"] != "opening", session=found["session"][:8] if found else "", can_go=bool(opened.get("window")))
         return doors.answer("waiting", opened["said"])
 
@@ -781,7 +834,9 @@ class Desk:
             self.pull(id, a.get("state"))
             return {}
         elif do == "send":
-            return self.send(id, a.get("state"))
+            return self.send(id, a.get("state"), a.get("shown"), a.get("session"))
+        elif do == "send on":  # their yes to the card that said where the notes would go instead
+            return self.send_on(id, int(a["send"]), str(a.get("how")))
         elif do == "doing":  # what a card's agent is doing; "agent" is the agent button, which opens one
             try:
                 return {"agent": self.agent(id)}
@@ -798,6 +853,7 @@ class Desk:
                 got = wake.route(page, state, window_open=not closed, listening=self.store.listening(id))
             except Exception:
                 return {"how": "send"}  # a button that says what it always said is all that is lost
+            got["session"] = page["session"]  # handed back with the press, which is for this conversation and no other
             if got.get("cwd"):
                 got["folder"] = agent.short(got.pop("cwd"))
             return got
@@ -883,8 +939,11 @@ class Desk:
         elif do == "settings":
             return self.settings()
         elif do == "screen":
-            set_screen(a.get("to"))
+            set_word("screen", a.get("to"))
             return {**self.settings(), "said": "Next time it opens " + ("on the upright screen, when there is one" if a["to"] == "tall" else "where you are") + ", until you keep a place", "good": True}
+        elif do == "new_agent":
+            set_word("new_agent", a.get("to"))
+            return self.settings()
         elif do == "strike":
             set_strike(a.get("key"), a.get("to"))
             self.bump()  # the strike's settings travel in the model, so the next send plays them
@@ -907,12 +966,19 @@ class Desk:
             return {"said": why, "good": False} if why else {}
         elif do == "link":
             here = self.sites.file(a["url"])
-            what, where = links.follow(here.as_uri() if here else a["url"])
+            url = here.as_uri() if here else a["url"]
+            if links.leaves(url):  # out to the web or the mail: shown to the person first, whole, and opened only on their yes
+                return {"leave": links.shown(url)}
+            what, where = links.follow(url)
             if what == "sent":
                 return {"said": f"Opened in {where}", "good": True}
             with self.lock:
                 page = self.store.find(where) or self.store.add(where, status="done")
             return {"show": page["id"]}
+        elif do == "leave":  # that yes. The address is the one the card showed, letter for letter
+            if a["url"] != links.shown(a["url"])["url"]:
+                raise ValueError("That isn't the address you were shown")
+            return {"said": f"Opened in {links.follow(a['url'])[1]}", "good": True}
         elif do == "browser":
             links.browser(Path(self.store.get(id)["path"]).as_uri())
             return {}
@@ -948,7 +1014,7 @@ class Desk:
             side, size = home.SAID.get(kept.get("side")), kept.get("size") or []
             place = " ".join(filter(None, [side, kept["monitor"] + ",", f"workspace {kept['workspace']}"])) + (f", {size[0]} × {size[1]}" if len(size) == 2 else "")
         tilde = lambda f: str(f).replace(str(Path.home()), "~", 1)
-        return {"place": place, "screen": config().get("screen", "tall"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")), "tuned": STRIKE,
+        return {"place": place, "screen": word("screen"), "new_agent": word("new_agent"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")), "tuned": STRIKE,
                 "ranges": {k: r[1:] for k, r in STRIKE_RANGES.items() if len(r) == 3},
                 "files": {"window": tilde(self.store.home / "window.ini"), "place": tilde(self.store.home / "place.json"), "config": tilde(config_file())}}
 
@@ -984,7 +1050,7 @@ class Desk:
             kept = home.load(self.store.home / "place.json")
             if kept and any(m["name"] == kept["monitor"] for m in mons):
                 tall = kept["monitor"]  # it opens on the screen the person keeps it on, then goes to its place there
-            if tall and len(mons) > 1 and (kept or config().get("screen", "tall") == "tall"):
+            if tall and len(mons) > 1 and (kept or word("screen") == "tall"):
                 lua += ("if hotiron_rule then hotiron_rule:set_enabled(false) end "
                         f'hotiron_rule = hl.window_rule({{ match = {{ title = "^Hotiron$" }}, monitor = {json.dumps(tall)} }}) '
                         'hl.timer(function() hotiron_rule:set_enabled(false) end, { timeout = 10000, type = "oneshot" })')

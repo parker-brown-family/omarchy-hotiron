@@ -30,7 +30,7 @@ class Home(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.dir = Path(d.name)
         self.work = self.dir / "work"; self.work.mkdir()
-        env = {"CLAUDE_CONFIG_DIR": str(self.dir / "claude"), "CODEX_HOME": str(self.dir / "codex"), "XDG_RUNTIME_DIR": str(self.dir / "run")}
+        env = {"CLAUDE_CONFIG_DIR": str(self.dir / "claude"), "CODEX_HOME": str(self.dir / "codex"), "XDG_RUNTIME_DIR": str(self.dir / "run"), "XDG_CONFIG_HOME": str(self.dir / "config")}
         p = mock.patch.dict(os.environ, env); p.start(); self.addCleanup(p.stop)
 
     def claude(self, session=CLAUDE, cwd=None):
@@ -106,7 +106,8 @@ class Finding(Home):
 
 
 class Sending(Home):
-    def desk(self, answer="opening"):
+    def desk(self, answer="opening", sends="straight"):
+        conf = self.dir / "config/hotiron/config.toml"; conf.parent.mkdir(parents=True, exist_ok=True); conf.write_text(f'new_agent = "{sends}"\n')
         self.log = self.dir / "td.log"
         td = self.dir / "terminal-delight"; td.write_text(STANDIN.format(log=self.log, answer=answer)); td.chmod(0o755)
         for k, v in {"HOTIRON_DELIGHT": str(td), "HOTIRON_AGENT_OPENS": "claude", "XDG_STATE_HOME": str(self.dir / "state")}.items():
@@ -488,6 +489,67 @@ class Sending(Home):
                 with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "no", code)):
                     self.assertEqual(d.send(id, None)["state"], "waiting")
                 self.run_of(); self.assertEqual(self.copied, [])
+
+    def opened(self):
+        return [l for l in self.log.read_text().splitlines() if " request-tab " in f" {l} "] if self.log.exists() else []
+
+    def refused(self, d, id, **press):
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "the agent is no longer open", "gone")) as at:
+            return d.act({"do": "send", "id": id, **press}), at.call_count
+
+    def test_a_send_that_cant_go_where_the_button_said_asks_and_starts_nothing(self):
+        # The marketplace's review, 2026-12-20: a send goes only to the destination shown when it was pressed.
+        f = self.claude()
+        for shown, running, how in (("send", False, "reopen"), ("wake", False, "reopen"), ("send", True, "copy"), ("reopen", True, "copy"), (None, False, "reopen")):
+            with self.subTest(shown=shown, how=how):
+                shutil.rmtree(self.dir / "state", ignore_errors=True); shutil.rmtree(self.dir / "run", ignore_errors=True); (self.dir / "td.log").unlink(missing_ok=True)
+                d, id = self.desk(sends="ask")
+                if running: d.store.update(id, pid=os.getpid(), pid_started=started(os.getpid()))
+                got, _ = self.refused(d, id, shown=shown)
+                self.assertEqual((got["state"], got["how"], got["good"], got["session"], got["because"]), ("ask", how, False, CLAUDE[:8], "the agent is no longer open"))
+                self.assertEqual(self.opened(), [], "nothing is opened before the yes"); self.assertFalse(list((self.dir / "run/hotiron").glob("agent-*.md")), "and no notes are written out for one")
+                self.assertEqual(d.store.queued(), []); self.assertIn("warmer, please", d.store.kept(id)); self.assertIn("warmer, please", self.copied[0])
+                self.assertIsNone(d.store.label_of(d.store.get(id)), "the page isn't said to be sent")
+                d.chase(); self.assertEqual(self.opened(), [], "and none later by itself")
+                yes = d.act({"do": "send on", "id": id, "send": got["send"], "how": got["how"]})
+                self.assertEqual((yes["state"], yes["how"], yes["good"], yes["n"]), ("waiting", how, True, 1)); self.assertEqual(len(self.opened()), 1)
+                self.assertEqual(d.store.kept(id), "", "carried by that send, and nobody else's"); self.assertIn("queued for", d.store.label_of(d.store.get(id)))
+                with self.assertRaises(ValueError): d.act({"do": "send on", "id": id, "send": got["send"], "how": got["how"]})
+                self.assertEqual(len(self.opened()), 1, "one yes opens one agent")
+
+    def test_a_send_to_the_place_the_button_named_asks_nothing(self):
+        self.claude(); d, id = self.desk(sends="ask"); got, _ = self.refused(d, id, shown="reopen", session=CLAUDE)
+        self.assertEqual((got["state"], got["how"]), ("waiting", "reopen")); self.assertEqual(len(self.opened()), 1)
+
+    def test_a_yes_is_for_the_place_the_card_named_and_for_that_agents_page(self):
+        self.claude(); d, id = self.desk(sends="ask"); got, _ = self.refused(d, id, shown="send")
+        d.store.update(id, pid=os.getpid(), pid_started=started(os.getpid()))  # its conversation was opened meanwhile, so it would be a copy now
+        again = d.act({"do": "send on", "id": id, "send": got["send"], "how": got["how"]})
+        self.assertEqual((again["state"], again["how"], again["n"]), ("ask", "copy", 1)); self.assertEqual(self.opened(), [])
+        d.store.update(id, session=CODEX)
+        with self.assertRaises(ValueError): d.act({"do": "send on", "id": id, "send": again["send"], "how": "copy"})
+        self.assertEqual(self.opened(), []); self.assertIn("warmer, please", d.store.kept(id))
+
+    def test_a_press_meant_for_one_agent_never_reaches_the_next_one_to_have_the_page(self):
+        self.claude(); d, id = self.desk(sends="ask"); d.store.update(id, session=CODEX)
+        with mock.patch.object(doors, "deliver") as door, self.assertRaises(ValueError):
+            d.act({"do": "send", "id": id, "shown": "send", "session": CLAUDE})
+        door.assert_not_called(); self.assertTrue(d.store.compose(id), "and the notes are still to be sent")
+        d.store.update(id, session=CLAUDE)
+        with mock.patch.object(d, "pull", side_effect=lambda *_: d.store.update(id, session=CODEX)), mock.patch.object(doors, "deliver") as door, self.assertRaises(ValueError):
+            d.act({"do": "send", "id": id, "shown": "send", "session": CLAUDE})
+        door.assert_not_called()  # nor when it changes hands while the notes are being saved
+
+    def test_notes_an_agent_picked_up_while_the_card_asked_start_nobody(self):
+        self.claude(); d, id = self.desk(sends="ask"); got, _ = self.refused(d, id, shown="send")
+        d.store.take(id, "news", lambda texts: None)
+        with self.assertRaises(ValueError): d.act({"do": "send on", "id": id, "send": got["send"], "how": got["how"]})
+        self.assertEqual(self.opened(), [])
+
+    def test_with_no_terminal_delight_there_is_nothing_to_ask(self):
+        self.claude(); d, id = self.desk(sends="ask")
+        with mock.patch.object(agent, "ready", return_value=None): got, _ = self.refused(d, id, shown="send")
+        self.assertEqual(got["state"], "copied"); self.assertIn("warmer, please", d.store.kept(id))
 
     def test_the_first_prompt_fits_with_a_long_title(self):
         self.claude(); d, id = self.desk(); d.store.update(id, title="W" * 300)

@@ -103,7 +103,7 @@ Hotiron tries these in order, and says which one it was:
 | No conversation to open | A new agent opens in Terminal Delight, told the page and your notes |
 | Terminal Delight isn't running | The notes go on your clipboard, and are kept for its next `hotiron news` |
 
-The send button says which of these a press will do before you press it, and its hover card says where.
+The send button says which of these a press will do before you press it, and its hover card says where. If your notes can't go there after all, nothing else is started: a card names the agent or conversation they could go to instead, and waits for your yes. **Esc** keeps them, on your clipboard and for the next agent that runs `hotiron news` in the page's folder. To have a send always land without the question, choose *straight away* in Settings, Sending, or put `new_agent = "straight"` at the top of `~/.config/hotiron/config.toml`.
 
 Send once, write another note, and send again: only the new one goes, with a line saying so.
 
@@ -141,7 +141,7 @@ hotiron time
 
 ## What a page can do
 
-A page can show the files beside it, as in a browser, and nothing from the web: no picture, script, font or request of its own leaves your machine, so nothing in it can carry your notes anywhere before you send them. A link you press opens in your browser, at the address the page gives it. A page can't read your files, use your camera, microphone or location, see your hand, start a program or an agent, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
+A page can show the files beside it, as in a browser, and nothing from the web: no picture, script, font or request of its own leaves your machine, so nothing in it can carry your notes anywhere before you send them. A link you press to a website or a mail address opens nothing by itself: a card shows the whole address, exactly as it would be opened, since a page can write your notes into one. It opens on your yes. **Ctrl+B**, which opens the page itself in your browser, asks too: there the page can reach the web, and your notes are in its file. Without the page engine Hotiron opens no page, and says what to install. A page can't read your files, use your camera, microphone or location, see your hand, start a program or an agent, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
 
 Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 
@@ -155,6 +155,7 @@ Hotiron itself sends nothing anywhere. Turning hands on for the first time downl
 | Frame | The frame round the page, bigger or smaller (**Alt +** **–** **0**) | `window.ini` |
 | Page | The page itself, bigger or smaller (**Ctrl +** **–** **0**) | `window.ini` |
 | Place | Where the window opens, and **Keep it here** (**Ctrl+Shift+H**) | `~/.local/state/hotiron/place.json` |
+| When its agent can't take them | *Ask first*, to begin with, or *straight away*: whether a send that can't go where the button said asks before another agent is opened | `~/.config/hotiron/config.toml`, as `new_agent` |
 | Opens on | While no place is kept: the upright screen, or wherever you are | `~/.config/hotiron/config.toml`, as `screen` |
 
 Each card shows the first words of its page's title, cut at the first comma or colon, and along its top edge a strip with what the agent that made the page is doing and how much it holds, when Terminal Delight can say. The bar over the open page has the whole title, and the page's file: click it to copy where it is. **1** to **9** on the cards open the card in that place; its tooltip says which.

@@ -4,7 +4,7 @@ A page is written by an agent or comes off the web, so a link on it may only ope
 a document. Programs, scripts and launchers are refused, whatever they are named."""
 import mimetypes, os, shutil, subprocess
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from . import pages
 
@@ -34,6 +34,31 @@ def browser(url):
         detach(["xdg-open", url])
     else:
         raise ValueError("no web browser is set")
+
+
+def leaves(url):
+    """Out of this window's walls, to the web or the mail. A page can write what it likes into such an address, a
+    person's unsent notes among it, so nobody's goes out before they have seen it whole."""
+    return urlsplit(url).scheme.lower() in ("http", "https", "mailto")
+
+
+def shown(url):
+    """An address as the card shows it and as it is then opened: one spelling, all of it plain letters, so what looks
+    like one site can't be another."""
+    u = urlsplit(url)
+    scheme, safe = u.scheme.lower(), "%/:=&?~#+!$,;'@()*[]"
+    if scheme == "mailto":
+        return {"url": "mailto:" + quote(url.split(":", 1)[1], safe=safe), "to": unquote(u.path), "mail": True}
+    try:
+        host = (u.hostname or "").encode("ascii" if (u.hostname or "").isascii() else "idna").decode()
+        port = f":{u.port}" if u.port else ""
+    except (UnicodeError, ValueError):
+        host = ""
+    if not host:
+        raise ValueError("That link has no address a browser could open")
+    who = quote(u.netloc.rpartition("@")[0], safe="%:") + "@" if "@" in u.netloc else ""
+    at = f"[{host}]" if ":" in host else host
+    return {"url": urlunsplit((scheme, who + at + port, quote(u.path, safe=safe), quote(u.query, safe=safe), quote(u.fragment, safe=safe))), "to": host, "mail": False}
 
 
 def follow(url):

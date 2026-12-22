@@ -4,4 +4,5 @@ wants a Terminal Delight names a stand-in of its own."""
 import os
 
 os.environ["HOTIRON_DELIGHT"] = "/nowhere/terminal-delight-in-tests"
+os.environ["XDG_CONFIG_HOME"] = "/nowhere/settings-in-tests"  # and nobody's own settings decide what a test sees
 os.environ.pop("HYPRLAND_INSTANCE_SIGNATURE", None)

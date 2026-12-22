@@ -153,6 +153,16 @@ def where(page, cwd=None):
     return {"folder": short(cwd or (folder(page) if page else str(Path.home())))}
 
 
+def ready(page):
+    """Which Terminal Delight an agent for this page would open in, as its own arguments, or None when none is running."""
+    td, place = delight(), ["--workspace", os.environ.get("HOTIRON_WORKSPACE", "1")]
+    if page and page.get("window"):
+        at = doors.delight(page["window"])  # the one the page's own agent is in, when it is open
+        if at:
+            place = ["--pid", str(at[1])]
+    return place if shutil.which(td) and doors.run([td, "ctl", "ping", *place], seconds=5)[0] == 0 else None
+
+
 def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", names=None):
     """Open the agent. Returns what to say in the foot, whether it went, and what Terminal Delight answered:
     opening when it took the press, queued when it asks the person first, failed when nothing opened.
@@ -161,12 +171,8 @@ def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", na
     agent = woken["agent"] if woken else chosen()
     if not agent:
         return {"said": "No agent is chosen. Choose one with: omarchy default agent", "good": False, "state": "failed"}
-    td, place = delight(), ["--workspace", os.environ.get("HOTIRON_WORKSPACE", "1")]
-    if page and page.get("window"):
-        at = doors.delight(page["window"])  # the Terminal Delight the page's own agent is in, when it is open
-        if at:
-            place = ["--pid", str(at[1])]
-    if not shutil.which(td) or doors.run([td, "ctl", "ping", *place], seconds=5)[0] != 0:
+    td, place = delight(), ready(page)
+    if not place:
         return {"said": "Terminal Delight isn't running, so no agent was opened", "good": False, "state": "failed"}
     cwd = woken["cwd"] if woken else cwd or (folder(page) if page else str(Path.home()))
     run = f"omarchy-agent --inline --agent {shlex.quote(agent)}"

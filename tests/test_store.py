@@ -1,5 +1,6 @@
-import os, re, sys, tempfile, time, unittest
+import contextlib, io, os, re, sys, tempfile, time, unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import still  # nothing here reaches the desktop
@@ -268,14 +269,38 @@ class Labels(unittest.TestCase):
     def test_the_screen_setting_changes_one_line(self):
         from hotiron import desk
         f = self.dir / "config/hotiron/config.toml"
-        desk.set_screen("here"); self.assertEqual(f.read_text(), 'screen = "here"\n')
-        f.write_text('# keep\nscreen = "tall"  # upright\n[x]\ny = 2\n'); desk.set_screen("here")
+        desk.set_word("screen", "here"); self.assertEqual(f.read_text(), 'screen = "here"\n')
+        f.write_text('# keep\nscreen = "tall"  # upright\n[x]\ny = 2\n'); desk.set_word("screen", "here")
         self.assertEqual(f.read_text(), '# keep\nscreen = "here"\n[x]\ny = 2\n')
-        with self.assertRaises(ValueError): desk.set_screen("left")
-        f.write_text("not = = toml"); 
-        with self.assertRaises(ValueError): desk.set_screen("tall")
+        with self.assertRaises(ValueError): desk.set_word("screen", "left")
+        f.write_text('[x]\nnew_agent = "mine"\n'); self.assertEqual(self.desk.act({"do": "new_agent", "to": "straight"})["new_agent"], "straight")
+        self.assertEqual(f.read_text(), 'new_agent = "straight"\n[x]\nnew_agent = "mine"\n', "a word inside a table is the table's own")
+        f.write_text("not = = toml"); self.assertEqual(self.desk.act({"do": "settings"})["new_agent"], "ask")
+        with self.assertRaises(ValueError): desk.set_word("screen", "tall")
         self.assertEqual(f.read_text(), "not = = toml")
         self.assertEqual(self.desk.act({"do": "settings"})["screen"], "tall")
+
+
+class Leaving(unittest.TestCase):
+    """What goes out of the window's walls, and in what spelling."""
+    def test_an_address_is_shown_as_it_is_opened(self):
+        from hotiron import links
+        for url, to, plain in (("https://example.org/a?b=1#c", "example.org", None), ("HTTP://Example.ORG:8080/é x", "example.org", "http://example.org:8080/%C3%A9%20x"),
+                               ("https://good.example@bad.example/%41", "bad.example", None), ("https://exаmple.org/", "xn--exmple-4nf.org", "https://xn--exmple-4nf.org/"),
+                               ("https://a.example/\u202egpj", "a.example", "https://a.example/%E2%80%AEgpj"), ("mailto:a@b.example?body=hi there", "a@b.example", "mailto:a@b.example?body=hi%20there")):
+            with self.subTest(url):
+                self.assertTrue(links.leaves(url)); got = links.shown(url)
+                self.assertEqual((got["to"], got["url"]), (to, plain or url)); self.assertEqual(links.shown(got["url"])["url"], got["url"]); self.assertTrue(got["url"].isascii())
+        self.assertFalse(links.leaves("file:///tmp/a.html"))
+        with self.assertRaises(ValueError): links.shown("https:///nowhere")
+
+    def test_without_the_page_engine_no_page_goes_to_the_browser(self):
+        from hotiron import cli, links
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"XDG_STATE_HOME": d}), mock.patch.object(cli, "WEBENGINE", "/nowhere"), \
+                mock.patch.object(cli.subprocess, "run") as ran, mock.patch.object(links, "detach") as out, contextlib.redirect_stderr(io.StringIO()) as said:
+            f = Path(d) / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
+            self.assertEqual(cli.main(["open", str(f)]), 2)
+        out.assert_not_called(); self.assertEqual([c.args[0][0] for c in ran.call_args_list if c.args[0][0] != "git"], ["notify-send"]); self.assertIn("omarchy pkg add qt6-webengine", said.getvalue())
 
 
 class Waiting(unittest.TestCase):
