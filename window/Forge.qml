@@ -25,7 +25,7 @@ Item {
   signal away()                             // the glass is gone: open the next page under it
   signal done(var news)                     // over: anything but a delivery keeps its card
   signal tired()                            // no answer yet, and the window is given back without one
-  readonly property real patience: 4        // how long the hammer waits for the answer, in the strike's own seconds
+  readonly property real patience: 2        // how long the hammer waits for the answer, in the strike's own seconds
   property bool warming: false
   visible: running && !skipped || warming
   // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
