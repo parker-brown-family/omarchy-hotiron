@@ -2,6 +2,8 @@ import json, os, re, sys, tempfile, unittest
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from hotiron import pages
 
 

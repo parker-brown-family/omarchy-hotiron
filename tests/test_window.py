@@ -2,6 +2,7 @@
 import json, os, re, secrets, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from rig import ROOT, Rig
 
 PAGES = ROOT / "tests/pages"
@@ -207,6 +208,26 @@ class Window(unittest.TestCase):
             self.r.until(lambda: js("(d=>d.open&&getComputedStyle(d).clipPath==='none'&&!!d.closest('.fwd-stage'))(document.getElementById('d-note'))"), 3, "the note box beside its passage")
             self.r.key("Escape"); js(crawl)
             self.r.until(lambda: not js("!!document.querySelector('.fwd-stage,.fwd-shade,[data-fwd-el],dialog[open]')"), 3, "the page back at rest")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_the_note_box_shows_again_after_the_engine_cleared_its_memory_while_one_was_closing(self):
+        # 2026-12-22: "notes disappear and cannot be seen sometimes". The finished closing animation was cleared from memory
+        # before the page let go of it, and every note box after that opened clipped to nothing. Pages made before
+        # forward.js held on to it carry their own copy, so the first page here lets go the way they do.
+        mine = (ROOT / "web/forward.js").read_text(); old = mine.replace("s.going[2].finished", "var last = s.going[2]; s.going = null; last.finished")
+        self.assertNotEqual(old, mine)
+        kit = (PAGES / "kit.html").read_text()
+        for name, text in (("carries.html", kit.replace("</body>", "<script>" + old + "</script></body>")), ("given.html", kit)):
+            with self.subTest(name):
+                page = self.r.page(name, text); js = lambda code: self.r.js(code, name)
+                self.r.cli("add", page, **CLAUDE); self.r.start("open", page) if name == "carries.html" else self.r.cli("open", page); self.up(page)
+                for _ in range(3):
+                    self.r.click(*self.r.where(".notable > .note-btn", name))
+                    self.r.until(lambda: js("(d=>d.open&&getComputedStyle(d).clipPath==='none'&&!!d.closest('.fwd-stage'))(document.getElementById('d-note'))"), 3, "the note box, to be seen")
+                    # The passage takes longer home than its box, so there is time to clear memory between the two.
+                    self.r.key("Escape"); js("document.querySelectorAll('[data-fwd-el]').forEach(e=>e.getAnimations().forEach(a=>{a.playbackRate=.1}))"); time.sleep(.1)
+                    self.r.ask("HeapProfiler.collectGarbage", {}, name)
+                    self.r.until(lambda: not js("!!document.querySelector('.fwd-stage')"), 3, "the page back at rest")
         self.assertEqual(self.r.complaints(), [])
 
     def test_markdown_is_drawn_and_its_file_is_never_written(self):

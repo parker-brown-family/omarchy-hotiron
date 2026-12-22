@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "lib")]
+import still  # nothing here reaches the desktop
 from hotiron import hands
 from rig import ROOT, Rig, hands_here
 from test_window import CLAUDE, PAGES, island, words

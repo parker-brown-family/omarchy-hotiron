@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import still  # nothing here reaches the desktop
 import test_wake
 from test_wake import said
 from hotiron import agent, pages, wake

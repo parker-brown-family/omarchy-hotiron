@@ -12,7 +12,6 @@ from urllib.parse import quote
 from . import agent, doors, hands, home, links, pages, serve, wake
 from .store import PILES, Store, repository, short_title
 
-AGAIN = ("gone", "nowhere")  # refusals that mean nobody holds the agent: a press then wakes its conversation or opens a new one
 LOOK_LATE = 86400  # seconds notes kept after a wake nobody read are still looked for in that agent's conversation
 
 
@@ -37,6 +36,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LOST = re.compile(rb"context lost via|context is marked as lost|context already lost"
                   rb"|Failed to initialize Skia for SharedContextState|SharedImageStub: unable to create context")
 SOFT = "The graphics card wouldn't draw the page, so it is drawn without the card until Hotiron opens again. Your notes are as you left them"
+BARE = "The graphics card had no memory left, so Hotiron is drawn without it until it opens again, and moves less smoothly. Your notes are as you left them"
+MESA = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")  # the drawing library that can work on the processor alone
 MOST_LOG = 32 << 20  # window.log is emptied past this: an engine repeating itself would otherwise fill the disk
 # The page engine reaches nothing but Hotiron. A page's own walls (serve.walls) don't govern WebRTC or a connection warmed
 # up ahead of time, so everything goes to a proxy that isn't there, and WebRTC may go only by the proxy. Chromium would
@@ -208,6 +209,7 @@ class Desk:
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
         self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
+        self.opened = {}                     # page -> the Terminal Delight window its last send opened a tab in
         self.states = {}                     # (window, agent) -> (when, what Terminal Delight said): one ask for many cards
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
@@ -217,6 +219,7 @@ class Desk:
         self.said = None                     # where the dictation in progress will be written
         self.showing = None                  # the page the window last opened
         self.leave, self.soft = False, False # the window asked to close itself; the page engine drawing without the card
+        self.bare = False                    # and the window itself drawing without it
         self.log_at, self.losses = 0, []     # how far window.log has been read; when the engine last said its context was lost
 
     def listen(self):
@@ -494,7 +497,8 @@ class Desk:
                 return {**there, "state": "delivered", "good": True}
             whole = self.whole(number, text)
         got = doors.deliver(page, key, whole)
-        if got["state"] == "refused" and got["code"] in AGAIN and not wake.alive(page):
+        if got["state"] == "refused" and got["code"] != "unknown_state":  # an answer nobody here can read may have been a yes
+            there["because"] = got["why"]
             got = self.reopen(page, number, whole, there)
         self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
@@ -505,22 +509,22 @@ class Desk:
         return {**there, "state": "copied", "why": got["why"], "good": False}
 
     def reopen(self, page, number, whole, there):
-        """Nobody holds the page's agent: its own conversation is woken with the notes, else a new agent is told them.
+        """The page's agent didn't take the notes, and a send always lands somewhere (Parker, 2026-12-22). A conversation nobody
+        has open is woken with them, one that is open gets a copy started beside it, and without one a new agent is told them.
         The notes file and the send's record of it are written before Terminal Delight is asked, so a Hotiron that stops
         while it answers still knows where the notes went. The send waits until they are in that agent's conversation
         (chase looks): a tab that opened and then failed, or one Terminal Delight is still asking about, never counts
         as delivered, and the database, not this process, says a conversation is already being woken."""
         found = wake.conversation(page)
-        if found and found["running"]:
-            return doors.answer("refused", f"{page['agent']}'s conversation is open somewhere Hotiron can't type into. These are kept for it", "elsewhere")
+        copy = bool(found and found["running"])
         # A harness whose conversation Hotiron can't read is never seen to have the notes.
         watch = bool(found) or (agent.chosen() in wake.HARNESS.values())
-        told = agent.note(page, whole if found else agent.answer_brief(page, whole))
+        told = agent.note(page, agent.copy_brief(page, whole) if copy else whole if found else agent.answer_brief(page, whole))
         with self.lock:
             if found and self.store.waking(found["transcript"]):
                 os.unlink(told)
-                return doors.answer("refused", f"{page['agent']} is still waking with your last notes. These are kept for it", "waking")
-            w = {"told": told, "transcript": (found or {}).get("transcript", ""), "start": os.path.getsize(found["transcript"]) if found else 0, "watch": watch}
+                return doors.answer("refused", f"{'The new agent' if copy else page['agent']} is still waking with your last notes. Send these again in a moment", "waking")
+            w = {"told": told, "transcript": (found or {}).get("transcript", ""), "start": os.path.getsize(found["transcript"]) if found else 0, "watch": watch, "copy": copy}
             self.store.move(number, "queued", "queued", via=json.dumps(w))
         title = page.get("title") or Path(page["path"]).name
         cwd = found["cwd"] if found else agent.folder(page)
@@ -530,7 +534,9 @@ class Desk:
         # Terminal Delight asking the person first, or not answering, leaves the tab theirs to open later: it has a day.
         with self.lock:
             self.store.move(number, "queued", "queued", via=json.dumps({**w, "asked": opened["state"] != "opening", "who": opened.get("who", "")}))
-        there.update(who=f"{page['agent']}, woken" if found else "a new agent", how="reopen" if found else "new")
+        self.opened[page["id"]] = opened.get("window") or 0
+        there.update(who="a new agent" if copy or not found else f"{page['agent']}, woken", how="copy" if copy else "reopen" if found else "new",
+                     asks=opened["state"] != "opening", session=found["session"][:8] if found else "", can_go=bool(opened.get("window")))
         return doors.answer("waiting", opened["said"])
 
     def took(self, r):
@@ -543,7 +549,14 @@ class Desk:
         if not w:
             return False
         page, number, watch = json.loads(r["dest"] or "{}"), r["id"], w.get("watch", True)
-        if watch and wake.took(w["told"], r["made"], w.get("transcript") or "", int(w.get("start") or 0)):
+        if w.get("copy"):
+            has = wake.copied(w["told"], r["made"], w["transcript"])
+            if has:  # the copy has the page from here on: later notes, and "Go to the agent", are for it
+                with self.lock:
+                    self.store.update(r["page"], session=Path(has).stem[-36:], pane="", seat="", pid=0, pid_started="")
+        else:
+            has = watch and wake.took(w["told"], r["made"], w.get("transcript") or "", int(w.get("start") or 0))
+        if has:
             if r["state"] == "queued":
                 self.stands(number, doors.answer("delivered"), "")
                 return True
@@ -782,7 +795,7 @@ class Desk:
             try:
                 state = self.agent(id)
                 closed = bool(page["window"] and page["session"]) and not doors.where(page["window"])
-                got = wake.route(page, state, window_open=not closed)
+                got = wake.route(page, state, window_open=not closed, listening=self.store.listening(id))
             except Exception:
                 return {"how": "send"}  # a button that says what it always said is all that is lost
             if got.get("cwd"):
@@ -791,6 +804,8 @@ class Desk:
         elif do == "go":
             with self.lock:
                 page = self.store.get(id)
+            if a.get("opened") and self.opened.get(id):  # the tab this send opened is in front there already
+                return {} if doors.focus(self.opened[id]) else {"said": "Terminal Delight couldn't be brought to the front", "good": False}
             went, why = doors.go(page)
             return {} if went and not why else {"said": why, "good": went}
         elif do == "agent":  # the agent button, pressed or dropped: only the window's own address reaches this
@@ -1027,8 +1042,12 @@ class Desk:
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda n, _f: (told.append(n), self.child.terminate()))
         self.store.tell_bar()
-        while self.child.poll() is None:
+        while self.child.poll() is None or (self.child.returncode == 3 and not self.bare and not told):
             try:
+                if self.child.returncode == 3:  # the card gave the window nowhere to draw: once more, on the processor
+                    print("hotiron: the graphics card would not give the window anywhere to draw; opening it again without the card", file=sys.stderr)
+                    self.bare = True
+                    self.again(BARE)
                 self.tick()
                 if self.lost() and not self.soft:  # read even once off the card, so the log is still kept small
                     self.without_the_card()
@@ -1040,7 +1059,7 @@ class Desk:
         (runtime() / "desk.sock").unlink(missing_ok=True)
         if not told and self.child.returncode >= 0:  # closed by the person, or by the window for a reason it says below
             was_open.unlink(missing_ok=True)
-        said = {3: "The graphics card would not give the window anywhere to draw, which happens when its memory is full. Open Hotiron again in a moment.",
+        said = {3: "Neither the graphics card nor the processor would draw the window. The card does this when its memory is full. Open Hotiron again in a moment.",
                 4: "The window couldn't make itself known to Hotiron, so it closed. Open Hotiron again."}.get(self.child.returncode)
         if said:  # Main.qml ended it for a reason the person should hear
             print(f"hotiron: {said}", file=sys.stderr)
@@ -1057,6 +1076,8 @@ class Desk:
         env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " " + shut(self.http.server_port)).strip()
         if self.soft:
             env["QTWEBENGINE_CHROMIUM_FLAGS"] = (env.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " --disable-gpu").strip()
+        if self.bare:
+            env.update(LIBGL_ALWAYS_SOFTWARE="1", **({"__EGL_VENDOR_LIBRARY_FILENAMES": str(MESA)} if MESA.exists() else {}))
         with open(self.store.home / "window.log", "a") as log:  # appended to, so a window opened again keeps what the last one said
             self.child = subprocess.Popen([QML, "--apptype", "gui", str(ROOT / "window/Main.qml"), "--", f"{self.origin}/ui/{self.ticket}", str(self.store.home)],
                                           env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, preexec_fn=lambda me=os.getpid(): die_with_parent(me))
@@ -1094,8 +1115,12 @@ class Desk:
                 self.child.wait(5)
             except subprocess.TimeoutExpired:
                 self.child.kill(); self.child.wait()
+        self.again(SOFT)
+
+    def again(self, said):
+        """Open the window once more, on the page it was on, with the page engine off the card, and say why."""
         self.leave, self.soft, self.ticket = False, True, secrets.token_urlsafe(32)
-        self.late = {"id": time.time(), "said": SOFT}
+        self.late = {"id": time.time(), "said": said}
         if self.showing:
             self.want(self.showing)
         self.launch()

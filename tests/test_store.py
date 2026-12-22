@@ -1,6 +1,8 @@
-import os, sys, tempfile, time, unittest
+import os, re, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from hotiron import pages
 from hotiron.store import Store, short_title
 
@@ -8,6 +10,12 @@ NOTE = {"op": "add", "nid": "h-price", "text": "Too high", "title": "Price", "ts
 
 
 class Stack(unittest.TestCase):
+    def test_every_test_here_is_kept_off_the_desktop(self):
+        here = Path(__file__).resolve().parent
+        loose = [f.name for f in [here / "rig.py", *here.glob("test_*.py")] if re.search(r"^\s*(from|import) (hotiron|rig|test_\w+)\b", f.read_text(), re.M) and "\nimport still" not in f.read_text()]
+        self.assertEqual(loose, [], "import still first: these could open an agent, or move the person's focus")
+        self.assertNotEqual(os.environ["HOTIRON_DELIGHT"], "terminal-delight")
+
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
         os.environ["XDG_STATE_HOME"] = d.name + "/state"

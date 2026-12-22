@@ -1,8 +1,10 @@
 """Where a page's notes go when the agent that made it has no pane to type them into.
 
 A Claude or Codex conversation keeps its transcript after its terminal closes, and `omarchy-agent --session`
-opens it again. So an agent whose pane is gone is woken in its own conversation, in the folder it worked in,
-and only a page with no conversation to wake goes to a new agent. The send button says which before the press."""
+opens it again. So an agent whose pane is gone is woken in its own conversation, in the folder it worked in.
+One that is still open where Hotiron can't type is left as it is, and a new agent starts from a copy of its
+conversation. Only a page with no conversation goes to a new agent that knows nothing of it. The send button says
+which before the press."""
 import glob, json, mmap, os, re
 from pathlib import Path
 
@@ -79,8 +81,23 @@ def made(transcript, path):
     return MADE[key] is True
 
 
+def claims(session):
+    """Claude writes down which conversation each of its programs has open."""
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    for f in (home / "sessions").glob("*.json"):
+        try:
+            d = json.loads(f.read_text())
+            if d["sessionId"] == session and store.started(int(d["pid"])) == str(d["procStart"]):
+                return True
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
 def running(session):
-    """Some program on this machine was started with this conversation's id: a resume of it is open somewhere."""
+    """This conversation is open somewhere: a program was started with its id, or Claude says it has it open."""
+    if claims(session):
+        return True
     for f in glob.glob("/proc/[0-9]*/cmdline"):
         try:
             if session.encode() in Path(f).read_bytes():
@@ -93,7 +110,7 @@ def running(session):
 def conversation(page):
     """The conversation that made this page: {"agent", "session", "cwd", "transcript", "running"}, else None.
     It must be the one that made the page (its transcript names the page). `running` says it is open somewhere,
-    so it is not woken a second time: its notes are kept for it."""
+    so it is not opened a second time, which would have two programs writing one transcript: a copy of it is."""
     agent, session = HARNESS.get(page.get("agent") or ""), page.get("session") or ""
     if not agent or not UUID.fullmatch(session):
         return None
@@ -193,20 +210,34 @@ def took(told, since, transcript="", start=0):
     return False
 
 
-def route(page, state, window_open=True):
+def copied(told, since, transcript):
+    """The conversation that began as a copy of this one and was told to read the notes file, or None while there is none."""
+    f = Path(transcript)
+    beside = f.parent.glob("*.jsonl") if not f.name.startswith("rollout-") else f.parents[3].glob("*/*/*/*.jsonl")
+    for other in beside:
+        try:
+            if other != f and other.stat().st_mtime >= since - 1 and asked(other, told):
+                return str(other)
+        except OSError:
+            continue
+    return None
+
+
+def route(page, state, window_open=True, listening=False):
     """What a press of send will do, from what Terminal Delight last said of the page's agent.
     send: into its prompt, as ever. wake: Terminal Delight wakes it. reopen: its conversation opens again.
+    copy: it is open where Hotiron can't type, so a new agent starts from a copy of its conversation.
     new: a new agent is told the page and the notes."""
+    if listening:
+        return {"how": "send"}
     said = (state or {}).get("state")
     if said == "asleep":
         return {"how": "wake"}
     in_delight = bool(page.get("window") and page.get("session"))
-    gone = said == "gone" or (in_delight and not window_open) or not (in_delight or page.get("seat") or alive(page))
+    gone = said in ("gone", "off") or (in_delight and not window_open) or not (in_delight or page.get("seat") or alive(page))
     if not gone:
         return {"how": "send"}
     found = conversation(page)
-    if found and found["running"]:
-        return {"how": "elsewhere", "agent": page["agent"]}
     if found:
-        return {"how": "reopen", "agent": page["agent"], "cwd": found["cwd"]}
-    return {"how": "send"} if alive(page) else {"how": "new"}
+        return {"how": "copy" if found["running"] else "reopen", "agent": page["agent"], "cwd": found["cwd"]}
+    return {"how": "new"}

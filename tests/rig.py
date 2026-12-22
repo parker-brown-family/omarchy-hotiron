@@ -4,6 +4,8 @@ environment, and every program the window could start is a stand-in that logs.""
 import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
+import still  # nothing here reaches the desktop
+
 ROOT = Path(__file__).resolve().parents[1]
 FAKES = ("xdg-open", "gtk-launch", "uwsm-app", "wl-copy", "notify-send", "hyprctl", "omarchy-launch-editor", "update-desktop-database", "herdr", "t3", "tmux", "voxtype")
 
@@ -60,6 +62,7 @@ class Rig:
             (theme.parent / "background").symlink_to(ground)
         self.port = self.free()
         self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY", "HOTIRON_HOME") and not k.startswith(("TD_", "CLAUDE", "CODEX", "HERDR", "TMUX", "T3CODE"))}
+        self.env["HOTIRON_DELIGHT"] = str(self.dir / "bin/terminal-delight")  # a stand-in when the test puts one there, and otherwise nothing
         self.env.update(PATH=f"{self.dir}/bin:{os.environ['PATH']}", XDG_STATE_HOME=f"{self.dir}/state", XDG_RUNTIME_DIR=f"{self.dir}/run", XDG_CONFIG_HOME=f"{self.dir}/config",
                         XDG_DATA_HOME=f"{self.dir}/data", QT_QPA_PLATFORM="xcb", __GLX_VENDOR_LIBRARY_NAME="mesa", QTWEBENGINE_REMOTE_DEBUGGING=str(self.port),
                         XDG_CACHE_HOME=f"{self.dir}/cache",
@@ -170,6 +173,11 @@ class Rig:
 
     def js(self, code, match=""):
         """Run code in the page whose address holds `match`, over the engine's own debugging port."""
+        got = self.ask("Runtime.evaluate", {"expression": code, "awaitPromise": True, "returnByValue": True}, match) or {}
+        return (got.get("result") or {}).get("value", (got.get("exceptionDetails") or {}).get("text"))
+
+    def ask(self, method, params, match=""):
+        """One call to the engine's debugging port, about the page whose address holds `match`."""
         try:
             tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json"))
         except OSError:
@@ -177,8 +185,8 @@ class Rig:
         tab = next((t for t in tabs if t["type"] == "page" and match in t["url"]), None)
         if not tab:
             return None
-        r = subprocess.run(["node", "-e", "const w=new WebSocket(process.argv[1]);w.onopen=()=>w.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:process.argv[2],awaitPromise:true,returnByValue:true}}));"
-                            "w.onmessage=m=>{const d=JSON.parse(m.data);if(d.id===1){console.log(JSON.stringify(d.result.result?.value??d.result.exceptionDetails?.text??null));w.close()}}", tab["webSocketDebuggerUrl"], code], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["node", "-e", "const w=new WebSocket(process.argv[1]);w.onopen=()=>w.send(JSON.stringify({id:1,method:process.argv[2],params:JSON.parse(process.argv[3])}));"
+                            "w.onmessage=m=>{const d=JSON.parse(m.data);if(d.id===1){console.log(JSON.stringify(d.result??null));w.close()}}", tab["webSocketDebuggerUrl"], method, json.dumps(params)], capture_output=True, text=True, timeout=20)
         return json.loads(r.stdout or "null")
 
     def where(self, selector, match=""):

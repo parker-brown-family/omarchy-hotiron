@@ -417,9 +417,23 @@ addEventListener('click', e => {
 // The note box opens and closes with animations, and the passage goes home only when they end. A page that is
 // slow to draw (a blur over all of it, a filter running on a picked card) can hold that clock still for minutes,
 // and then the passage stays forward with its box clipped away. Each of those moves ends on the wall clock instead.
-const begun = new WeakMap();
+// And a finished animation that nothing holds can be cleared from memory while what it did stays: the page then can't
+// find it to cancel, and every note box after it opens clipped to nothing until the page is loaded again. So each is
+// held here while a passage is forward, and a box found clipped with nothing left to blame is shown.
+const begun = new WeakMap(), moves = new Set();
+let keeping = false, clipped = 0;
+function keep() {
+  keeping = !!document.querySelector('[data-fwd-el]');
+  if (!keeping) return moves.clear();
+  for (const el of document.querySelectorAll('[data-fwd-el], #d-note')) for (const a of el.getAnimations()) moves.add(a);
+  requestAnimationFrame(keep);
+}
 setInterval(() => {
   if (!document.querySelector('[data-fwd-el]')) return;
+  if (!keeping) keep();
+  const box = document.querySelector('.fwd-stage > #d-note');
+  clipped = box && !box.getAnimations().length && getComputedStyle(box).clipPath !== 'none' ? clipped + 1 : 0;
+  if (clipped > 1) for (const p of ['clip-path', 'transform']) box.style.setProperty(p, 'none', 'important');  // two looks: a closing takes less
   const now = performance.now();
   for (const el of document.querySelectorAll('[data-fwd-el], #d-note')) for (const a of el.getAnimations()) {
     const t = a.effect && a.effect.getTiming(), lasts = t ? (+t.delay || 0) + (+t.duration || 0) : 0;

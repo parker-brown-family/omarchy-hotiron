@@ -3,6 +3,8 @@ dropped and the default stands, so a slip in the file never makes the strike las
 import os, re, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from hotiron.desk import STRIKE, STRIKE_RANGES, strike_settings, ground, set_strike
 
 
