@@ -24,6 +24,8 @@ Item {
   property bool gone: false                 // the next page has been asked for
   signal away()                             // the glass is gone: open the next page under it
   signal done(var news)                     // over: anything but a delivery keeps its card
+  signal tired()                            // no answer yet, and the window is given back without one
+  readonly property real patience: 2        // how long the hammer waits for the answer, in the strike's own seconds
   property bool warming: false
   visible: running && !skipped || warming
   // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
@@ -53,6 +55,8 @@ Item {
     tl = timeline(kind, Math.max(0, t - rest) / p); build(true)
     if (skipped) return finish()
   }
+  // The answer is slow, or will never come: the anvil lifts and the window stands back up. What the send comes to is told later.
+  function tire() { tired(); answer(null) }
   function skip() { if (!running) return; skipped = true; if (!waiting) finish() }
   // The notes never left: the anvil goes at once, and the window says why.
   function cancel() { if (!running) return; news = null; skipped = true; finish() }
@@ -67,9 +71,9 @@ Item {
   // buffers, a page loading under it) picks up where it stopped, and the blows it would have jumped are still struck.
   readonly property real stride: 0.1
   property double started: 0
-  FrameAnimation { running: root.running && !root.skipped; onTriggered: { var now = Date.now(); root.t += Math.min(root.stride, Math.max(0, now - root.started) / 1000); root.started = now
-      if (!root.waiting && root.tl && root.t >= root.tl.end) root.finish() } }
-  onTChanged: if (running && tl) draw(t)
+  FrameAnimation { running: root.running; onTriggered: { var now = Date.now(); root.t += Math.min(root.stride, Math.max(0, now - root.started) / 1000); root.started = now
+      if (root.waiting) { if (root.t >= root.patience) root.tire() } else if (root.tl && root.t >= root.tl.end) root.finish() } }
+  onTChanged: if (running && !skipped && tl) draw(t)
   Keys.onPressed: function(e) { e.accepted = true; if (!e.isAutoRepeat) skip() }
   MouseArea { anchors.fill: parent; enabled: root.running; onPressed: root.skip(); onWheel: {} }
 

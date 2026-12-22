@@ -20,6 +20,8 @@ hotiron add /abs/path/page.html --ask "Pick one of the two prices" --wait
 
 **Run it in the background**, the way you run anything that takes long (in Claude Code, `run_in_background: true`), and end your turn as usual. It exits when they send, and its output is their notes. Treat them as a message typed to you: do what they say. Never detach it in the shell instead, with `( … & )`, `nohup` or `setsid`: nothing would wake you when it ends, so `--wait` refuses to start that way.
 
+Never send its output to `/dev/null` either: `--wait` refuses that too, since their notes would be thrown away. Those two are all Hotiron can check. It can't know whether anyone reads the file or pipe the notes are printed to, and it records them as delivered once they are printed, so wait only where you will read the output when the command ends.
+
 If your program can't wake you when a background command ends, leave off `--wait` and run `hotiron news` at the start of your next turn. Never hold your turn open to wait.
 
 If your terminal has closed by the time they send, Hotiron opens your conversation again (Claude Code and Codex) in the folder you worked in, and its first message names a file holding their notes. Read it and carry on.
@@ -44,6 +46,8 @@ Only what was added since the last send. The earlier ones (1) haven't changed, s
 ```
 
 An anchor is the element the note was written on. On a Markdown page it is the line, as `[L12]`. `✓ concur` means they agreed with that passage. Only new notes are sent, so act on all of them. A note on sound or video can open with the part it means, as `[film.mp4 0:14.00–0:21.00; still 0:17.42 box 32%,10% to 58%,40%]`: a range of that file, then single frames of it, each with boxes given as left,top to right,bottom in percent of the frame. Look at that range and those frames before you answer (`ffmpeg -ss 17.42 -i film.mp4 -frames:v 1 still.png`). `[picture /path.png]` is a picture they pasted: open it before you answer. The notes can also arrive typed into your prompt, when your background command has ended; treat them the same.
+
+When they mark the page done instead, your command ends with one line saying so. If it says notes were left on the page unsent, `hotiron notes PAGE` shows them. They did not send those, so read them as what they were thinking, not as something they asked you to do.
 
 When you have answered on a new page, hand that over with `--follows`. When the notes only needed work, do it, then `hotiron add` the same page if they should look again, or `hotiron done PAGE` if not.
 

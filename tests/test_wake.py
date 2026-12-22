@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from hotiron import agent, doors, wake
 from hotiron.desk import Desk
-from hotiron.store import started
+from hotiron.store import Store, started
 
 CLAUDE = "0d4f5c1e-7b2a-4c3d-9e8f-1a2b3c4d5e6f"
 CODEX = "01a28cc2-e4a4-7831-87a7-c1e6c898dda2"
@@ -246,15 +246,188 @@ class Sending(Home):
             d.chase()
         self.assertEqual(len(d.store.queued()), 1, "the person may still say yes: nothing goes back to be sent again")
 
-    def test_a_new_agent_hotiron_cant_watch_is_trusted_once_opened(self):
+    def test_a_new_agent_hotiron_cant_watch_is_never_said_to_have_the_notes(self):
         d, id = self.desk(); d.store.update(id, session="", window="", pane="")
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
         with mock.patch.dict(os.environ, {"HOTIRON_AGENT_OPENS": "opencode"}):
             got = d.send(id, None)
         self.assertEqual(got["state"], "waiting")
         with mock.patch("time.time", return_value=time.time() + 601):
             d.chase()
-        self.assertEqual((d.store.queued(), d.store.kept(id)), ([], ""), "never offered again, so never sent twice")
-        self.assertIn("can't see", d.store.label_of(d.store.get(id)))
+        self.assertEqual(d.store.queued(), [])
+        self.assertIn("couldn't see", d.store.label_of(d.store.get(id))); self.assertIn("can't see", d.late["said"])
+        self.assertEqual([t.split("\n")[0] for t in self.news(id)], ["(These may have reached you once already.)"] * 2, "it may have failed as it opened, so they are offered, as a possible repeat")
+
+    def test_a_question_never_answered_ends_with_the_notes_kept_whatever_the_agent(self):
+        d, id = self.desk("queued"); d.store.update(id, session="", window="", pane="")
+        for harness in ("opencode", "claude"):
+            d.store.update(id, sent_notes="[]")
+            with mock.patch.dict(os.environ, {"HOTIRON_AGENT_OPENS": harness}), mock.patch.object(agent, "asked_why", lambda: "why"):
+                d.send(id, None)
+            with mock.patch("time.time", return_value=time.time() + 601):
+                d.chase()
+            self.assertEqual(len(d.store.queued()), 1, "the person may still say yes")
+            with mock.patch("time.time", return_value=time.time() + 86401):
+                d.chase()
+            self.assertEqual(d.store.queued(), [], harness); self.assertEqual(len(self.news(id)), 1, harness)
+
+    def gone(self):
+        return mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone"))
+
+    def news(self, id):
+        """What an agent running `hotiron news`, a program of its own, is handed now."""
+        s, got = Store(), []; s.take(id, "news", got.extend); s.db.close()
+        return got
+
+    def again(self):
+        """Hotiron, started again on the same list."""
+        d = Desk(); self.addCleanup(d.http.server_close); self.addCleanup(d.store.db.close); d.copy = self.copied.append
+        return d
+
+    def told_of(self, d, number):
+        return json.loads(d.store.one("select via from sends where id=?", number)["via"])["told"]
+
+    def test_earlier_notes_are_nobody_elses_while_the_agent_is_woken(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        real, others = agent.open_agent, []
+        def slow(*a, **kw):
+            others.extend(self.news(id)); return real(*a, **kw)
+        with self.gone(), mock.patch.object(agent, "open_agent", slow):
+            d.send(id, None)
+        self.assertIn("EARLIER notes", Path(self.told(self.run_of()[1])).read_text()); self.assertEqual(others, [], "one agent, not two")
+
+    def test_earlier_notes_are_nobody_elses_while_a_door_is_asked(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        went, others = [], []
+        def slow(page, key, text):
+            went.append(text); others.extend(self.news(id)); return doors.answer("delivered")
+        with mock.patch.object(doors, "deliver", slow):
+            d.send(id, None)
+        self.assertIn("EARLIER notes", went[0]); self.assertEqual(others, [])
+
+    def test_notes_another_agent_took_just_before_do_not_go_along(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        went, real = [], d.hand
+        def after(*a, **kw):
+            d.store.db.execute("update sends set state='delivered',via='news' where id=?", (old,)); return real(*a, **kw)
+        with mock.patch.object(d, "hand", after), mock.patch.object(doors, "deliver", side_effect=lambda page, key, text: went.append(text) or doors.answer("delivered")):
+            d.send(id, None)
+        self.assertNotIn("EARLIER notes", went[0])
+
+    def test_a_wake_that_opens_nothing_gives_the_earlier_notes_back_as_they_were(self):
+        self.claude(); d, id = self.desk(); (self.dir / "terminal-delight").write_text("#!/bin/sh\nexit 1\n")
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held", via="hotiron-key")
+        with self.gone():
+            self.assertEqual(d.send(id, None)["state"], "copied")
+        self.assertEqual(d.store.one("select state, via from sends where id=?", old), {"state": "held", "via": "hotiron-key"})
+        got = self.news(id); self.assertEqual(got[0], "EARLIER notes"); self.assertTrue(got[1].startswith("NOTES"), "nothing opened, so neither is called a repeat")
+
+    def test_a_hotiron_that_stops_while_waking_leaves_no_earlier_note_behind(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        with self.gone(), mock.patch.object(agent, "open_agent", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            d.send(id, None)
+        self.assertEqual(self.news(id), [], "the agent may be opening with them this moment")
+        d2 = self.again()
+        with mock.patch("time.time", return_value=time.time() + 601):
+            d2.chase()
+        self.assertEqual([t.split("\n")[1][:7] for t in self.news(id)], ["EARLIER", "NOTES \u2014"])
+
+    def test_a_hotiron_that_stops_at_a_door_asks_again_with_the_earlier_notes(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        with mock.patch.object(doors, "deliver", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            d.send(id, None)
+        d2 = self.again()
+        with mock.patch.object(doors, "ask_delight", return_value=doors.answer("delivered")) as ask:
+            d2.chase()
+        left = self.news(id)
+        self.assertEqual("EARLIER notes" in ask.call_args[1]["text"], left == [], "handed over with the send, or still offered: never neither")
+
+    def test_a_refusal_that_comes_later_gives_back_what_was_carried(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("waiting")):
+            self.assertEqual(d.send(id, None)["state"], "waiting")
+        self.assertEqual(self.news(id), [])
+        with mock.patch.object(doors, "ask_delight", return_value=doors.answer("refused", "the pane went", "gone")):
+            d.chase()
+        got = self.news(id)
+        self.assertEqual([t[:7] for t in got], ["EARLIER", "NOTES \u2014"], "a refusal is a no, so neither is called a repeat")
+
+    def test_a_hotiron_that_stops_while_giving_up_strands_nothing(self):
+        self.claude(); d, id = self.desk()
+        old = d.store.send(id, "EARLIER notes", []); d.store.move(old, "waiting", "held")
+        with self.gone():
+            d.send(id, None)
+        d.store.db.execute("create trigger stopped before update on sends when old.state='carried' and new.state='held' begin select raise(abort, 'stopped here'); end")
+        with mock.patch("time.time", return_value=time.time() + 601), mock.patch("sys.stderr"):
+            d.chase()
+        d.store.db.execute("drop trigger stopped")
+        d2 = self.again()
+        with mock.patch("time.time", return_value=time.time() + 603):
+            d2.chase()
+        self.assertIn("EARLIER notes", d2.store.kept(id)); self.assertIn("warmer, please", d2.store.kept(id))
+
+    def test_a_question_answered_after_a_day_still_counts_as_read(self):
+        f = self.claude(); d, id = self.desk("queued")
+        with self.gone(), mock.patch.object(agent, "asked_why", lambda: "why"):
+            d.send(id, None)
+        told, now = self.told_of(d, 1), time.time()
+        with mock.patch("time.time", return_value=now + 86401):
+            d.chase()
+        self.assertIn("warmer, please", d.store.kept(id))
+        with f.open("a") as w: w.write(said(f"Read {told}: their notes") + "\n")
+        with mock.patch("time.time", return_value=now + 2 * 86400 - 60):
+            d.chase()
+        self.assertEqual(self.news(id), [], "read, so never handed over again")
+
+    def test_the_notes_file_is_there_for_as_long_as_a_late_read_is_looked_for(self):
+        self.claude(); d, id = self.desk("queued")
+        with self.gone(), mock.patch.object(agent, "asked_why", lambda: "why"):
+            d.send(id, None)
+        told, now = self.told_of(d, 1), time.time()
+        with mock.patch("time.time", return_value=now + 86401):
+            d.chase()
+        with mock.patch("time.time", return_value=now + 2 * 86400 - 60):
+            os.unlink(agent.note({"id": 99}, "another agent's notes"))  # which clears out files older than a day
+        self.assertTrue(Path(told).is_file(), "a tab opened now names this file, and naming it counts as having read it")
+
+    def test_a_receipt_for_one_send_leaves_the_label_of_another(self):
+        for second in (2, 1):  # two notes, then one: the same words in the same minute, and still another send
+            with self.subTest(second=second):
+                d, id = self.desk(); d.store.update(id, session="", window="", pane="", sent_notes="[]")
+                first = d.send(id, None) and d.store.one("select max(id) as n from sends")["n"]
+                d.store.notes_of = lambda page: ({"a": [{"text": "warmer, please", "ts": 1}] + [{"text": f"more {i}", "ts": 2 + i} for i in range(second)]}, {}, [])
+                d.send(id, None); later = first + 1
+                label = lambda: d.store.label_of(d.store.get(id))
+                self.assertIn("queued for a new agent, " + ("2 notes" if second == 2 else "1 note"), label())
+                for number, word in ((first, "queued for"), (later, "sent to")):
+                    fresh = self.dir / "claude/projects/-work" / f"new-{second}-{number}.jsonl"; fresh.parent.mkdir(parents=True, exist_ok=True)
+                    fresh.write_text(said(f"Read {self.told_of(d, number)}: it says") + "\n")
+                    d.chase()
+                    self.assertEqual(d.store.one("select state from sends where id=?", number)["state"], "delivered")
+                    self.assertTrue(label().startswith(word), label())
+
+    def test_a_send_given_up_on_or_read_late_leaves_the_label_of_a_newer_one(self):
+        f = self.claude(); d, id = self.desk()
+        with self.gone():
+            d.send(id, None)
+        told, now = self.told_of(d, 1), time.time()
+        d.store.notes_of = lambda page: ({"a": [{"text": "warmer, please", "ts": 1}, {"text": "and cooler", "ts": 2}]}, {}, [])
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("waiting")):
+            d.send(id, None)
+        label = d.store.label_of(d.store.get(id)); self.assertTrue(label.startswith("queued for Claude, 1 note"), label)
+        with mock.patch.object(doors, "ask_delight", return_value=doors.answer("waiting")):
+            with mock.patch("time.time", return_value=now + 601):
+                d.chase()
+            self.assertEqual(d.store.label_of(d.store.get(id)), label)
+            with f.open("a") as w: w.write(said(f"Read {told}: their notes") + "\n")
+            d.chase()
+        self.assertEqual(d.store.kept(id), ""); self.assertEqual(d.store.label_of(d.store.get(id)), label)
 
     def test_a_woken_tab_is_named_by_its_project_and_page(self):
         self.claude(); d, id = self.desk()

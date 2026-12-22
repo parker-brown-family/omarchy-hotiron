@@ -21,6 +21,7 @@ Turned out to be: 7/10, as graded: the tracer round found Qt Quick 3D missing be
 ## Decided while building (for the completion brief)
 - Queued and "no word yet" get no blow: the window stands back up and today's card shows. The workshop held the hammer up until delivery; the window does not hear about the delivery later, so it cannot wait for it.
 - The strike starts on the key, before the answer; the hammer waits over the iron until it comes. On the rig the answer came at 0.6 to 0.7 s.
+- Since 2026-12-21 the hammer waits 2 s at most (4 s for its first day; Parker found that long). Then the anvil lifts and the window stands back up; a delivery that comes later is struck then, unless another note is being written.
 - The strike runs on the wall clock: Qt's animation clock slowed to a quarter speed while frames were slow.
 - The rig turns the strike off unless a test is about it.
 - Steel is mostly non-metal (metalness 0.15): Qt Quick 3D has nothing for metal to reflect here, and it drew black.

@@ -110,6 +110,13 @@ class Stack(unittest.TestCase):
         self.s.send(id, "hello", []); self.assertEqual(self.s.untaken(), [])
         self.s.db.execute("update sends set made=made-60"); self.assertEqual([p["id"] for p in self.s.untaken()], [id])
 
+    def test_notes_an_earlier_version_stranded_are_offered_again(self):
+        id = self.s.add(self.page)["id"]
+        for text, state, via in (("stranded", "carried", "2"), ("refused", "held", "key"), ("went", "carried", "4"), ("took it along", "delivered", "key")):
+            self.s.db.execute("insert into sends(page,text,made,state,via) values(?,?,1,?,?)", (id, text, state, via))
+        got = []; Store().take(id, "news", got.extend)
+        self.assertEqual(got, ["(These may have reached you once already.)\nstranded", "refused"])
+
     def test_every_note_can_be_read_without_touching_what_was_sent(self):
         id = self.s.add(self.page)["id"]; self.note()
         m = self.s.compose(id); self.s.send(id, m["text"], m["keys"])
@@ -227,6 +234,15 @@ class Labels(unittest.TestCase):
         n = self.desk.store.send(id, "words", ["k"]); self.desk.store.move(n, "waiting", "held")
         self.assertEqual(self.desk.store.take(id, "news", lambda texts: None), 1)
         self.assertEqual(self.desk.store.label_of(self.desk.store.get(id)), "sent to Codex, 1 note, 2026-12-17 14:00 UTC")
+
+    def test_notes_taken_leave_the_label_of_a_send_still_on_its_way(self):
+        f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
+        id = self.desk.store.add(f)["id"]
+        n = self.desk.store.send(id, "refused", ["k"]); self.desk.store.move(n, "waiting", "held")
+        m = self.desk.store.send(id, "on its way", ["l"]); self.desk.store.move(m, "waiting", "queued", via="key")
+        self.desk.relabel(id, "queued for Codex, 2 notes, 2026-12-17 14:00 UTC")
+        self.assertEqual(self.desk.store.take(id, "news", lambda texts: None), 1)
+        self.assertEqual(self.desk.store.label_of(self.desk.store.get(id)), "queued for Codex, 2 notes, 2026-12-17 14:00 UTC")
 
     def test_a_page_with_its_agent_pinned_and_unpinned_is_still_with_its_agent(self):
         f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")

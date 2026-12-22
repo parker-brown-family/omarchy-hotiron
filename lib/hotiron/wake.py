@@ -44,18 +44,20 @@ def transcript(agent, session):
     return found and (found[0], lambda e: e["payload"]["cwd"] if e.get("type") == "session_meta" else None)
 
 
-FIRST = 64 << 10  # a new agent's first message is in the first bytes of its transcript
+FIRST = 64 << 10  # as much of a conversation's first message as is kept: the one Hotiron types is far shorter
+CODEX_OWN = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>")  # Codex writes these as the person's
+OPENED = {}  # transcript -> (how far it was read, its first typed message or None while there is none yet)
 MADE = {}  # (transcript, page path) -> the size at which it was found not to name the page, or True once it does
 
 
-def holds(f, words, start=0, end=None):
-    """Whether the file holds these words, from `start` on, and before `end` when it is given."""
+def holds(f, words, start=0):
+    """Whether the file holds these words, from `start` on."""
     try:
         with open(f, "rb") as h:
             if os.fstat(h.fileno()).st_size <= start:
                 return False
             with mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ) as m:
-                return m.find(words.encode(), max(0, start - len(words.encode())), end if end is not None else len(m)) >= 0
+                return m.find(words.encode(), max(0, start - len(words.encode()))) >= 0
     except (OSError, ValueError):
         return False
 
@@ -104,48 +106,79 @@ def conversation(page):
     return {"agent": agent, "session": session, "cwd": cwd, "transcript": str(found[0]), "running": alive(page) or running(session)}
 
 
-def prompted(e, told):
-    """This transcript line is a message typed to the agent that names the notes file, not a tool's output that mentions it.
-    Claude marks tool results as the user's too, so only text counts; Codex keeps tool output out of the user's role."""
+def typed(e):
+    """The message typed to the agent in this transcript line, or None when the line is anything else.
+    Claude marks tool results as the user's too, so only text counts, and marks what it adds itself as meta. Codex keeps
+    tool output out of the user's role, but writes its instructions and the folder it is in there, ahead of the first prompt."""
     if not isinstance(e, dict):
-        return False
-    if e.get("type") == "user":  # Claude
-        c = (e.get("message") or {}).get("content")
-        texts = [c] if isinstance(c, str) else [i.get("text") for i in c if isinstance(i, dict) and i.get("type") == "text"] if isinstance(c, list) else []
+        return None
+    if e.get("type") == "user" and not e.get("isMeta") and not e.get("isCompactSummary"):  # Claude
+        c, kind = (e.get("message") or {}).get("content"), "text"
     elif e.get("type") == "response_item" and isinstance(e.get("payload"), dict) and e["payload"].get("role") == "user":  # Codex
-        c = e["payload"].get("content")
-        texts = [i.get("text") for i in c if isinstance(i, dict) and i.get("type") == "input_text"] if isinstance(c, list) else []
+        c, kind = e["payload"].get("content"), "input_text"
     else:
-        return False
-    return any(isinstance(t, str) and told in t for t in texts)
+        return None
+    texts = [c] if isinstance(c, str) else [i.get("text") for i in c if isinstance(i, dict) and i.get("type") == kind] if isinstance(c, list) else []
+    texts = [t for t in texts if isinstance(t, str) and not (kind == "input_text" and t.lstrip().startswith(CODEX_OWN))]
+    return "\n".join(texts) if texts else None
 
 
-def asked(f, told, start=0, end=None):
-    """The notes file was named to the agent in this transcript, from `start` on (and before `end`)."""
-    word = told.encode()
+def first(f):
+    """The first message typed in this conversation, or None while there is none, however much its program wrote before it.
+    It never changes once written, so it is kept, and until then only what was added since the last look is read."""
+    at, text = OPENED.get(str(f), (0, None))
+    if text is not None:
+        return text
+    try:
+        with open(f, "rb") as h:
+            h.seek(at if at <= os.fstat(h.fileno()).st_size else 0)
+            at = h.tell()
+            for line in h:
+                if not line.endswith(b"\n"):
+                    break  # still being written
+                at += len(line)
+                if b'"user"' not in line:
+                    continue
+                try:
+                    text = typed(json.loads(line))
+                except (ValueError, AttributeError):
+                    continue
+                if text is not None:
+                    text = text[:FIRST]
+                    break
+    except OSError:
+        return None
+    OPENED[str(f)] = (at, text)
+    return text
+
+
+def asked(f, told, start=0):
+    """The agent was told to read the notes file in this transcript, from `start` on, in the words agent.py types.
+    A message that only mentions the file, such as a question about it, hands nobody the notes."""
+    word, order = told.encode(), re.compile(r"\b[Rr]ead " + re.escape(told) + r"([:.]|\s*$)")
     try:
         with open(f, "rb") as h:
             if os.fstat(h.fileno()).st_size <= start:
                 return False
             with mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ) as m:
-                stop = min(end if end is not None else len(m), len(m))
-                at = m.find(word, start, stop)
+                at = m.find(word, start)
                 while at >= 0:
-                    first, last = m.rfind(b"\n", 0, at) + 1, m.find(b"\n", at)
+                    begin, end = m.rfind(b"\n", 0, at) + 1, m.find(b"\n", at)
+                    end = end if end >= 0 else len(m)
                     try:
-                        if prompted(json.loads(m[first:last if last >= 0 else len(m)]), told):
+                        if order.search(typed(json.loads(m[begin:end])) or ""):
                             return True
-                    except ValueError:
+                    except (ValueError, AttributeError):
                         pass
-                    at = m.find(word, (last if last >= 0 else len(m)), stop)
+                    at = m.find(word, end)
     except (OSError, ValueError):
         pass
     return False
 
 
 def took(told, since, transcript="", start=0):
-    """Whether an agent has the notes file in its conversation yet: the woken one's transcript past where it was,
-    or for a new agent, a Claude or Codex transcript written since the press whose first message names it."""
+    """Whether an agent has the notes file in its conversation yet: the woken one was told to read it past where its
+    transcript was, or a new agent's conversation, written to since the press, opens with a message that names it."""
     if transcript:
         return asked(transcript, told, start)
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
@@ -155,7 +188,7 @@ def took(told, since, transcript="", start=0):
             st = f.stat()
         except OSError:
             continue
-        if st.st_mtime >= since - 1 and asked(f, told, 0, FIRST):
+        if st.st_mtime >= since - 1 and told in (first(f) or ""):
             return True
     return False
 
