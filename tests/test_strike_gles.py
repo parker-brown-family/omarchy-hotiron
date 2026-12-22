@@ -4,6 +4,7 @@ it opened (the warm-up drew at 64 by 40). Here the real window opens, strike on,
 graphics card, and has to outlive the warm-up. Skipped where there is no sway or no card to draw with."""
 import os, shutil, subprocess, time, unittest
 from pathlib import Path
+import still  # nothing here reaches the desktop
 from rig import Rig, ROOT
 
 

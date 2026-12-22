@@ -102,6 +102,23 @@ def answer_brief(page, notes):
 {ending(notes)}"""
 
 
+def copy_brief(page, notes):
+    """What a copy of a conversation is told: the one it was copied from is still open, and doesn't have these notes."""
+    return f"""You are a new agent, started from a copy of the conversation that made this page. The person sent these notes and Hotiron could not type them into the original, which is still open. The original does not have them, so they are yours to answer.
+
+1. Say in your first line that you are the copy, so the person can tell the two apart.
+2. The original may have gone on working since. Before you change a file, look at what changed (git status, git log), and neither repeat nor undo its work.
+3. When you have answered, leave this running in the background, so that the person's next notes on the page come to you: hotiron wait {shlex.quote(str(page['path']))}
+
+{notes}"""
+
+
+def copy_of(woken):
+    """The command that opens a copy of a conversation under an id of its own. omarchy-agent only opens the original."""
+    how = "claude --permission-mode auto --resume {} --fork-session" if woken["agent"] == "claude" else "codex --approve-for-me fork {}"
+    return how.format(shlex.quote(woken["session"]))
+
+
 def note(page, text):
     """A file of its own for each agent, where only this person can write; those older than a day go."""
     d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / "hotiron"
@@ -156,12 +173,13 @@ def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", na
     title = " ".join((page or {}).get("title", "").split()) or "a page"
     if woken:
         told = told or note(page, notes or "")
-        run += f" --session {shlex.quote(woken['session'])}"
+        copy = woken.get("running")
+        run, ask = (copy_of(woken), " -- ") if copy else (run + f" --session {shlex.quote(woken['session'])}", " --prompt ")
         first = f"Hotiron: the person sent notes on your page {title[:120]}. Read {told}: their notes, in their own words."
-        if len(run + " --prompt " + shlex.quote(first)) > MOST_RUN:
+        if len(run + ask + shlex.quote(first)) > MOST_RUN:
             first = f"Hotiron: the person sent notes on your page. Read {told}."
-        run += " --prompt " + shlex.quote(first)
-        tab, pane = title[:80], "Woken"
+        run += ask + shlex.quote(first)
+        tab, pane = title[:80], "Copy" if copy else "Woken"
     elif pickup:
         told = told or note(page, brief(page, notes))
         first = f"Pick up a page from Hotiron: {title[:120]}. First read {told}: it says what this is and how to start."
@@ -185,10 +203,11 @@ def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", na
     if m and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         doors.focus(int(m[1]))  # its window comes to you, wherever it is
     if "queued" in out.split():  # "opening" when it took the press; "queued" when it asks the person first
-        return {"said": "Terminal Delight is asking you first: " + asked_why(), "good": True, "state": "queued", "told": told}
-    said = (f"Waking {woken['agent'].capitalize()} in {short(cwd)} with your notes" if woken
+        return {"said": "Terminal Delight is asking you first: " + asked_why(), "good": True, "state": "queued", "told": told, "window": int(m[1]) if m else 0}
+    said = (f"Starting a new agent from {woken['agent'].capitalize()}'s conversation, with your notes" if woken and woken.get("running")
+            else f"Waking {woken['agent'].capitalize()} in {short(cwd)} with your notes" if woken
             else f"Opening an agent to pick up: {title}" if pickup else f"Opening an agent in {short(cwd)}")
-    return {"said": said, "good": True, "state": "opening", "told": told}
+    return {"said": said, "good": True, "state": "opening", "told": told, "window": int(m[1]) if m else 0}
 
 
 def asked_why():

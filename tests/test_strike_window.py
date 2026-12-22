@@ -5,6 +5,7 @@ idle machine and 3 s on a busy one, so these wait for what they look for, and ne
 import os, signal, subprocess, sys, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from rig import Rig
 from test_window import CLAUDE, PLAIN, words
 

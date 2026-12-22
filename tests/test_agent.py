@@ -1,9 +1,10 @@
 """The agent button: a click opens a new agent, a drop opens one that picks a page up. Terminal Delight is a stand-in
 that writes down what it was asked, so no agent and no window opens anywhere while this runs."""
-import json, os, re, shlex, shutil, socket, subprocess, sys, time, unittest, urllib.error, urllib.request
+import json, os, re, shlex, shutil, socket, subprocess, sys, threading, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import still  # nothing here reaches the desktop
 from rig import ROOT, Rig
 from test_window import PLAIN, words
 from hotiron import agent
@@ -178,6 +179,41 @@ class Woken(Rigged):
         told = run[run.index("--prompt") + 1].split("Read ")[1].split(":")[0]
         self.assertIn("Peas first", Path(told).read_text())
         self.assertRegex(self.arg(a, "--pressed"), r"^hotiron:[0-9a-f]{32}$"); self.assertEqual((self.arg(a, "--tab"), self.arg(a, "--pane")), ("garden", "Seeds"), "named by its project and its page")
+
+    def test_a_send_to_an_agent_that_is_open_but_cant_be_typed_into_starts_a_new_one_and_says_so(self):
+        """Terminal Delight's switch for Hotiron is off, as it was on 2026-12-22 when a send ended on the clipboard."""
+        proj = self.project("garden"); page = self.r.page("garden/seeds.html", PLAIN)
+        claude = self.r.dir / "claude"; self.r.env["CLAUDE_CONFIG_DIR"] = str(claude)
+        talk = claude / "projects/-garden" / f"{self.SESSION}.jsonl"; talk.parent.mkdir(parents=True)
+        talk.write_text(json.dumps({"type": "user", "cwd": str(proj)}) + "\n" + json.dumps({"input": f"hotiron add {page}"}) + "\n")
+        d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700, parents=True, exist_ok=True); got = []
+        srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(4); self.addCleanup(srv.close)
+        def serve():
+            while True:
+                try: c, _ = srv.accept()
+                except OSError: return
+                with c:
+                    line = c.makefile().readline().strip(); got.append(line.split(" ")[0])
+                    c.sendall(b"ok 1 77\n" if line == "whoami" else (json.dumps({"state": "refused", "code": "reader_off", "why": "off"}) + "\n").encode())
+        threading.Thread(target=serve, daemon=True).start()
+        here = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", "--resume", self.SESSION]); self.addCleanup(here.wait); self.addCleanup(here.kill)
+        who = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": self.SESSION, "TD_SESSION": "1", "TD_PANE_ID": "2"}
+        self.r.env.update(who); self.add(page)
+        for k in who: self.r.env.pop(k)
+        (self.r.dir / "td-up").touch(); self.r.env["HYPRLAND_INSTANCE_SIGNATURE"] = "rig"
+        self.r.start("open", page); self.up(page)
+        self.note(page, "p", "Peas first"); self.r.until(lambda: words(page), 5, "the note")
+        if self.shots(): time.sleep(6); self.r.xdo("mousemove", str(self.width - 150), "277"); time.sleep(1.2); self.r.shot(self.shots() / "send-copies-tip.png"); self.r.xdo("mousemove", "20", str(self.height // 2))
+        self.r.key("ctrl+shift+Return"); self.r.until(self.tabs, 8, "the request for a tab")
+        run = shlex.split(self.arg(self.tabs()[0], "--run")); self.assertEqual(run[:7], ["claude", "--permission-mode", "auto", "--resume", self.SESSION, "--fork-session", "--"])
+        self.assertIn("Peas first", Path(run[7].split("Read ")[1].split(":")[0]).read_text()); self.assertIn("deliver", got, "the agent's own pane was tried first")
+        time.sleep(8)  # longer than the strike: the card stays, since Terminal Delight has just come to the front
+        if self.shots(): self.r.shot(self.shots() / "send-copied.png")
+        self.assertNotIn("wl-copy", self.r.actions())
+        fronts = self.r.actions().count("4242"); self.r.key("Return"); time.sleep(.8)
+        self.assertGreater(self.r.actions().count("4242"), fronts, "the card was still up, and Enter on it brought the new tab's window")
+        self.assertNotIn("show-agent", got, "the button leads to the new tab, not to the pane that couldn't take them"); self.assertEqual(len(self.tabs()), 1)
+        self.assertEqual(self.r.complaints(), [])
 
 
 class Carried(Rigged):

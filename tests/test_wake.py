@@ -1,10 +1,13 @@
-"""A send whose agent has no pane: its own conversation is woken with the notes, else a new agent is told them.
+"""A send whose agent couldn't be typed into: its closed conversation is woken with the notes, one still open gets a
+copy started beside it, and with no conversation a new agent is told them.
 The conversations are invented transcripts in a folder of the test's own, and Terminal Delight is a stand-in that
 writes down what it was asked, so no agent and no window opens anywhere while this runs."""
 import json, os, shlex, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from hotiron import agent, doors, wake
 from hotiron.desk import Desk
 from hotiron.store import Store, started
@@ -72,7 +75,13 @@ class Finding(Home):
         other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "--resume", CLAUDE]); self.addCleanup(other.wait); self.addCleanup(other.kill)
         time.sleep(0.2)
         self.assertTrue(wake.conversation(self.page())["running"], "a program started with its id holds it")
-        self.assertEqual(wake.route(self.page(), {"state": "gone"})["how"], "elsewhere", "its notes are kept for it, not given to a stranger")
+        self.assertEqual(wake.route(self.page(), {"state": "gone"}), {"how": "copy", "agent": "Claude", "cwd": str(self.work)}, "never two programs in one conversation")
+
+    def test_claude_saying_it_has_the_conversation_open_is_enough(self):
+        self.claude(); d = self.dir / "claude/sessions"; d.mkdir(parents=True)
+        for born, open_ in (("1", False), (started(os.getpid()), True)):
+            (d / "1.json").write_text(json.dumps({"pid": os.getpid(), "procStart": born, "sessionId": CLAUDE}))
+            self.assertIs(wake.conversation(self.page())["running"], open_)
 
     def test_a_conversation_still_running_somewhere_is_not_woken_twice(self):
         self.claude()
@@ -86,6 +95,8 @@ class Finding(Home):
         self.assertEqual(wake.route(p, None)["how"], "send", "Terminal Delight can't say: as ever")
         self.assertEqual(wake.route(p, {"state": "unknown"})["how"], "send")
         self.assertEqual(wake.route(p, {"state": "asleep"})["how"], "wake")
+        self.assertEqual(wake.route(p, {"state": "off"})["how"], "reopen", "Terminal Delight's switch is off: no pane of its can be typed into")
+        self.assertEqual(wake.route(p, {"state": "off"}, listening=True)["how"], "send", "an agent that waits needs no pane")
         self.assertEqual(wake.route(p, {"state": "gone"}), {"how": "reopen", "agent": "Claude", "cwd": str(self.work)})
         self.assertEqual(wake.route(p, None, window_open=False)["how"], "reopen", "its Terminal Delight is closed")
         self.assertEqual(wake.route(self.page(window="", pane=""), None)["how"], "reopen", "a conversation that was never in Terminal Delight")
@@ -132,6 +143,39 @@ class Sending(Home):
         with f.open("a") as w: w.write(said(f"Hotiron: Read {told}: their notes") + "\n")
         d.chase(); self.assertEqual(d.store.queued(), []); self.assertEqual(d.store.kept(id), "")
         self.assertIn("sent to Claude, woken", d.store.label_of(d.store.get(id)))
+
+    def test_a_send_an_open_agent_did_not_take_starts_a_new_one_from_a_copy_of_its_conversation(self):
+        # 2026-12-22: "if a send doesn't go through we SMASH it through and FORCE startup a new agent in terminal delight".
+        f = self.claude(); d, id = self.desk(); d.store.update(id, pid=os.getpid(), pid_started=started(os.getpid()))
+        off = doors.answer("refused", doors.WHY["reader_off"], "reader_off")
+        with mock.patch.object(doors, "deliver", return_value=off):
+            got = d.send(id, None)
+        self.assertEqual((got["state"], got["how"], got["good"], got["asks"], got["session"]), ("waiting", "copy", True, False, CLAUDE[:8]))
+        self.assertIn("Notes from Hotiron", got["because"], "and why the one that made the page didn't get them")
+        line, run = self.run_of()
+        self.assertEqual(run[:7], ["claude", "--permission-mode", "auto", "--resume", CLAUDE, "--fork-session", "--"]); self.assertEqual(len(run), 8)
+        self.assertIn(f"--cwd {self.work} ", line); self.assertEqual(self.copied, [])
+        told = run[7].split("ead ")[1].split(":")[0]; words = Path(told).read_text()
+        for w in ("warmer, please", "you are the copy", f"hotiron wait {self.work / 'p.html'}"):
+            self.assertIn(w, words)
+        with mock.patch.object(doors, "focus", return_value=True) as front, mock.patch.object(doors, "go") as other:
+            self.assertEqual(d.act({"do": "go", "id": id, "opened": True}), {})
+        front.assert_called_once_with(4242); other.assert_not_called()  # the new tab, not the pane that didn't take them
+        d.chase(); self.assertEqual(len(d.store.queued()), 1, "not delivered until the copy has them")
+        new = f.with_name("7" * 8 + "-7777-7777-7777-" + "7" * 12 + ".jsonl")
+        new.write_text(f.read_text() + said(f"Hotiron: the person sent notes. Read {told}: their notes") + "\n")
+        d.chase(); self.assertEqual(d.store.queued(), []); self.assertEqual(d.store.kept(id), "", "the original is never given them as well")
+        self.assertIn("sent to a new agent", d.store.label_of(d.store.get(id)))
+        page = d.store.get(id); self.assertEqual((page["session"], page["pane"], page["pid"]), (new.stem, "", 0), "the next notes go to the copy")
+
+    def test_a_codex_conversation_still_open_is_copied_the_way_codex_does_it(self):
+        self.assertEqual(shlex.split(agent.copy_of({"agent": "codex", "session": CODEX})), ["codex", "--approve-for-me", "fork", CODEX])
+
+    def test_an_answer_nobody_can_read_starts_nothing(self):
+        self.claude(); d, id = self.desk()
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "Terminal Delight answered \"taken\"", "unknown_state")):
+            self.assertEqual(d.send(id, None)["state"], "copied")
+        self.assertFalse(self.log.exists(), "it may have been a yes, so nobody is given them twice")
 
     def test_a_page_with_no_conversation_goes_to_a_new_agent_told_the_page_and_the_notes(self):
         d, id = self.desk(); d.store.update(id, session="", window="", pane="")
@@ -215,11 +259,11 @@ class Sending(Home):
         self.assertEqual(d.store.kept(id), "", "read late: neither it nor what it carried is sent again")
         self.assertIn("sent to Claude, woken", d.store.label_of(d.store.get(id)))
 
-    def test_a_conversation_open_elsewhere_keeps_its_notes_and_opens_no_stranger(self):
+    def test_a_conversation_open_elsewhere_is_copied_and_never_opened_twice(self):
         self.claude(); d, id = self.desk()
         with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")), mock.patch.object(wake, "running", lambda s: True):
             got = d.send(id, None)
-        self.assertEqual(got["state"], "copied"); self.assertIn("open somewhere", got["why"]); self.assertFalse(self.log.exists())
+        self.assertEqual((got["state"], got["how"]), ("waiting", "copy")); self.assertIn("--fork-session", self.run_of()[1])
 
     def test_a_new_agent_counts_only_when_its_first_message_names_the_notes(self):
         d, id = self.desk(); d.store.update(id, session="", window="", pane="")
@@ -436,13 +480,14 @@ class Sending(Home):
         line, _ = self.run_of()
         self.assertIn("--tab work --pane Wallpapers", line)
 
-    def test_an_agent_that_refuses_for_another_reason_is_never_reopened(self):
-        self.claude(); d, id = self.desk()
-        for code in ("read_only", "prompt_busy", "other_conversation", "conversation_unnamed", ""):
-            d.store.update(id, sent_notes="[]")
-            with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "no", code)):
-                self.assertEqual(d.send(id, None)["state"], "copied", code)
-        self.assertFalse(self.log.exists() and " request-tab " in self.log.read_text())
+    def test_whatever_the_reason_a_refused_send_still_lands(self):
+        for code in ("reader_off", "not_the_reader", "read_only", "prompt_busy", "other_conversation", "conversation_unnamed", ""):
+            with self.subTest(code):
+                shutil.rmtree(self.dir / "state", ignore_errors=True); (self.dir / "td.log").unlink(missing_ok=True)
+                self.claude(); d, id = self.desk()
+                with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "no", code)):
+                    self.assertEqual(d.send(id, None)["state"], "waiting")
+                self.run_of(); self.assertEqual(self.copied, [])
 
     def test_the_first_prompt_fits_with_a_long_title(self):
         self.claude(); d, id = self.desk(); d.store.update(id, title="W" * 300)

@@ -2,17 +2,23 @@ import QtQuick
 import QtQuick.Effects
 
 // What happened to your notes. When an agent took them, the strike plays for as long as the settings say
-// and the window moves on to the next page that needs you. When nobody did, the card stays until you go.
+// and the window moves on to the next page that needs you. When nobody did, or a new agent was started for them
+// and Terminal Delight came to the front, the card stays until you go.
 Item {
   id: root
   required property var win
   property var news: null              // { who, n, state, why, good, can_go, title }
   property int length: 5000            // how long the strike plays; 0 is no strike at all
   readonly property bool good: !!news && news.good
+  readonly property bool holds: good && (news.how === "copy" || news.how === "new")
   readonly property color heat: good ? win.hot : win.bad
-  readonly property string word: !news ? "" : news.state === "delivered" ? "STRUCK" : news.state === "waiting" ? "IN THE FIRE" : news.state === "unknown" ? "NO WORD YET" : "NOT DELIVERED"
+  readonly property string word: !news ? "" : news.state === "delivered" ? "STRUCK" : news.state === "waiting" ? (news.how && !news.asks ? (news.how === "reopen" ? "WOKEN" : "NEW AGENT STARTED") : "IN THE FIRE") : news.state === "unknown" ? "NO WORD YET" : "NOT DELIVERED"
   function said(n) {
     return n.state === "delivered" ? win.notes(n.n) + " handed to " + n.who + (n.why ? ". " + n.why.charAt(0).toUpperCase() + n.why.slice(1) : "")
+      : n.how && n.asks ? n.why
+      : n.how === "copy" ? "A new agent was started from the same conversation (" + n.session + "), with your " + win.notes(n.n) + ". The one that made the page couldn't be typed into" + (n.because ? ": " + n.because : "")
+      : n.how === "new" ? "A new agent was started, told this page and your " + win.notes(n.n)
+      : n.how === "reopen" ? "Its conversation (" + n.session + ") was closed, so it was opened again with your " + win.notes(n.n)
       : n.state === "waiting" ? win.notes(n.n) + " queued for " + n.who + ". They go in as soon as it stops for breath"
       : n.state === "unknown" ? "Hotiron keeps asking. Your notes are on the clipboard too"
       : "Your notes are on the clipboard, ready to paste. " + (n.why ? n.why.charAt(0).toUpperCase() + n.why.slice(1) : n.who.charAt(0).toUpperCase() + n.who.slice(1) + " isn't listening")
@@ -30,7 +36,7 @@ Item {
   Rectangle { anchors.fill: parent; color: win.tint(win.bg, 0.55) }
   // A send nobody took waits for you, and a click anywhere puts it away. A strike that is moving on is stopped
   // only by Esc or "Stay here": a stray click on the page behind it is caught here and changes nothing.
-  MouseArea { anchors.fill: parent; onClicked: if (!root.good) root.stay(); onWheel: {} }
+  MouseArea { anchors.fill: parent; onClicked: if (!root.good) root.stay(); else if (root.holds) root.finished(); onWheel: {} }
   Item {
     id: panel
     anchors.horizontalCenter: parent.horizontalCenter
@@ -43,7 +49,7 @@ Item {
     Column {
       id: body
       x: 24; y: 22; width: parent.width - 48; spacing: 14
-      Anvil { id: anvil; win: root.win; width: parent.width; height: 92; length: root.length; good: root.good; heat: root.heat; onFinished: if (root.visible) root.finished() }
+      Anvil { id: anvil; win: root.win; width: parent.width; height: 92; length: root.length; good: root.good; heat: root.heat; onFinished: if (root.visible && !root.holds) root.finished() }
       Text { width: parent.width; text: root.word; color: root.heat; font { family: win.family; pixelSize: 30; bold: true; letterSpacing: 5 } }
       Text { width: parent.width; text: root.line; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: win.ink; font { family: win.family; pixelSize: 15 } }
       Text { visible: text !== ""; width: parent.width; text: root.news && root.news.title || ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: win.dim; font { family: win.family; pixelSize: 12 } }
@@ -52,7 +58,7 @@ Item {
         Pill { win: root.win; visible: !!root.news && !!root.news.can_go; strong: true; label: "⏎  Go to the agent"; tip: ({ title: "Go to the agent", words: "Brings its window and pane to the front, so you can watch it start on your notes.", keys: "Enter" }); onClicked: root.go() }
         Pill { win: root.win; label: "Esc  Stay here"; tip: root.good ? { title: "Stay here", words: "Back to this page instead of the next one. It stays in flight.", keys: "Esc" } : { title: "Back to the page", words: "Your notes are on the clipboard. The page stays open.", keys: "Esc" }; onClicked: root.stay() }
       }
-      Text { visible: root.good; text: "Next, the page that needs you most"; color: win.dim; font { family: win.family; pixelSize: 11 } }
+      Text { visible: root.good; text: root.holds ? "Click outside this card for the next page that needs you" : "Next, the page that needs you most"; color: win.dim; font { family: win.family; pixelSize: 11 } }
     }
   }
 }

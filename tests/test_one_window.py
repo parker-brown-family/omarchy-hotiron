@@ -4,6 +4,7 @@ running, on a display of its own. Terminal Delight runs `uwsm-app -- xdg-open PA
 import os, shutil, signal, subprocess, sys, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from rig import ROOT, Rig
 
 PAGE = "<!doctype html><title>{0}</title><style>body{{margin:60px;font:20px sans-serif}}</style><h1>{0}</h1><p>Beans go in first.</p>"

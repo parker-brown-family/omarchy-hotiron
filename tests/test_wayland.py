@@ -5,6 +5,7 @@ can reach the desktop: sway gets its own runtime folder and is never told the de
 """
 import json, os, re, shutil, subprocess, tempfile, time, unittest
 from pathlib import Path
+import still  # nothing here reaches the desktop
 from rig import Rig, ROOT
 
 HERE = Path(__file__).parent / "wayland"

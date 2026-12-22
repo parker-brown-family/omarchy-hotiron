@@ -242,7 +242,7 @@ Window {
     if (pile !== "new") { pile = "new"; project = ""; wasAt = 0 }  // sent from another pile: the next is still the one that needs you most
     onward(id, into)
   }
-  function goToAgent() { var id = now; act({ do: "go", id: id }, function() {}); closeSent() }
+  function goToAgent() { var id = now; act({ do: "go", id: id, opened: !!(sent.news && sent.news.how) }, function() {}); closeSent() }
   // ---- a picture, a film or a sound, out of its page ----
   function query(a, then) { request("POST", "act", a, function(r) { then(r || {}) }) }
   // What a press of send will do for the open page: into its agent's prompt, wake it, open its own conversation again,

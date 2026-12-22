@@ -2,6 +2,7 @@
 import json, os, re, secrets, shutil, socket, sqlite3, subprocess, sys, threading, time, unittest, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from rig import ROOT, Rig
 
 PAGES = ROOT / "tests/pages"

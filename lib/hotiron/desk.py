@@ -12,7 +12,6 @@ from urllib.parse import quote
 from . import agent, doors, hands, home, links, pages, serve, wake
 from .store import PILES, Store, repository, short_title
 
-AGAIN = ("gone", "nowhere")  # refusals that mean nobody holds the agent: a press then wakes its conversation or opens a new one
 LOOK_LATE = 86400  # seconds notes kept after a wake nobody read are still looked for in that agent's conversation
 
 
@@ -208,6 +207,7 @@ class Desk:
         self.child, self.seen, self.late = None, (), None
         self.handing = set()                 # answers being handed over right now
         self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
+        self.opened = {}                     # page -> the Terminal Delight window its last send opened a tab in
         self.states = {}                     # (window, agent) -> (when, what Terminal Delight said): one ask for many cards
         self.http, self.key = self.listen()
         self.http.daemon_threads, self.http.desk = True, self
@@ -494,7 +494,8 @@ class Desk:
                 return {**there, "state": "delivered", "good": True}
             whole = self.whole(number, text)
         got = doors.deliver(page, key, whole)
-        if got["state"] == "refused" and got["code"] in AGAIN and not wake.alive(page):
+        if got["state"] == "refused" and got["code"] != "unknown_state":  # an answer nobody here can read may have been a yes
+            there["because"] = got["why"]
             got = self.reopen(page, number, whole, there)
         self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
@@ -505,22 +506,22 @@ class Desk:
         return {**there, "state": "copied", "why": got["why"], "good": False}
 
     def reopen(self, page, number, whole, there):
-        """Nobody holds the page's agent: its own conversation is woken with the notes, else a new agent is told them.
+        """The page's agent didn't take the notes, and a send always lands somewhere (Parker, 2026-12-22). A conversation nobody
+        has open is woken with them, one that is open gets a copy started beside it, and without one a new agent is told them.
         The notes file and the send's record of it are written before Terminal Delight is asked, so a Hotiron that stops
         while it answers still knows where the notes went. The send waits until they are in that agent's conversation
         (chase looks): a tab that opened and then failed, or one Terminal Delight is still asking about, never counts
         as delivered, and the database, not this process, says a conversation is already being woken."""
         found = wake.conversation(page)
-        if found and found["running"]:
-            return doors.answer("refused", f"{page['agent']}'s conversation is open somewhere Hotiron can't type into. These are kept for it", "elsewhere")
+        copy = bool(found and found["running"])
         # A harness whose conversation Hotiron can't read is never seen to have the notes.
         watch = bool(found) or (agent.chosen() in wake.HARNESS.values())
-        told = agent.note(page, whole if found else agent.answer_brief(page, whole))
+        told = agent.note(page, agent.copy_brief(page, whole) if copy else whole if found else agent.answer_brief(page, whole))
         with self.lock:
             if found and self.store.waking(found["transcript"]):
                 os.unlink(told)
-                return doors.answer("refused", f"{page['agent']} is still waking with your last notes. These are kept for it", "waking")
-            w = {"told": told, "transcript": (found or {}).get("transcript", ""), "start": os.path.getsize(found["transcript"]) if found else 0, "watch": watch}
+                return doors.answer("refused", f"{'The new agent' if copy else page['agent']} is still waking with your last notes. Send these again in a moment", "waking")
+            w = {"told": told, "transcript": (found or {}).get("transcript", ""), "start": os.path.getsize(found["transcript"]) if found else 0, "watch": watch, "copy": copy}
             self.store.move(number, "queued", "queued", via=json.dumps(w))
         title = page.get("title") or Path(page["path"]).name
         cwd = found["cwd"] if found else agent.folder(page)
@@ -530,7 +531,9 @@ class Desk:
         # Terminal Delight asking the person first, or not answering, leaves the tab theirs to open later: it has a day.
         with self.lock:
             self.store.move(number, "queued", "queued", via=json.dumps({**w, "asked": opened["state"] != "opening", "who": opened.get("who", "")}))
-        there.update(who=f"{page['agent']}, woken" if found else "a new agent", how="reopen" if found else "new")
+        self.opened[page["id"]] = opened.get("window") or 0
+        there.update(who="a new agent" if copy or not found else f"{page['agent']}, woken", how="copy" if copy else "reopen" if found else "new",
+                     asks=opened["state"] != "opening", session=found["session"][:8] if found else "", can_go=bool(opened.get("window")))
         return doors.answer("waiting", opened["said"])
 
     def took(self, r):
@@ -543,7 +546,14 @@ class Desk:
         if not w:
             return False
         page, number, watch = json.loads(r["dest"] or "{}"), r["id"], w.get("watch", True)
-        if watch and wake.took(w["told"], r["made"], w.get("transcript") or "", int(w.get("start") or 0)):
+        if w.get("copy"):
+            has = wake.copied(w["told"], r["made"], w["transcript"])
+            if has:  # the copy has the page from here on: later notes, and "Go to the agent", are for it
+                with self.lock:
+                    self.store.update(r["page"], session=Path(has).stem[-36:], pane="", seat="", pid=0, pid_started="")
+        else:
+            has = watch and wake.took(w["told"], r["made"], w.get("transcript") or "", int(w.get("start") or 0))
+        if has:
             if r["state"] == "queued":
                 self.stands(number, doors.answer("delivered"), "")
                 return True
@@ -782,7 +792,7 @@ class Desk:
             try:
                 state = self.agent(id)
                 closed = bool(page["window"] and page["session"]) and not doors.where(page["window"])
-                got = wake.route(page, state, window_open=not closed)
+                got = wake.route(page, state, window_open=not closed, listening=self.store.listening(id))
             except Exception:
                 return {"how": "send"}  # a button that says what it always said is all that is lost
             if got.get("cwd"):
@@ -791,6 +801,8 @@ class Desk:
         elif do == "go":
             with self.lock:
                 page = self.store.get(id)
+            if a.get("opened") and self.opened.get(id):  # the tab this send opened is in front there already
+                return {} if doors.focus(self.opened[id]) else {"said": "Terminal Delight couldn't be brought to the front", "good": False}
             went, why = doors.go(page)
             return {} if went and not why else {"said": why, "good": went}
         elif do == "agent":  # the agent button, pressed or dropped: only the window's own address reaches this

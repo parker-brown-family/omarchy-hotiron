@@ -3,6 +3,8 @@ import http.client, json, os, sys, tempfile, threading, unittest
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from hotiron.desk import Desk
 
 

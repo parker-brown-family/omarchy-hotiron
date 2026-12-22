@@ -3,6 +3,8 @@ import json, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import still  # nothing here reaches the desktop
 from hotiron import home
 
 UPRIGHT = {"id": 0, "name": "DP-2", "x": 1600, "y": 0, "width": 1920, "height": 1080, "scale": 1, "transform": 3, "reserved": [0, 26, 0, 0]}

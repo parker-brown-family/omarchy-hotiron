@@ -4,6 +4,8 @@ environment, and every program the window could start is a stand-in that logs.""
 import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
+import still  # nothing here reaches the desktop
+
 ROOT = Path(__file__).resolve().parents[1]
 FAKES = ("xdg-open", "gtk-launch", "uwsm-app", "wl-copy", "notify-send", "hyprctl", "omarchy-launch-editor", "update-desktop-database", "herdr", "t3", "tmux", "voxtype")
 
@@ -60,6 +62,7 @@ class Rig:
             (theme.parent / "background").symlink_to(ground)
         self.port = self.free()
         self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY", "HOTIRON_HOME") and not k.startswith(("TD_", "CLAUDE", "CODEX", "HERDR", "TMUX", "T3CODE"))}
+        self.env["HOTIRON_DELIGHT"] = str(self.dir / "bin/terminal-delight")  # a stand-in when the test puts one there, and otherwise nothing
         self.env.update(PATH=f"{self.dir}/bin:{os.environ['PATH']}", XDG_STATE_HOME=f"{self.dir}/state", XDG_RUNTIME_DIR=f"{self.dir}/run", XDG_CONFIG_HOME=f"{self.dir}/config",
                         XDG_DATA_HOME=f"{self.dir}/data", QT_QPA_PLATFORM="xcb", __GLX_VENDOR_LIBRARY_NAME="mesa", QTWEBENGINE_REMOTE_DEBUGGING=str(self.port),
                         XDG_CACHE_HOME=f"{self.dir}/cache",
