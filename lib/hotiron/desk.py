@@ -61,9 +61,19 @@ def runtime():
     return d
 
 
-def nvidia():
-    """Is the desktop drawn with an NVIDIA card?"""
-    return os.environ.get("__GLX_VENDOR_LIBRARY_NAME") == "nvidia"
+def nvidia(drm=Path("/sys/class/drm")):
+    """Is the desktop drawn with an NVIDIA card? The desktop's own word for it, or, where that is missing, whether such a
+    card has a screen on it: a window opened from a link (xdg-open) is not told what the desktop was, and blinked."""
+    said = os.environ.get("__GLX_VENDOR_LIBRARY_NAME")
+    if said:
+        return said == "nvidia"
+    for f in drm.glob("card*-*/status"):  # the kernel's own list, which wakes no card
+        try:
+            if f.read_text().strip() == "connected" and (f.parent / "device/device/driver").resolve().name == "nvidia":
+                return True
+        except OSError:
+            pass
+    return False
 
 
 def steady():
