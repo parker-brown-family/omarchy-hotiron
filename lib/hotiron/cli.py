@@ -90,7 +90,9 @@ def through_shell(id):
     if pages.apart() or not shutil.which("omarchy-shell"):  # the shell only knows the installed one
         return False
     try:
-        got = subprocess.run(["omarchy-shell", "hotiron", "open", str(id or "")], capture_output=True, text=True, timeout=10)
+        # Opened from a link (xdg-open), Hotiron isn't told where Omarchy is, and omarchy-shell won't run without it.
+        got = subprocess.run(["omarchy-shell", "hotiron", "open", str(id or "")], capture_output=True, text=True, timeout=10,
+                             env={**os.environ, "OMARCHY_PATH": os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"})
     except subprocess.TimeoutExpired:
         return False
     if got.returncode != 0 or got.stdout.strip() != "yes":

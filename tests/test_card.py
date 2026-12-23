@@ -107,6 +107,18 @@ class Steady(unittest.TestCase):
                 self.assertEqual(desk.steady(), without, (card, said))
 
 
+    def test_a_window_opened_from_a_link_is_not_told_and_looks_at_the_screens(self):
+        for driver, status, yes in (("nvidia", "connected", True), ("nvidia", "disconnected", False), ("i915", "connected", False)):
+            drm = Path(tempfile.mkdtemp()); (drm / "drivers" / driver).mkdir(parents=True)
+            (drm / "card1-DP-2/device/device").mkdir(parents=True); (drm / "card1-DP-2/status").write_text(status + "\n")
+            (drm / "card1-DP-2/device/device/driver").symlink_to(drm / "drivers" / driver)
+            with mock.patch.dict(os.environ):
+                os.environ.pop("__GLX_VENDOR_LIBRARY_NAME", None)
+                self.assertEqual(desk.nvidia(drm), yes, (driver, status))
+                os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "mesa"
+                self.assertFalse(desk.nvidia(drm), "the desktop's own word stands")
+
+
 class Room(unittest.TestCase):
     """How much of the card is free, asked before the page engine starts on it."""
 
