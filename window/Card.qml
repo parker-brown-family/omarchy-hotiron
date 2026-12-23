@@ -28,7 +28,7 @@ Item {
     var d = new Date(ms)
     return Date.now() - ms < 20 * 3600000 ? Qt.formatTime(d, "HH:mm") : Qt.formatDate(d, "d MMM")
   }
-  readonly property var words: ({ working: "working", blocked: "waiting for you", error: "stopped on an error", done: "done", idle: "idle", resting: "resting", asleep: "asleep", gone: "gone", unknown: "", off: "hidden by Terminal Delight" })
+  readonly property var words: ({ working: "working", blocked: "waiting for you", error: "stopped on an error", done: "done", idle: "idle", resting: "resting", asleep: "asleep", gone: "gone", unknown: "" })
   // One quiet line: "working · Bash · 3 min", "asleep 5 days", "resting since 14:02".
   // The agent strip across the card's top edge: "working · 3 min", "asleep 5 days", "resting · 14:02". The tool, the
   // model and the rest wait in the tooltip, so the words fit beside the context. Only a quiet lamp while nothing is known.
@@ -46,8 +46,9 @@ Item {
   // The tooltip's rows for the agent: only what Terminal Delight knew.
   readonly property var agentRows: {
     var a = agent, now = heard, rows = []
+    // Every card would say this at once, so it is only here and not on the strip.
+    if (a && a.state === "off") return [["Agent", "Terminal Delight keeps its agents from Hotiron. Turn on Notes from Hotiron in its Settings, under Sharing & access."]]
     if (!a || !words[a.state]) return rows
-    if (a.state === "off") return [["Agent", "Terminal Delight keeps its agents from Hotiron. Turn on Notes from Hotiron in its Settings, under Sharing & access."]]
     rows.push(["Agent", words[a.state] + (a.state === "working" && a.tool ? ", " + a.tool : "")])
     if (a.since_ms) rows.push(["Since", clock(a.since_ms) + ", " + span(now - a.since_ms) + " ago"])
     if (a.started_ms) rows.push(["Running for", span(now - a.started_ms) + ", since " + clock(a.started_ms)])
