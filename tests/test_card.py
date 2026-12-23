@@ -98,6 +98,15 @@ class Back(unittest.TestCase):
         self.assertTrue(Desk.back(d)); self.assertEqual(again, [(desk.BARE, True)]); self.assertFalse(Desk.back(d))
 
 
+class Steady(unittest.TestCase):
+    """Pages start without an NVIDIA card, which blinks them while it is busy, unless the person asked for it."""
+
+    def test_who_starts_without_the_card(self):
+        for card, said, without in (("nvidia", {}, True), ("nvidia", {"draw": "card"}, False), ("nvidia", {"draw": "?"}, True), ("mesa", {}, False)):
+            with mock.patch.dict(os.environ, {"__GLX_VENDOR_LIBRARY_NAME": card}), mock.patch.object(desk, "config", return_value=said):
+                self.assertEqual(desk.steady(), without, (card, said))
+
+
 class Room(unittest.TestCase):
     """How much of the card is free, asked before the page engine starts on it."""
 

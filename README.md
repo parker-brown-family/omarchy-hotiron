@@ -145,9 +145,15 @@ A page can show the files beside it, as in a browser, and nothing from the web: 
 
 Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
 
-## When the graphics card is full
+## When the graphics card is busy or full
 
-Another program can fill the card's memory, and a page drawn with it then flashes or goes blank. With less than 1 GB free on an NVIDIA card, Hotiron draws pages without the card from the start. If the card lets a page go later, the page is covered and opened again without it, on the note you were writing. Close and open Hotiron to go back to the card. A window that crashes is opened again once, on the same page. What the last window said is in `~/.local/state/hotiron/window.log.1`.
+On an NVIDIA card, a page drawn with the card blinks while another program keeps the card busy. So there Hotiron draws pages without the card, and a film or a heavy page uses more of the processor. To draw pages with the card, put this in `~/.config/hotiron/config.toml`, then close and open Hotiron:
+
+```toml
+draw = "card"
+```
+
+Another program can also fill the card's memory, and a page drawn with it then flashes or goes blank. With `draw = "card"` and less than 1 GB free, Hotiron still draws pages without the card from the start. If the card lets a page go later, the page is covered and opened again without it, on the note you were writing. Close and open Hotiron to go back to the card. A window that crashes is opened again once, on the same page. What the last window said is in `~/.local/state/hotiron/window.log.1`.
 
 ## Settings
 

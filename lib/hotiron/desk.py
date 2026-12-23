@@ -61,10 +61,22 @@ def runtime():
     return d
 
 
+def nvidia():
+    """Is the desktop drawn with an NVIDIA card?"""
+    return os.environ.get("__GLX_VENDOR_LIBRARY_NAME") == "nvidia"
+
+
+def steady():
+    """Are pages drawn without the card from the start? On NVIDIA the page engine hands each new picture of a page over
+    through Vulkan, and while another program keeps the card busy the page is missing until that picture is done: it
+    blinked once a second on 2026-12-22, with 12 GB free and nothing in the log to see it by. `draw = "card"` goes back."""
+    return nvidia() and word("draw") == "steady"
+
+
 def room():
     """MiB free on the card the desktop is drawn with, or None when nothing here can say. Only NVIDIA's is asked, and only
     where the desktop uses it: asking a second card that sleeps would wake it."""
-    if os.environ.get("__GLX_VENDOR_LIBRARY_NAME") != "nvidia" or not shutil.which("nvidia-smi"):
+    if not nvidia() or not shutil.which("nvidia-smi"):
         return None
     free = re.findall(r"(?m)^\s*(\d+)\s*$", doors.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], seconds=3)[1] or "")
     return max(map(int, free)) if free else None
@@ -85,7 +97,8 @@ def config():
 # screen: which screen the window opens on while no place is kept.
 # new_agent: what a send does when it can't go where its button said. "ask" shows the person where it would go instead
 # and waits for their yes; "straight" goes there at once.
-WORDS = {"screen": ("tall", "here"), "new_agent": ("ask", "straight")}
+# draw: "steady" draws pages without the card where the desktop uses an NVIDIA one; "card" draws them with it (steady()).
+WORDS = {"screen": ("tall", "here"), "new_agent": ("ask", "straight"), "draw": ("steady", "card")}
 
 
 def word(key):
@@ -1117,7 +1130,8 @@ class Desk:
         if log.exists() and log.stat().st_size:  # what the last window said is kept: it is all there is to go on after a crash
             os.replace(log, log.with_name("window.log.1"))
         log.write_bytes(b"")
-        free = room()
+        self.soft = steady()
+        free = None if self.soft else room()
         if free is not None and free < ROOM:  # it would lose the card again and again, and the page would flash
             print(f"hotiron: the graphics card has {free} MiB free; pages are drawn without it", file=sys.stderr)
             self.soft, self.late = True, {"id": time.time(), "said": FULL}
