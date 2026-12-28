@@ -4,7 +4,7 @@ It serves the window its list and takes what you do there, saves notes into the
 files, and hands your answers to the agents. It listens on 127.0.0.1 only. The
 window's address holds a secret no page is told; a page's own address can show
 what serve.py allows and save that page's own notes, nothing else."""
-import base64, contextlib, fcntl, hashlib, hmac, json, os, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, tomllib
+import base64, contextlib, fcntl, hashlib, hmac, itertools, json, os, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
@@ -120,7 +120,7 @@ def set_word(key, to):
     """One of those settings, from the settings book. Only its one line of config.toml changes."""
     if to not in WORDS.get(key, ()):
         raise ValueError("There is no such setting")
-    f = config_file()
+    f = config_file().resolve()  # one kept elsewhere and linked here stays a link
     text = f.read_text() if f.exists() else ""
     line = f'{key} = "{to}"'
     # Only above the first [table]: the same word inside one is that table's own.
@@ -183,7 +183,7 @@ def set_strike(key, to):
         raise ValueError("The strike has no such setting")
     to = round(float(to), 2) if isinstance(r[0], float) else type(r[0])(to)
     value = ("true" if to else "false") if isinstance(to, bool) else f'"{to}"' if isinstance(to, str) else repr(to)
-    f = config_file()
+    f = config_file().resolve()  # one kept elsewhere and linked here stays a link
     text = f.read_text() if f.exists() else ""
     line = f"{key} = {value}"
     head = re.search(r'(?m)^[ \t]*\[strike\][ \t]*(#.*)?$', text)
@@ -371,11 +371,13 @@ class Desk:
             elif kind == "kit":
                 # The file is the record. Anything older the browser holds would hide it.
                 boot = "try{Object.keys(localStorage).forEach(function(k){if(/^(notes|concurs|notes-sync):/.test(k))localStorage.removeItem(k)})}catch(e){}"
-            self.docs[id] = {"kind": kind, "base": {"notes": notes, "concurs": concurs}, "at": [nonce, 0],
+            self.docs[id] = {"kind": kind, "opened": time.time_ns() // 1_000_000, "base": {"notes": notes, "concurs": concurs}, "at": [nonce, 0],
                              "concurs_kept": kind == "kit" and b"report-concurs" in raw[pages.find_notes_js(raw.decode("latin-1")) or 0:], "error": ""}
             self.changed[id] = False
             shot = self.store.home / f"thumbs/{id}.png"
             own = {"nonce": nonce, "kind": kind, "name": path.name, "theme": theme()}
+            if kind in ("plain", "markdown"):
+                own["notes"] = notes  # from the file: a script in the page could write others where it shows them
             # A page built before its notes could bring a passage forward is given that here. One that has it keeps its own.
             forward = "\nup(() => {" + (ROOT / "web/forward.js").read_text() + "\n});" if kind in ("brief", "kit") else ""
             return {"id": id, "kind": kind, "url": url, "boot": boot, "nonce": nonce, "photograph": not shot.exists() or shot.stat().st_mtime < path.stat().st_mtime,
@@ -419,16 +421,16 @@ class Desk:
                                 raise
             except (OSError, ValueError) as e:
                 doc["error"] = str(e)
-                self.rescue(id, page, after)
+                self.rescue(f"{id}-{doc['opened']}", page, after)  # one for each time it was opened, so a later one never replaces it
                 raise ValueError(f"Not saved: {e}. Your notes are kept in {self.store.home}/unsaved")
             doc["base"], doc["error"] = after, ""
             self.settle(id)
         self.bump()
 
-    def rescue(self, id, page, state):
+    def rescue(self, name, page, state):
         d = self.store.home / "unsaved"
         d.mkdir(exist_ok=True, mode=0o700)
-        (d / f"{id}.json").write_text(json.dumps({"path": page["path"], **state}, ensure_ascii=False, indent=1))
+        (d / f"{name}.json").write_text(json.dumps({"path": page["path"], **state}, ensure_ascii=False, indent=1))
 
     def settle(self, id):
         """Take in our own write, so it is not mistaken for the agent's."""
@@ -464,12 +466,12 @@ class Desk:
         self.pull(id, state)
         if self.docs.get(id, {}).get("kind") == "brief" and isinstance(state, dict):
             # The page saves for itself; nothing goes out until the file holds what is on screen.
-            shown = set(self.store.keys(state.get("notes") or {}, state.get("concurs") or {})) - self.gone.get(id, set())
+            on_screen = set(self.store.keys(state.get("notes") or {}, state.get("concurs") or {})) - self.gone.get(id, set())
             end = time.time() + 4
             while True:
                 with self.lock:
                     notes, concurs, _ = self.store.notes_of(self.store.get(id))
-                if shown <= set(self.store.keys(notes, concurs)):
+                if on_screen <= set(self.store.keys(notes, concurs)):
                     break
                 if time.time() > end:
                     raise ValueError("Your newest notes haven't reached the file yet, so nothing was sent. Send again in a moment; copy map at the foot of the page holds every note meanwhile")
@@ -582,12 +584,11 @@ class Desk:
         if got["state"] == "ask":  # kept, exactly as a refused one is, until they answer
             self.stands(number, doors.answer("refused"), "")
             self.asked[number] = {k: v for k, v in there.items() if k in ("who", "n", "because")} | {"session_of": page["session"]}
-            self.copy(text)
-            return {**there, "state": "ask", "send": number, "why": "", "good": False, "can_go": False}
+            return {**there, "state": "ask", "send": number, "why": "", "good": False, "can_go": False, "clip": self.copy(text)}
         self.stands(number, got, page["window"] and page["session"])
         if got["state"] in ("delivered", "waiting"):
             return {**there, "state": got["state"], "why": got["why"], "good": True}
-        self.copy(text)
+        there["clip"] = self.copy(text)
         if got["state"] == "unknown":
             return {**there, "state": "unknown", "why": got["why"], "good": False}
         return {**there, "state": "copied", "why": got["why"], "good": False}
@@ -690,16 +691,17 @@ class Desk:
 
     def follow(self):
         """Terminal Delight can hold notes for hours while its agent works. Ask how they stand until it says."""
-        while True:
+        for n in itertools.count(1):
             time.sleep(2)
-            self.chase()
+            self.chase(late=n % 15 == 0)
 
-    def chase(self):
-        """Ask about every queued answer once. Each goes where it was sent, whoever has the page now."""
+    def chase(self, late=True):
+        """Ask about every queued answer once. Each goes where it was sent, whoever has the page now. Ones already given up
+        on are looked for in every conversation on the machine, for a day, so not at every look."""
         with self.lock:
             rows = [r for r in self.store.queued() if r["id"] not in self.handing]
-            late = self.store.unread(time.time() - LOOK_LATE)
-        for r in late:
+            kept = self.store.unread(time.time() - LOOK_LATE) if late else []
+        for r in kept:
             try:
                 self.took(r)
             except Exception as e:
@@ -769,8 +771,11 @@ class Desk:
             f.write(json.dumps({"at": time.strftime("%F %T"), "stood_still_ms": int(a.get("ms") or 0), "page": a.get("id"), "load": os.getloadavg()[0], "gpu": busy or None}) + "\n")
 
     def copy(self, text):
-        if shutil.which("wl-copy"):
-            subprocess.run(["wl-copy"], input=text, text=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        """Onto the clipboard. False when it didn't get there: the notes are kept either way, and a send must still say how it ended."""
+        try:
+            return subprocess.run(["wl-copy"], input=text, text=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
     # ---- hands, and the words of a note said aloud ----
     def hands(self):
@@ -1029,15 +1034,15 @@ class Desk:
                 page = self.store.get(id)
             if not page:
                 return {"said": "That page has gone", "good": False}
-            self.copy(page["path"])
-            return {"said": "Copied " + page["path"].replace(str(Path.home()), "~", 1), "good": True}
+            good = self.copy(page["path"])
+            return {"said": ("Copied " if good else "The clipboard didn't take ") + page["path"].replace(str(Path.home()), "~", 1), "good": good}
         elif do == "copy":
             with self.lock:
                 page = self.store.get(id)
                 m, kept = self.store.compose(id), self.store.kept(id)
             words = "\n".join(filter(None, (kept, m and m["text"])))
-            self.copy(words or page["path"])
-            return {"said": "Notes copied" if words else "Path copied", "good": True}
+            good, what = self.copy(words or page["path"]), "Notes" if words else "Path"
+            return {"said": f"{what} copied" if good else f"{what} not copied: the clipboard didn't take {'them' if words else 'it'}", "good": good}
         else:
             raise ValueError("unknown request")
         self.bump()

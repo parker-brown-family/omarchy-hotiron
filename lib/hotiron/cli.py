@@ -252,7 +252,10 @@ def main(argv):
             who = {**whoami(), **program()}
             if a.agent:
                 who["agent"] = a.agent
-            page = s.add(local(a.page), ask=a.ask, who=who, follows=a.follows, known=True)
+            follows = local(a.follows) if a.follows else None
+            page = s.add(local(a.page), ask=a.ask, who=who, follows=follows, known=True)
+            if follows and not s.find(follows):
+                print(f"{a.follows} is not in the stack, so no older page was marked done. The new one was added.", file=sys.stderr, flush=True)
             s.tell_bar()
             if a.wait:
                 return wait(s, page)
@@ -260,10 +263,14 @@ def main(argv):
         elif a.do == "wait":
             return wait(s, known(s, a.page))
         elif a.do == "news":
+            if thrown_away():
+                return fail("what this command prints is thrown away, because its output goes to /dev/null or is closed, so any notes would "
+                            "reach no one. They are kept. Run it with its output going somewhere you read")
             here, me = Path.cwd(), whoami()["session"]
             for row in s.untaken():
                 if here == Path(row["folder"]) or here in Path(row["folder"]).parents or me and row["session"] == me:
                     s.take(row["id"], "news", lambda texts: tell(row, texts))
+            s.tell_bar()
         elif a.do == "notes":
             m = s.compose(known(s, a.page)["id"], every=True)
             print(m["text"] if m else "No notes on this page.")

@@ -318,7 +318,7 @@ Rectangle {
           Pill { win: line.win; label: "–"; enabled: !!parent.span && parent.now > parent.span[0]; tip: ({ title: "Less", words: parent.span ? "Down to " + book.shown(parent.modelData, parent.span[0]) : "" }); onClicked: { book.take(line.at); book.change(line.item, -1) } }
           Text { anchors.verticalCenter: parent.verticalCenter; width: 60; horizontalAlignment: Text.AlignHCenter; text: book.shown(parent.modelData, parent.now); color: line.win.ink; font { family: line.win.family; pixelSize: 14; bold: true } }
           Pill { win: line.win; label: "+"; enabled: !!parent.span && parent.now < parent.span[1]; tip: ({ title: "More", words: parent.span ? "Up to " + book.shown(parent.modelData, parent.span[1]) : "" }); onClicked: { book.take(line.at); book.change(line.item, 1) } }
-          Pill { win: line.win; label: "as tuned"; enabled: Math.abs(parent.now - parent.tuned) > 0.001; tip: ({ title: "As tuned", words: "As Parker tuned it in the workshop: " + book.shown(parent.modelData, parent.tuned) + "." }); onClicked: { book.take(line.at); book.press(line.item) } }
+          Pill { win: line.win; label: "as tuned"; enabled: Math.abs(parent.now - parent.tuned) > 0.001; tip: ({ title: "As tuned", words: "As it was tuned in the workshop: " + book.shown(parent.modelData, parent.tuned) + "." }); onClicked: { book.take(line.at); book.press(line.item) } }
         } }
       Repeater { model: line.item.kind === "place" ? [1] : []
         Pill { required property var modelData; win: line.win; strong: line.lit; enabled: book.info.keeps; label: "⏎  Keep it here"

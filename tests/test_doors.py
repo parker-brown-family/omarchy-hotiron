@@ -41,13 +41,17 @@ class Doors(unittest.TestCase):
         sock, out = self.dir / "t", self.dir / "got"
         tm = lambda *a: subprocess.run(["tmux", "-S", str(sock), *a], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")})
         self.addCleanup(tm, "kill-server")
-        tm("-f", "/dev/null", "new-session", "-d", "-x", "80", "-y", "20", f"stty raw; exec dd bs=1 of={out} 2>/dev/null"); time.sleep(.6)
+        tm("-f", "/dev/null", "new-session", "-d", "-x", "80", "-y", "20", f"stty raw; printf '\\033[?2004h'; exec dd bs=1 of={out} 2>/dev/null"); time.sleep(.6)
         at = {"pane": tm("list-panes", "-F", "#{pane_id}").stdout.strip(), "socket": str(sock)}
         pid = int(tm("list-panes", "-F", "#{pane_pid}").stdout); page = {**PAGE, "seat": json.dumps({"tmux": at}), "pid": pid, "pid_started": started(pid)}
         self.assertEqual(doors.deliver({**page, "pid": os.getpid(), "pid_started": started(os.getpid())}, "k", "x")["state"], "refused", "another program has that pane")
         got = doors.deliver(page, "k", "one; two"); time.sleep(.5)
         self.assertEqual(got["state"], "delivered"); self.assertIn("Enter there", got["why"])
-        self.assertEqual(out.read_bytes(), b"one; two")
+        self.assertEqual(out.read_bytes(), b"\x1b[200~one; two\x1b[201~")
+        tm("respawn-pane", "-k", "-t", at["pane"], f"stty raw; exec dd bs=1 of={out} 2>/dev/null"); time.sleep(.6)
+        pid = int(tm("list-panes", "-F", "#{pane_pid}").stdout); page.update(pid=pid, pid_started=started(pid))
+        got = doors.deliver(page, "k", "one\ntwo"); time.sleep(.5)
+        self.assertEqual((got["state"], out.read_bytes()), ("refused", b""), "a program that didn't ask for pastes would get an Enter at every line's end")
         tm("respawn-pane", "-k", "-t", at["pane"], "bash --norc"); time.sleep(.6)
         self.assertEqual(doors.deliver(page, "k", "rm -rf x")["state"], "refused", "a shell would run it")
 
@@ -110,7 +114,8 @@ class Doors(unittest.TestCase):
         self.assertEqual(len(d.store.queued()), 1, "no word is not a refusal")
         with mock.patch.object(doors, "ask_delight", return_value=doors.answer("refused", "gone")): d.chase()
         self.assertEqual(d.store.kept(id), "words"); self.assertIn("didn't reach", d.late["said"])
-        copied = []; d.copy = copied.append; self.assertEqual(d.act({"do": "copy", "id": id})["said"], "Notes copied"); self.assertEqual(copied, ["words"])
+        copied = []; d.copy = lambda t: not copied.append(t); self.assertEqual(d.act({"do": "copy", "id": id})["said"], "Notes copied"); self.assertEqual(copied, ["words"])
+        d.copy = lambda t: False; got = d.act({"do": "copy", "id": id}); self.assertIn("not copied", got["said"]); self.assertFalse(got["good"])
 
     def test_an_answer_being_handed_over_is_left_alone_and_a_lost_one_says_it_may_be_a_repeat(self):
         d, f, id = self.desk(); d.store.update(id, window="", session=""); n = d.store.send(id, "words", []); d.store.move(n, "waiting", "queued", via="key")

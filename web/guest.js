@@ -547,7 +547,8 @@ function notesLayer() {
     ['li', 'li'], ['dt,dd', 'term'], ['video', 'video'], ['audio', 'audio'], ['img,canvas,svg', 'img'], ['iframe', 'frame'], ['p', 'p'], ['section,article,aside', 'part']];
   const ALL = PARTS.map(p => p[0]).join(',');
   const DRAFT = 'hotiron-draft:';
-  const notes = (() => { try { return JSON.parse(document.getElementById('report-notes').textContent || '{}'); } catch { return {}; } })();
+  const PLAIN_ID = /^[^\s\p{C}[\]]{1,120}$/u;
+  const notes = structuredClone(ART.notes || {});  // as the file holds them: what the page shows in its own block may not be yours
   const named = new Map(), taken = new Set();
   const tidy = s => (s || '').replace(/\s+/g, ' ').trim();
   const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -558,7 +559,9 @@ function notesLayer() {
     const pre = PARTS.find(p => el.matches(p[0]))[1];
     const words = tidy(/^(h|li|term|p|quote|code|table)$/.test(pre) ? el.innerText : (el.querySelector('figcaption,h1,h2,h3,h4,title') || {}).textContent
       || el.getAttribute('aria-label') || el.alt || (el.currentSrc || el.src || '').split('/').pop() || el.innerText);
-    let nid = el.id && !taken.has(el.id) ? el.id : '';
+    // An id is the page's own words, and it names the passage in what your agent reads: one line of ordinary characters, or
+    // the passage is named here. One that already carries a note of yours keeps it.
+    let nid = el.id && !taken.has(el.id) && (PLAIN_ID.test(el.id) || Object.hasOwn(notes, el.id)) ? el.id : '';
     for (let n = 1, base = pre + '-' + slug(words); !nid || taken.has(nid); n++) nid = n === 1 ? base : base + '-' + n;
     taken.add(nid);
     const at = el.closest('[data-line]');
