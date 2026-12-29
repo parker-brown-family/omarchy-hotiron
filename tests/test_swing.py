@@ -31,7 +31,7 @@ class Swing(unittest.TestCase):
 
     def test_the_handle_is_level_nearly_all_the_way_down(self):
         for case in (self.two, self.one, self.five):
-            hit = case["strikes"][-1]; down = [s for s in case["seen"] if hit - case["swing"] <= s["t"] < hit]
+            hit = case["strikes"][-1]; down = [s for s in case["seen"] if hit - case["fall"] <= s["t"] < hit]
             self.assertLess(max(abs(s["angle"]) for s in down), 13, "never far from level")
             top, foot = down[0]["hand"], down[-1]["hand"]
             level = next(s["hand"] for s in down if abs(s["angle"]) < 5)
@@ -39,8 +39,30 @@ class Swing(unittest.TestCase):
             self.assertLess(abs(down[-1]["angle"]), 1, "level as it lands")
 
     def test_the_hand_comes_down_with_it(self):
-        down = [s["hand"] for s in self.two["seen"] if self.two["strikes"][-1] - self.two["swing"] <= s["t"] < self.two["strikes"][-1]]
+        down = [s["hand"] for s in self.two["seen"] if self.two["strikes"][-1] - self.two["fall"] <= s["t"] < self.two["strikes"][-1]]
         self.assertEqual(down, sorted(down, reverse=True)); self.assertGreater(down[0] - down[-1], .5, "it used to stay where it was")
+
+    def test_it_is_a_blow_and_not_a_press(self):
+        # Parker, 2026-12-29: "it looks like it is PRESSINg... it needs to look like it is PROPER HAMMERING", and "the hot
+        # iron soaks up a LOT of the energy though, so it comes up relatively slowly".
+        hit = self.two["strikes"][-1]; h = lambda t: self.at(self.two, t)["hand"]
+        speed = (h(hit - .02) - h(hit)) / .02
+        self.assertGreater(speed, 4, "fast as it lands: the press it replaced came in at 1.8")
+        self.assertGreater(speed, 2 * (h(hit - self.two["fall"]) - h(hit)) / self.two["fall"], "still gathering speed")
+        down = [q["over"] for q in self.two["seen"] if hit - self.two["fall"] <= q["t"] < hit]; steps = [a - b for a, b in zip(down, down[1:])]
+        self.assertTrue(all(b > a - 1e-4 for a, b in zip(steps, steps[1:])), "one smooth drop: the head never waits for the hand")
+        after = hit + self.two["touch"] + .01
+        self.assertAlmostEqual(h(after), h(after + .05), 2, "it stops dead")
+        tap = self.two["strikes"][0]
+        self.assertLess(h(tap + .25) - h(tap), .15, "and comes up slowly")
+
+    def test_every_way_of_swinging_lands_on_the_iron_and_bends_it(self):
+        for name, case in zip(("rhythm", "whip", "meteor"), swings(*[("good", {"stroke": n}) for n in ("rhythm", "whip", "meteor")])):
+            with self.subTest(name):
+                self.assertGreater(min(s["over"] for s in case["seen"]), -.003, "never through it")
+                for hit in case["strikes"]:
+                    self.assertLess(abs(self.at(case, hit)["over"]), .04)
+                self.assertAlmostEqual(case["seen"][-1]["bend"], case["bent"], 3)
 
     def test_the_iron_is_straight_until_the_last_blow_bends_its_hot_end_flat(self):
         tap, blow = self.two["strikes"]

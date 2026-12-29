@@ -74,7 +74,7 @@ Item {
   // buffers, a page loading under it) picks up where it stopped, and the blows it would have jumped are still struck.
   readonly property real stride: 0.1
   property double started: 0
-  FrameAnimation { running: root.running; onTriggered: { var now = Date.now(); root.t += Math.min(root.stride, Math.max(0, now - root.started) / 1000); root.started = now
+  FrameAnimation { running: root.running; onTriggered: { var now = Date.now(); root.t += Math.min(root.stride, Math.max(0, now - root.started) / 1000) * root.rate(root.t); root.started = now
       if (root.waiting) { if (root.t >= root.patience) root.tire() } else if (root.tl && root.t >= root.tl.end) root.finish() } }
   onTChanged: if (running && !skipped && tl) draw(t)
   Keys.onPressed: function(e) { e.accepted = true; if (!e.isAutoRepeat) skip() }
@@ -98,18 +98,33 @@ Item {
   // ---- the timeline, as strike.html builds it ----
   function pk() { return 1 / (cfg.pace || 1) }    // pace is speed: 2 plays twice as fast, so every time is halved
   readonly property bool glitchy: cfg.words !== false && cfg.style !== "glow"
+  // ---- how the hammer is swung. Times are at pace 1. It hangs at the top for `hang` of the swing, then drops, gathering
+  // speed as the power `pow`; it stops dead, since the hot iron takes the energy (`give`), stays on it (`stay`), and comes up slowly.
+  readonly property var strokes: ({
+    drop: { hang: .6, pow: 2.4, up: .66, top: .12, give: .08, stay: .12 },
+    rhythm: { hang: .3, pow: 2.2, up: .68, top: .12, give: .07, stay: .06, gaps: [.95, .95, 1.55], swings: [.45, .45, .6], ups: [.36, .44, .7] },
+    whip: { hang: .68, pow: 1.7, up: .36, top: .6, whip: 3, give: .06, stay: .1 },
+    meteor: { hang: .66, pow: 2.6, up: .74, top: .12, give: .08, stay: .2, slow: .07, hot: true }
+  })
+  readonly property var stroke: strokes[cfg.stroke] || strokes.drop
+  // how fast the strike's own time runs: one stroke all but stops it while the hammer sinks into the iron
+  function rate(t) {
+    if (!tl || !tl.good || !stroke.slow) return 1
+    var a = tl.smash - stroke.give * pk() - .003, b = tl.smash - .004
+    return t < a ? 1 : t < b ? stroke.slow : stroke.slow + (1 - stroke.slow) * seg(t, b, b + .03)
+  }
   function timeline(kind, hold) {
     var c = cfg, p = pk(), good = kind === "good"
     var lands = [0.40, 0.56, 0.67, 0.75].slice(0, c.clunks || 4), last = lands[lands.length - 1]
     var iron = [last - .03, last + .25], hammer = [iron[1] - .22, iron[1] + .2]
     // With more than one blow the first is a tap: the hammer is let fall on the iron to find the place. The rest are swings,
     // each lifted out of the rebound of the one before. A lone blow for a delivery is a swing, lifted from where the hammer waits.
-    var n = good ? (c.strikes || 2) : kind === "dud" ? 1 : 0, sw = c.swing || 1, gap = Math.max(c.gap || 2, sw + .2), drop = .3, rise = .5
-    var first = hammer[1] + .04 + hold + (good && n === 1 ? rise + sw : drop), strikes = []
+    var st = stroke, n = good ? (st.gaps ? st.gaps.length + 1 : c.strikes || 2) : kind === "dud" ? 1 : 0, sw = c.swing || 1, gap = Math.max(c.gap || 2, sw + .2), drop = .3, rise = .5
+    var first = hammer[1] + .04 + hold + (good && n === 1 ? rise + sw : drop), strikes = [], swings = [], ups = []
     if (kind === "waiting") first = 1e6
-    for (var i = 0; i < n; i++) strikes.push(first + i * gap)
-    var smash = n ? strikes[n - 1] : hammer[1] + .04 + hold, r = (c.rebuild || 1.35) / 1.35, back0 = smash + (c.gone || .47)
-    var x = { tilt: [.03, .28], fall: .06, lands: lands, iron: iron, hammer: hammer, strikes: strikes, smash: smash, swing: sw, drop: drop, rise: rise,
+    for (var i = 0; i < n; i++) { strikes.push(i ? strikes[i - 1] + (st.gaps ? st.gaps[i - 1] : gap) : first); swings.push(st.gaps && i ? st.swings[i - 1] : sw); ups.push(st.gaps && i ? st.ups[i - 1] : st.up) }
+    var smash = n ? strikes[n - 1] + (good ? st.give : 0) : hammer[1] + .04 + hold, r = (c.rebuild || 1.35) / 1.35, back0 = smash + (c.gone || .47)
+    var x = { tilt: [.03, .28], fall: .06, lands: lands, iron: iron, hammer: hammer, strikes: strikes, smash: smash, swing: sw, swings: swings, drop: drop, rise: rise,
       s1: n ? strikes[0] : 1e6, s2: n >= 2 ? strikes[n - 2] : n ? smash : 1e6, word: glitchy ? [smash + .3, smash + .3 + (c.hold || 2.25)] : [smash + .18, smash + .18 + Math.max(.3, (c.gone || .47) + .08)],
       back: [back0, back0 + .36 * r, .26 * r], weld: [back0 + .57 * r, back0 + .97 * r], untilt: [back0 + .73 * r, back0 + 1.15 * r], end: back0 + 1.35 * r,
       lift: 1e6, away: smash + .1 }
@@ -118,7 +133,7 @@ Item {
     else if (!good) { x.lift = smash + .28; x.untilt = [smash + .4, smash + .85]; x.end = smash + 1.0; x.word = [1e6, 1e6]; x.back = [1e6, 1e6, 1]; x.weld = [1e6, 1e6]; x.smash = 1e6; x.away = 1e6 }
     var sc = function(v) { return Array.isArray(v) ? v.map(sc) : v >= 1e6 ? v : v * p }
     for (var k in x) x[k] = sc(x[k])
-    x.good = good; x.cold = kind === "dud"; x.kind = kind
+    x.ups = ups; x.good = good; x.cold = kind === "dud"; x.kind = kind
     return x
   }
 
@@ -258,7 +273,7 @@ Item {
     tl.lands.forEach(function(tl, i) { b.push({ t: tl, n: [26, 12, 8, 6][i] * k, at: Qt.vector3d(0, 0, 0.02), kind: "dust" }) })
     tl.strikes.forEach(function(ts, i) { var last = i === tl.strikes.length - 1
       b.push({ t: ts, n: (!tl.good ? 30 : last ? 560 : i ? 320 + 60 * i : 140) * k, at: top, kind: !tl.good ? "dud" : last ? "smash" : "blow" }) })
-    bursts = b; fired = 0
+    bursts = b; fired = 0; shed = 0
     if (again) while (fired < b.length && b[fired].t <= t) fired++
     else sparkSystem.reset()
   }
@@ -312,39 +327,38 @@ Item {
   function bendAt(t, face) {
     var S = tl.strikes, i = S.length - 1
     while (i >= 0 && t < S[i]) i--
-    var lo = bentBy(i), hi = i + 1 < S.length ? bentBy(i + 1) : lo
-    if (hi <= lo || face >= ironTop(lo) - 1e-6) return lo
+    var lo = bentBy(i - 1), hi = bentBy(i)
+    if (hi <= lo || t >= S[i] + stroke.give * pk()) return hi
+    if (face >= ironTop(lo) - 1e-6) return lo
     for (var k = 0; k < 12; k++) { var m = (lo + hi) / 2; if (ironTop(m) > face) lo = m; else hi = m }
     return hi
   }
 
   // ---- the hammer: where the hand is, and how far the head stands above it ----
   // The hand carries it down, with the handle all but level the whole way: only at the top of the lift is the head cocked
-  // back. It waits low over the iron, and rebounds a little way off it. A smith never throws the hammer up off a blow, so
-  // after the last one it stays low too.
+  // back. A smith never throws the hammer up off a blow, and hot iron gives nothing back: it is lifted, slowly.
   readonly property real reach: 1.15                          // from the hand to the head, and from there to its face
   readonly property real faceD: .191
   readonly property var low: ({ up: .2, a: .1 })
-  readonly property var high: ({ up: .6, a: .2 })
-  readonly property var sprung: ({ up: .05, a: .15 })
   function hammerAt(t) {
-    var S = tl.strikes, sw = tl.swing, n = S.length, p = pk(), i = n - 1, u, v
-    var on = function(i) { return ironTop(bentBy(i)) + faceD }                                   // the hand's height as blow i lands, the handle level
+    var S = tl.strikes, n = S.length, p = pk(), i = n - 1, st = stroke, u, v
+    var rest = function(i) { return ironTop(bentBy(i)) + faceD }                                  // the hand's height on the iron as blow i leaves it, the handle level
     var mix = function(h, a, g, b, k) { return { h: h + (g - h) * k, a: a + (b - a) * k } }
-    if (!n) return { h: on(-1) + low.up, a: low.a }
+    if (!n) return { h: rest(-1) + low.up, a: low.a }
     while (i >= 0 && t < S[i]) i--
-    var next = S[i + 1], to = next === undefined ? 0 : on(i + 1), tap = i < 0 && (n > 1 || !tl.good)
-    if (tap) { u = seg(t, next - tl.drop, next); return mix(to + low.up, low.a, to, 0, u * u) }
-    // coming down, it gathers speed evenly, so the eye can follow it all the way in
-    if (next !== undefined && t >= next - sw) { u = seg(t, next - sw, next)
-      return { h: to + high.up * (1 - u * u), a: .05 * (1 - u * u * u) + (high.a - .05) * (1 - eInOutS(seg(u, 0, .4))) } }
-    if (i < 0) { u = seg(t, next - sw - tl.rise, next - sw); v = mix(to + low.up, low.a, to + high.up, high.a, eInOutS(u)); v.a += cock(u); return v }
-    var ts = S[i] + (next === undefined ? .07 : .03) * p, up = Math.min(.2 * p, next === undefined ? 1e6 : (next - sw - ts) * .5), at = on(i)
-    u = seg(t, ts, ts + up); v = mix(at, 0, at + sprung.up, sprung.a, 1 - (1 - u) * (1 - u))
-    if (next !== undefined) { u = seg(t, ts + up * .8, next - sw); v = mix(v.h, v.a, to + high.up, high.a, eInOutS(u)); v.a += cock(u); return v }
-    v.a -= .06 * eInOutS(seg(t, ts + up, ts + up + .3 * p)); return v   // it settles, still low
+    var next = S[i + 1], to = rest(i)
+    if (i < 0 && (n > 1 || !tl.good)) {                                                            // the tap: up a little, and a knock
+      u = seg(t, next - tl.drop, next)
+      return u < .55 ? mix(to + low.up, low.a, to + low.up + .09, low.a + .1, eInOutS(u / .55)) : mix(to + low.up + .09, low.a + .1, to, 0, Math.pow((u - .55) / .45, 2)) }
+    var give = tl.good && i >= 0 ? st.give * p : 0
+    if (i >= 0 && t < S[i] + give) return mix(rest(i - 1), 0, to, 0, eOutC(seg(t, S[i], S[i] + give)))   // into the iron
+    if (next === undefined) { u = seg(t, S[i] + give + st.stay * p, S[i] + give + (st.stay + .9) * p); return mix(to, 0, to + .14, .1, eInOutS(u)) }
+    var sw = tl.swings[i + 1], up = tl.ups[i + 1], fall = next - sw * (1 - st.hang), top = fall - .3 * st.hang * sw
+    if (t >= top) { v = seg(t, fall, next); return { h: to + up * (1 - Math.pow(v, st.pow)), a: st.top * (1 - Math.pow(v, st.whip || 1.4)) } }
+    if (i < 0) { u = seg(t, next - sw - tl.rise, top); v = mix(to + low.up, low.a, to + up, st.top, eInOutS(u)) }
+    else { u = seg(t, S[i] + give + st.stay * p, top); v = mix(to, 0, to + up, st.top, eInOutS(Math.pow(u, 1.35))) }
+    v.a += .2 * Math.pow(Math.sin(Math.PI * Math.pow(u, 1.2)), 2); return v                        // the wrist, as the hammer goes up
   }
-  function cock(u) { return .2 * Math.pow(Math.sin(Math.PI * Math.pow(u, 1.2)), 2) }   // the wrist, as the hammer goes up
 
   // The camera moves once each way: back a little as the window lies down, so a lifted hammer stays in the picture, and in
   // again as it stands up. Between the two it holds still: following the hammer made people seasick.
@@ -430,12 +444,18 @@ Item {
     iron.position = Qt.vector3d(tip.x - 2.5 * (1 - eOutC(ironIn)) - (good ? 2.9 : 4) * away2, -.5 * (1 - eOutC(ironIn)) - .3 * away2, tip.z + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) + (good ? 1.6 * away2 : 0))
     iron.eulerRotation = Qt.vector3d(0, (.5 * (1 - eOutC(ironIn)) - (good ? .6 * away2 : 0) + jolt) * deg, 0)
     bar.bend = bendAt(t, hm.h + reach * Math.sin(hm.a) - faceD * Math.cos(hm.a))
-    var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) })  // waiting, it breathes
+    var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) }); if (good && stroke.hot) heat += 2.5 * seg(t, tl.smash - stroke.give * p, tl.smash) * imp(t, tl.smash - 1, 0)  // waiting, it breathes
     ironLight.brightness = iron.visible ? 2.2 * heat : 0; heatGlow = heat
+    // one stroke heats the hammer itself on the way up, and it comes down like a meteor, shedding fire
+    var S = tl.strikes, last = S[S.length - 1], from = S.length > 1 ? S[S.length - 2] + .1 * p : last - tl.swing - tl.rise
+    hammerHeat = good && stroke.hot ? Math.pow(seg(t, from, last - tl.swing * .4), 1.6) * (1 - seg(t, tl.smash + .1, tl.smash + .7)) : 0
+    if (hammerHeat > .02 && t < last && t - shed > .008) { shed = t
+      var hx = side * (blowX + (hm.a - .1) * .1), hz = hm.h + reach * Math.sin(hm.a), falling = t > last - tl.swing * (1 - stroke.hang)
+      ember.burst(Math.round((falling ? 16 : 2.5) * hammerHeat * (cfg.sparks === undefined ? 1 : cfg.sparks)), 8, Qt.vector3d(hx, 0, hz - .1)) }
     // sparks fired as t passes their moment
     while (fired < bursts.length && bursts[fired].t <= t) { var b = bursts[fired++]; if (t - b.t < .15) fire(b) }
     // flash and words
-    var seen = .05   // the hammer is on the iron for three frames before the flash, or nobody sees it land
+    var seen = Math.max(.05, stroke.give * pk())   // the hammer is on the iron for three frames before the flash, or nobody sees it land
     var fa = 0, f = cfg.flash === undefined ? 1 : cfg.flash
     fa += .9 * imp(t, 0, 9) * .5
     tl.lands.forEach(function(tl, i) { fa += [.35, .18, .1, .06][i] * imp(t, tl, 14) })
@@ -462,6 +482,8 @@ Item {
   property real flashA: 0
   property real whiteA: 0
   property real heatGlow: 0
+  property real hammerHeat: 0
+  property real shed: 0                     // when the hammer last let go of an ember
   readonly property real camD: { var a = width / Math.max(1, height); return ((a >= 1.6 ? pw / a : ph) / 2) / Math.tan(34 * Math.PI / 360) }
 
   function fire(b) {
@@ -508,10 +530,11 @@ Item {
     }
     Texture { id: lamps; source: root.plastic ? "forge/lamps.png" : "" }
     // Steel is metal, and metal shows only what is round it: the lamps in room.hdr stand where its faces and edges look.
-    component Steel: CustomMaterial { property color tint; property real rough; property TextureInput room: TextureInput { texture: roomTexture }
-      shadingMode: CustomMaterial.Shaded; fragmentShader: "forge/steel.frag" }
+    component Steel: CustomMaterial { property color tint; property real rough; property real heat: 0; property color uAcc: root.acc; property color uWhite: root.whitec; property TextureInput room: TextureInput { texture: roomTexture }
+      shadingMode: CustomMaterial.Shaded; vertexShader: "forge/steel.vert"; fragmentShader: "forge/steel.frag" }
     Texture { id: roomTexture; source: root.plastic ? "" : "forge/room.hdr"; tilingModeVertical: Texture.ClampToEdge }
     Steel { id: steel; tint: root.mixc(Qt.color("#b2b7bf"), root.acc, .12); rough: .30 }
+    Steel { id: steelHot; tint: steel.tint; rough: .30; heat: root.hammerHeat }
     Steel { id: steelDark; tint: root.mixc(Qt.color("#8a8f98"), root.acc, .12); rough: .4 }
     Steel { id: steelBright; tint: root.mixc(Qt.color("#f2f3f5"), root.acc, .08); rough: .16 }
     component Toy: PrincipledMaterial { metalness: 0; clearcoatAmount: 1; clearcoatRoughnessAmount: .04 }
@@ -617,16 +640,19 @@ Item {
           Node {
             id: hammer
             Model { source: "#Cylinder"; z: -0.45; eulerRotation.x: 90; scale: root.plastic ? Qt.vector3d(.0007, .014, .0007) : Qt.vector3d(.0005, .014, .0005); materials: root.plastic ? toyShaft : shaft }
-            Model { source: "forge/hammer.mesh"; z: -1.15; materials: root.plastic ? cream : steel }
+            Model { source: "forge/hammer.mesh"; z: -1.15; materials: root.plastic ? cream : steelHot }
+            PointLight { z: -1.15; x: .3; color: root.acc; brightness: 3 * root.hammerHeat; constantFade: 1; linearFade: 1.2; quadraticFade: .6 }
           }
           }
           ParticleSystem3D {
-            id: sparkSystem
+            id: sparkSystem; running: false; time: Math.round(root.t * 1000)   // on the strike's own clock, so the sparks hang when it slows
             SpriteParticle3D { id: sparkParticle; maxAmount: 3000; color: root.hotc; colorVariation: Qt.vector4d(.15, .15, .15, 0)
               sprite: Texture { sourceItem: dot }
               particleScale: 0.022; billboard: true; blendMode: SpriteParticle3D.Screen; fadeOutDuration: 250; fadeInDuration: 0 }
             ParticleEmitter3D { id: sparkEmitter; particle: sparkParticle; emitRate: 0; lifeSpan: 700; lifeSpanVariation: 300; particleScaleVariation: 0.5
               velocity: VectorDirection3D { direction: Qt.vector3d(0, 0, 2); directionVariation: Qt.vector3d(3, 3, 1.5) } }
+            ParticleEmitter3D { id: ember; particle: sparkParticle; emitRate: 0; lifeSpan: 420; lifeSpanVariation: 260; particleScaleVariation: 0.6
+              velocity: VectorDirection3D { direction: Qt.vector3d(0, 0, .5); directionVariation: Qt.vector3d(.45, .45, .5) } }
             Gravity3D { direction: Qt.vector3d(0, 0, -1); magnitude: 7 }
           }
         }
