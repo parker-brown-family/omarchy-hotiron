@@ -431,17 +431,24 @@ Item {
     width: root.warming ? 256 : parent.width; height: root.warming ? 160 : parent.height
     environment: ExtendedSceneEnvironment {
       backgroundMode: SceneEnvironment.Transparent                    // the desktop is behind it, out of reach of its lamps and its glow
-      lightProbe: lamps; probeExposure: root.plastic ? 1.6 : 1
+      lightProbe: root.plastic ? lamps : null; probeExposure: 1.6
       tonemapMode: SceneEnvironment.TonemapModeNone
       antialiasingMode: SceneEnvironment.MSAA; antialiasingQuality: SceneEnvironment.High
       glowEnabled: view3d.width >= 128 && view3d.height >= 128; glowStrength: 1.1; glowIntensity: 0.9; glowBloom: 0.4; glowHDRMinimumValue: 1.0  // smaller, the glow's last buffer has no height
       glowLevel: ExtendedSceneEnvironment.GlowLevel.One | ExtendedSceneEnvironment.GlowLevel.Two | ExtendedSceneEnvironment.GlowLevel.Three
     }
-    Texture { id: lamps; source: root.plastic ? "forge/lamps.png" : "forge/room.hdr" }
+    Texture { id: lamps; source: root.plastic ? "forge/lamps.png" : "" }
     // Steel is metal, and metal shows only what is round it: the lamps in room.hdr stand where its faces and edges look.
-    PrincipledMaterial { id: steel; baseColor: root.plastic ? root.toyc : root.mixc(Qt.color("#b2b7bf"), root.acc, .12); metalness: root.plastic ? 0 : 1; roughness: root.plastic ? .22 : .30; clearcoatAmount: root.plastic ? 1 : 0; clearcoatRoughnessAmount: .03 }
-    PrincipledMaterial { id: steelDark; baseColor: root.plastic ? root.toyDark : root.mixc(Qt.color("#8a8f98"), root.acc, .12); metalness: root.plastic ? 0 : 1; roughness: root.plastic ? .25 : .4; clearcoatAmount: root.plastic ? 1 : 0; clearcoatRoughnessAmount: .04 }
-    PrincipledMaterial { id: facing; baseColor: root.plastic ? "#c9b28c" : root.mixc(Qt.color("#f2f3f5"), root.acc, .08); metalness: root.plastic ? 0 : 1; roughness: root.plastic ? .3 : .16; clearcoatAmount: root.plastic ? 1 : 0; clearcoatRoughnessAmount: .04 }
+    component Steel: CustomMaterial { property color tint; property real rough; property TextureInput room: TextureInput { texture: roomTexture }
+      shadingMode: CustomMaterial.Shaded; fragmentShader: "forge/steel.frag" }
+    Texture { id: roomTexture; source: root.plastic ? "" : "forge/room.hdr"; tilingModeVertical: Texture.ClampToEdge }
+    Steel { id: steel; tint: root.mixc(Qt.color("#b2b7bf"), root.acc, .12); rough: .30 }
+    Steel { id: steelDark; tint: root.mixc(Qt.color("#8a8f98"), root.acc, .12); rough: .4 }
+    Steel { id: steelBright; tint: root.mixc(Qt.color("#f2f3f5"), root.acc, .08); rough: .16 }
+    component Toy: PrincipledMaterial { metalness: 0; clearcoatAmount: 1; clearcoatRoughnessAmount: .04 }
+    Toy { id: moulding; baseColor: root.toyc; roughness: .22; clearcoatRoughnessAmount: .03 }
+    Toy { id: toyShaft; baseColor: root.toyDark; roughness: .25 }
+    Toy { id: cream; baseColor: "#c9b28c"; roughness: .3 }
     PrincipledMaterial { id: shaft; baseColor: root.mixc(win.paneFill, root.acc, .35); roughness: .65 }
     PerspectiveCamera { id: camera; fieldOfView: 34; clipNear: 0.05; clipFar: 60; position: Qt.vector3d(0, 0, root.camD) }
     DirectionalLight { eulerRotation: Qt.vector3d(-40, -25, 0); brightness: root.plastic ? 1.5 : 1.7; color: root.plastic ? "#fff1d8" : "white"; ambientColor: root.plastic ? Qt.rgba(.05, .04, .10, 1) : Qt.rgba(0.32, 0.33, 0.36, 1) }  // with a sky's worth of fill, as the workshop had
@@ -509,9 +516,9 @@ Item {
           Node {
             id: anvil
             Node { eulerRotation.x: 90; scale: Qt.vector3d(1.2, 1.2, 1.2)
-              Model { id: unbroken; source: "forge/anvil.mesh"; materials: [steel, facing] }
-              Model { id: leftHalf; source: "forge/anvil-left.mesh"; materials: [steel, facing] }
-              Model { id: rightHalf; source: "forge/anvil-right.mesh"; materials: [steel, facing] }
+              Model { id: unbroken; source: "forge/anvil.mesh"; materials: root.plastic ? [moulding, cream] : [steel, steelBright] }
+              Model { id: leftHalf; source: "forge/anvil-left.mesh"; materials: root.plastic ? [moulding, cream] : [steel, steelBright] }
+              Model { id: rightHalf; source: "forge/anvil-right.mesh"; materials: root.plastic ? [moulding, cream] : [steel, steelBright] }
               Model { id: anvilCrack; geometry: ProceduralMesh { positions: root.seam.pos; indexes: root.seam.idx }
                 materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; cullMode: Material.NoCulling; baseColor: root.hotc; emissiveFactor: Qt.vector3d(3, 3, 3) } } }
           }
@@ -523,15 +530,15 @@ Item {
             PointLight { id: ironLight; z: 0.1; color: root.acc; brightness: 0; constantFade: 1; linearFade: 1.2; quadraticFade: 0.6 }
             // the tongs
             Node { x: -0.18
-              Model { source: "#Cylinder"; position: Qt.vector3d(-0.535, -0.267, 0.401 + 0.045); rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(0.6, 0, 0.8), 111.8); scale: Qt.vector3d(.00032, .0125, .00032); materials: steelDark }
-              Model { source: "#Cylinder"; position: Qt.vector3d(-0.535, -0.267, 0.401 - 0.045); rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(0.6, 0, 0.8), 111.8); scale: Qt.vector3d(.00032, .0125, .00032); materials: steelDark }
-              Model { source: "#Cube"; position: Qt.vector3d(-0.02, 0, 0.043); scale: Qt.vector3d(.002, .0005, .00022); materials: steelDark }
-              Model { source: "#Cube"; position: Qt.vector3d(-0.02, 0, -0.043); scale: Qt.vector3d(.002, .0005, .00022); materials: steelDark } }
+              Model { source: "#Cylinder"; position: Qt.vector3d(-0.535, -0.267, 0.401 + 0.045); rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(0.6, 0, 0.8), 111.8); scale: Qt.vector3d(.00032, .0125, .00032); materials: root.plastic ? toyShaft : steelDark }
+              Model { source: "#Cylinder"; position: Qt.vector3d(-0.535, -0.267, 0.401 - 0.045); rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(0.6, 0, 0.8), 111.8); scale: Qt.vector3d(.00032, .0125, .00032); materials: root.plastic ? toyShaft : steelDark }
+              Model { source: "#Cube"; position: Qt.vector3d(-0.02, 0, 0.043); scale: Qt.vector3d(.002, .0005, .00022); materials: root.plastic ? toyShaft : steelDark }
+              Model { source: "#Cube"; position: Qt.vector3d(-0.02, 0, -0.043); scale: Qt.vector3d(.002, .0005, .00022); materials: root.plastic ? toyShaft : steelDark } }
           }
           Node {
             id: hammer
-            Model { source: "#Cylinder"; z: -0.45; eulerRotation.x: 90; scale: root.plastic ? Qt.vector3d(.0007, .014, .0007) : Qt.vector3d(.0005, .014, .0005); materials: root.plastic ? steelDark : shaft }
-            Model { source: "forge/hammer.mesh"; z: -1.15; materials: root.plastic ? facing : steel }
+            Model { source: "#Cylinder"; z: -0.45; eulerRotation.x: 90; scale: root.plastic ? Qt.vector3d(.0007, .014, .0007) : Qt.vector3d(.0005, .014, .0005); materials: root.plastic ? toyShaft : shaft }
+            Model { source: "forge/hammer.mesh"; z: -1.15; materials: root.plastic ? cream : steel }
           }
           ParticleSystem3D {
             id: sparkSystem

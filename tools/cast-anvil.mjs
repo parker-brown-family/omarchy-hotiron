@@ -104,23 +104,34 @@ function cast(name, parts, [lo, hi]) {
   copyFileSync(join(dir, "meshes", made[0]), join(out, name + ".mesh")); console.log(name, n, "triangles")
 }
 
-// ---- the room: dark but for its lamps, set where the anvil's top, its near side and the edges between them look ----
+// ---- the room: dark but for its lamps, set where the anvil's top, its near side and the edge between them look ----
+// It is written as brushed steel would show it, each point the light from all round it, so the window has nothing to work out.
 function room() {
-  const W = 256, R = 128, b = Buffer.alloc(W * R * 4), ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
+  const W = 128, R = 64, SPREAD = 7.5 * Math.PI / 180, ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
   const lamps = [   // across, down, half its width and height, softness, colour
     [.33, .15, .10, .09, .09, [.62, .62, .61]],     // the top
     [.90, .80, .13, .09, .09, [.24, .25, .28]],     // the near side
-    [.90, .42, .11, .045, .03, [2.4, 2.4, 2.4]],    // the edge between them, and the length of the horn
+    [.90, .42, .11, .045, .03, [2.6, 2.6, 2.6]],    // the edge between them, and the length of the horn
     [.90, .22, .10, .03, .03, [.5, .5, .5]], [.60, .30, .04, .12, .03, [.9, .88, .84]], [.14, .35, .04, .12, .03, [.8, .82, .86]]]
+  const all = []
   for (let j = 0; j < R; j++) for (let i = 0; i < W; i++) {
-    let c = [.07, .073, .08].map((k, n) => k + (1 - j / R) * [.05, .053, .06][n])
+    const u = (i + .5) / W, v = (j + .5) / R, up = Math.PI * (.5 - v), way = 2 * Math.PI * u; let c = [.07, .073, .08].map((k, n) => k + (1 - v) * [.05, .053, .06][n])
     for (const [x, y, w, h, s, g] of lamps) {
-      let d = Math.abs(i / W - x); d = Math.min(d, 1 - d)
-      const l = (1 - ss(w - s, w + s, d)) * (1 - ss(h - s, h + s, Math.abs(j / R - y))); c = c.map((k, n) => k + l * g[n])
+      let d = Math.abs(u - x); d = Math.min(d, 1 - d)
+      const l = (1 - ss(w - s, w + s, d)) * (1 - ss(h - s, h + s, Math.abs(v - y))); c = c.map((k, n) => k + l * g[n])
     }
-    const e = Math.ceil(Math.log2(Math.max(...c)) + 1e-9), o = (j * W + i) * 4
-    c.forEach((k, n) => b[o + n] = Math.min(255, k * 256 / 2 ** e)); b[o + 3] = e + 128
+    all.push({ c, at: [Math.cos(up) * Math.cos(way), Math.sin(up), Math.cos(up) * Math.sin(way)], area: Math.cos(up) })
   }
+  const b = Buffer.alloc(W * R * 4), near = Math.cos(3 * SPREAD)
+  all.forEach((p, o) => {
+    let c = [0, 0, 0], sum = 0
+    for (const q of all) {
+      const dot = p.at[0] * q.at[0] + p.at[1] * q.at[1] + p.at[2] * q.at[2]
+      if (dot > near) { const w = q.area * Math.exp(-((Math.acos(Math.min(1, dot)) / SPREAD) ** 2)); sum += w; for (let n = 0; n < 3; n++) c[n] += w * q.c[n] }
+    }
+    c = c.map(k => k / sum); const e = Math.ceil(Math.log2(Math.max(...c)) + 1e-9)
+    c.forEach((k, n) => b[o * 4 + n] = Math.min(255, k * 256 / 2 ** e)); b[o * 4 + 3] = e + 128
+  })
   writeFileSync(join(out, "room.hdr"), Buffer.concat([Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${R} +X ${W}\n`), b]))
 }
 
