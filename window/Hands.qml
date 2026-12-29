@@ -72,12 +72,11 @@ Item {
 
   // ---- what the hand did ----
   function px(v) { return v * root.height / win.zoom }
-  readonly property int inset: win.film || win.bare || win.look ? 0 : 3   // the open card's mark, down the side of the page
-  function here(p) { return p ? Object.assign(p, { x: p.x * win.zoom + inset, y: p.y * win.zoom, w: p.w * win.zoom, h: p.h * win.zoom }) : null }
+  function here(p) { return p ? Object.assign(p, { x: p.x * win.zoom, y: p.y * win.zoom, w: p.w * win.zoom, h: p.h * win.zoom }) : null }
   function at(x, y, then) {
     var r = reader, z = win.zoom
     if (!r) return
-    r.hand("at", [(x * root.width - inset) / z, y * root.height / z], function(p) { if (r === root.reader) then(here(p)) })
+    r.hand("at", [x * root.width / z, y * root.height / z], function(p) { if (r === root.reader) then(here(p)) })
   }
   property real asked: 0                    // one question at a time, but an answer that never comes is not waited for
   function follow() {
@@ -111,7 +110,7 @@ Item {
       if (was && lit && was.id !== lit.id) { r.hand("choose", [was.id]); lit = was }
     }
     else if (d.do === "wake") r.hand("wake")
-    else if (d.do === "grab") { light(null); picked = false; r.hand("grab", [(d.x * root.width - inset) / win.zoom, d.y * root.height / win.zoom]) }
+    else if (d.do === "grab") { light(null); picked = false; r.hand("grab", [d.x * root.width / win.zoom, d.y * root.height / win.zoom]) }
     else if (d.do === "pull") r.hand("pull", [px(d.by)])
     else if (d.do === "let") { r.hand("let", [px(d.v)]); if (d.v) asked = Date.now() + 400 }   // nothing lights while the page glides
     else if (d.do === "pick") {
@@ -219,7 +218,7 @@ Item {
     visible: opacity > 0 && !win.over; opacity: root.picked && frame.there ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     readonly property var box: root.noteBox   // the note being written is lit too
-    readonly property real round: !win.rim ? 0 : win.look === 2 ? 5 : 12   // the page's own corners, as Hearth.qml cuts them
+    readonly property real round: win.rim   // the page's own corners, as Hearth.qml cuts them
     Shape {
       anchors.fill: parent
       ShapePath {
