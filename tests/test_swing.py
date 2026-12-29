@@ -1,0 +1,64 @@
+"""How the strike's hammer comes down and what it does to the iron, worked out without a screen.
+
+Parker, 2026-12-29: "the handle comes down and is actually roughly parallel with the top of the anvil for almost the entire
+descent", and the iron "starts straight and then it gets bent down with the main full strike"."""
+import json, os, subprocess, unittest
+from pathlib import Path
+from test_strike_window import no_3d
+
+HERE = Path(__file__).resolve().parent
+TUNED = {"clunks": 4, "swing": 1.0, "gap": 2.0, "pace": 1.54, "tilt": 26}
+
+
+def swings(*cases):
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_FORCE_STDERR_LOGGING": "1"}  # else Qt writes to the journal
+    env.pop("WAYLAND_DISPLAY", None); env.pop("DISPLAY", None)
+    r = subprocess.run(["/usr/lib/qt6/bin/qml", str(HERE / "swing_probe.qml"), "--", json.dumps([{"kind": k, "strike": {**TUNED, **s}} for k, s in cases])], env=env, capture_output=True, text=True, timeout=30)
+    got = next((l.split("SWING ", 1)[1] for l in (r.stdout + r.stderr).splitlines() if "SWING " in l), None)
+    assert got, r.stderr[-800:]
+    return json.loads(got)
+
+
+@unittest.skipIf(no_3d(), f"{no_3d()} is not installed (qt6-quick3d), so there is no hammer")
+class Swing(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.two, cls.one, cls.five, cls.cold = swings(("good", {"strikes": 2}), ("good", {"strikes": 1}), ("good", {"strikes": 5}), ("dud", {"strikes": 2}))
+
+    def at(self, case, t):
+        return min(case["seen"], key=lambda s: abs(s["t"] - t))
+
+    def test_the_handle_is_level_nearly_all_the_way_down(self):
+        for case in (self.two, self.one, self.five):
+            hit = case["strikes"][-1]; down = [s for s in case["seen"] if hit - case["swing"] <= s["t"] < hit]
+            self.assertLess(max(abs(s["angle"]) for s in down), 13, "never far from level")
+            top, foot = down[0]["hand"], down[-1]["hand"]
+            level = next(s["hand"] for s in down if abs(s["angle"]) < 5)
+            self.assertGreater((level - foot) / (top - foot), .85, "and level for the last 85 % of the way")
+            self.assertLess(abs(down[-1]["angle"]), 1, "level as it lands")
+
+    def test_the_hand_comes_down_with_it(self):
+        down = [s["hand"] for s in self.two["seen"] if self.two["strikes"][-1] - self.two["swing"] <= s["t"] < self.two["strikes"][-1]]
+        self.assertEqual(down, sorted(down, reverse=True)); self.assertGreater(down[0] - down[-1], .5, "it used to stay where it was")
+
+    def test_the_iron_stands_up_straight_until_the_last_blow_bends_its_end_down(self):
+        tap, blow = self.two["strikes"]
+        self.assertEqual(self.at(self.two, tap + .1)["bend"], 0, "a tap leaves it straight")
+        self.assertEqual(self.at(self.two, blow - .2)["bend"], 0)
+        self.assertAlmostEqual(self.at(self.two, blow + .1)["bend"], self.two["bent"], 3)
+        self.assertGreater(self.two["bent"], self.two["up"] + 10, "past level, so its end points down")
+        bends = [s["bend"] for s in self.five["seen"]]
+        self.assertEqual(bends, sorted(bends), "every full blow bends it further, and it never springs back")
+
+    def test_cold_iron_does_not_bend(self):
+        self.assertEqual(max(s["bend"] for s in self.cold["seen"]), 0)
+
+    def test_the_hammer_never_goes_through_the_iron(self):
+        for case in (self.two, self.one, self.five, self.cold):
+            self.assertGreater(min(s["over"] for s in case["seen"]), -.003)
+            for hit in case["strikes"]:
+                self.assertLess(abs(self.at(case, hit)["over"]), .02, "and it lands on it")
+
+
+if __name__ == "__main__":
+    unittest.main()

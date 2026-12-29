@@ -254,7 +254,7 @@ Item {
     var cu = [(C.x + pw / 2) / pw, (C.y + ph / 2) / ph]
     waves = [Qt.vector4d(1130 / 1280, 1 - 40 / 800, 0, .55), Qt.vector4d(cu[0], cu[1], tl.lands[0], 1), Qt.vector4d(cu[0], cu[1], tl.s1, tl.good ? 1 : .6), Qt.vector4d(cu[0], cu[1], tl.strikes.length > 1 ? tl.s2 : 1e9, 1.4)]
     // the sparks: bursts fired as t passes them
-    var k = cfg.sparks === undefined ? 1 : cfg.sparks, b = [], top = Qt.vector3d(0.12, 0, 0.6)
+    var k = cfg.sparks === undefined ? 1 : cfg.sparks, b = [], top = Qt.vector3d(blowX, 0, ironTop(tl.good ? bent : 0))
     tl.lands.forEach(function(tl, i) { b.push({ t: tl, n: [26, 12, 8, 6][i] * k, at: Qt.vector3d(0, 0, 0.02), kind: "dust" }) })
     tl.strikes.forEach(function(ts, i) { var last = i === tl.strikes.length - 1
       b.push({ t: ts, n: (!tl.good ? 30 : last ? 560 : i ? 320 + 60 * i : 140) * k, at: top, kind: !tl.good ? "dud" : last ? "smash" : "blow" }) })
@@ -288,30 +288,66 @@ Item {
     for (var i = 0; i < L.length - 1; i++) if (t < L[i + 1]) { var s = (t - L[i]) / (L[i + 1] - L[i]); return 4 * [.07, .03, .012][i] * s * (1 - s) }
     return 0
   }
-  // The hammer turns about the hand. It waits low over the iron, falls, and rebounds a little way off the steel; the next
-  // swing is lifted out of that rebound. A smith never throws the hammer up off a blow, so after the last one it stays low too.
-  readonly property real aStrike: -0.9
-  readonly property real aReady: aStrike - .36
-  readonly property real aRaised: -1.95
-  readonly property real rebound: .3
-  function hammerA(t) {
-    var S = tl.strikes, sw = tl.swing, n = S.length, p = pk(), i = n - 1
-    if (!n) return aReady
-    while (i >= 0 && t < S[i]) i--
-    var next = S[i + 1], tap = i < 0 && (n > 1 || !tl.good)
-    if (tap) return aReady + (aStrike - aReady) * Math.pow(seg(t, next - tl.drop, next), 2)
-    // coming down, it gathers speed evenly, so the eye can follow it all the way in
-    if (next !== undefined && t >= next - sw) return aRaised + (aStrike - aRaised) * Math.pow(seg(t, next - sw, next), 2)
-    if (i < 0) return aReady + (aRaised - aReady) * eInOutS(seg(t, next - sw - tl.rise, next - sw))
-    var ts = S[i] + .03 * p, up = Math.min(.2 * p, next === undefined ? 1e6 : (next - sw - ts) * .5), u = seg(t, ts, ts + up)
-    var a = aStrike - rebound * (1 - (1 - u) * (1 - u))
-    if (next !== undefined) return a + (aRaised - aStrike + rebound) * eInOutS(seg(t, ts + up * .8, next - sw))
-    return a + rebound * .35 * eInOutS(seg(t, ts + up, ts + up + .3 * p))   // it settles, still low
+  // ---- the iron: it stands up off the anvil like the one in the logo, held at its low end by the tongs, and its far end
+  // takes the blows. A tap leaves it straight; the full blow bends that end down, only as fast as the hammer pushes it.
+  readonly property vector3d heel: Qt.vector3d(-.36, 0, .6)   // where it rests, at the left of the anvil's face
+  readonly property real ironL: .86
+  readonly property real ironUp: 30 / deg
+  readonly property real ironT: .036                          // half its thickness, and half its width
+  readonly property real ironW: .055
+  readonly property real bent: 58 / deg                       // how far the last blow turns its end
+  readonly property real blowX: .30                           // the middle of the hammer's face, over the iron's far end
+  function spine(b) {
+    var N = 24, x = 0, z = 0, out = [{ x: 0, z: 0, a: ironUp }]
+    for (var i = 0; i < N; i++) { var a = ironUp - b * eInOutS(seg((i + .5) / N, .34, .7)); x += Math.cos(a) * ironL / N; z += Math.sin(a) * ironL / N; out.push({ x: x, z: z, a: a }) }
+    return out
   }
+  // how high the iron stands under the hammer's face when its end is turned down by b
+  function ironTop(b) { var top = -9; spine(b).forEach(function(q) { if (Math.abs(heel.x + q.x - blowX) < .1) top = Math.max(top, heel.z + q.z + ironT * Math.cos(q.a)) }); return top }
+  // how far its end is turned once blow i has landed: nothing for a tap or on cold iron, all of it for the last
+  function bentBy(i) { var n = tl.strikes.length; return i < 0 || !tl.good ? 0 : n === 1 ? bent : bent * i / (n - 1) }
+  function bendAt(t, face) {
+    var S = tl.strikes, i = S.length - 1
+    while (i >= 0 && t < S[i]) i--
+    var lo = bentBy(i), hi = i + 1 < S.length ? bentBy(i + 1) : lo
+    if (hi <= lo || face >= ironTop(lo)) return lo
+    for (var k = 0; k < 12; k++) { var m = (lo + hi) / 2; if (ironTop(m) > face) lo = m; else hi = m }
+    return hi
+  }
+
+  // ---- the hammer: where the hand is, and how far the head stands above it ----
+  // The hand carries it down, with the handle all but level the whole way: only at the top of the lift is the head cocked
+  // back. It waits low over the iron, and rebounds a little way off it. A smith never throws the hammer up off a blow, so
+  // after the last one it stays low too.
+  readonly property real reach: 1.15                          // from the hand to the head, and from there to its face
+  readonly property real faceD: .191
+  readonly property var low: ({ up: .2, a: .1 })
+  readonly property var high: ({ up: .6, a: .2 })
+  readonly property var sprung: ({ up: .05, a: .15 })
+  function hammerAt(t) {
+    var S = tl.strikes, sw = tl.swing, n = S.length, p = pk(), i = n - 1, u, v
+    var on = function(i) { return ironTop(bentBy(i)) + faceD }                                   // the hand's height as blow i lands, the handle level
+    var mix = function(h, a, g, b, k) { return { h: h + (g - h) * k, a: a + (b - a) * k } }
+    if (!n) return { h: on(-1) + low.up, a: low.a }
+    while (i >= 0 && t < S[i]) i--
+    var next = S[i + 1], to = next === undefined ? 0 : on(i + 1), tap = i < 0 && (n > 1 || !tl.good)
+    if (tap) { u = seg(t, next - tl.drop, next); return mix(to + low.up, low.a, to, 0, u * u) }
+    // coming down, it gathers speed evenly, so the eye can follow it all the way in
+    if (next !== undefined && t >= next - sw) { u = seg(t, next - sw, next)
+      return { h: to + high.up * (1 - u * u), a: .05 * (1 - u * u * u) + (high.a - .05) * (1 - eInOutS(seg(u, 0, .4))) } }
+    if (i < 0) { u = seg(t, next - sw - tl.rise, next - sw); v = mix(to + low.up, low.a, to + high.up, high.a, eInOutS(u)); v.a += cock(u); return v }
+    var ts = S[i] + (next === undefined ? .07 : .03) * p, up = Math.min(.2 * p, next === undefined ? 1e6 : (next - sw - ts) * .5), at = on(i)
+    u = seg(t, ts, ts + up); v = mix(at, 0, at + sprung.up, sprung.a, 1 - (1 - u) * (1 - u))
+    if (next !== undefined) { u = seg(t, ts + up * .8, next - sw); v = mix(v.h, v.a, to + high.up, high.a, eInOutS(u)); v.a += cock(u); return v }
+    v.a -= .06 * eInOutS(seg(t, ts + up, ts + up + .3 * p)); return v   // it settles, still low
+  }
+  function cock(u) { return .2 * Math.pow(Math.sin(Math.PI * Math.pow(u, 1.2)), 2) }   // the wrist, as the hammer goes up
+
   // The camera moves once each way: back a little as the window lies down, so a lifted hammer stays in the picture, and in
   // again as it stands up. Between the two it holds still: following the hammer made people seasick.
   function roomAt(t) { return clamp(tiltMax * 4) * eInOutS(seg(t, tl.tilt[0], tl.lands[0])) * (1 - eInOutS(seg(t, tl.untilt[0], tl.untilt[1]))) }
   readonly property real roomZ: .9
+  readonly property real roomX: .24 * clamp((1.3 - width / Math.max(1, height)) / .6)   // a tall window is too narrow for the hammer beside the anvil, so it looks a little to the right
   // Higher the further the window leans, so the top of the swing and the foot of the anvil are both in the picture.
   readonly property real roomY: Math.min(.8, Math.max(0, .92 * tiltMax - .17))
   function shardPose(s, t) {
@@ -351,7 +387,7 @@ Item {
     dim = 1 - .18 * (tiltMax > 0 ? tilt / tiltMax : 0)
     tiltNode.eulerRotation.x = -tilt * deg
     var sh = shakeAt(t), lean = tiltMax > 0 ? clamp(tilt / tiltMax, -.2, 1.2) * (tiltMax / (56 * Math.PI / 180)) : 0
-    var far = roomAt(t); camera.position = Qt.vector3d(sh.x, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + roomZ * far); camera.eulerRotation.z = sh.r * deg
+    var far = roomAt(t); camera.position = Qt.vector3d(sh.x + roomX * far, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + roomZ * far); camera.eulerRotation.z = sh.r * deg
     // the cracks
     crackMat.uBreak = !good ? 1 - seg(t, tl.lift, tl.lift + .35) : t < tl.smash ? 1 : 1 - seg(t, tl.smash, tl.smash + .05)
     crackMat.uWeld = good && t >= tl.back[0] ? 1 - seg(t, tl.end - .2, tl.end) : 0
@@ -377,24 +413,22 @@ Item {
     anvil.position = Qt.vector3d(ax, ay, az); anvil.eulerRotation = Qt.vector3d(rx * deg, ry * deg, rz * deg)
     anvilCrack.opacity = t < tl.s1 ? 0 : clamp(.9 + .8 * imp(t, tl.s1, 6) + (tl.strikes.length > 1 ? .8 * imp(t, tl.s2, 6) : 0) - (ft > .4 ? (ft - .4) * 2 : 0) - (!good ? seg(t, tl.lift, tl.lift + .3) : 0))
     shadow.visible = h < 50 && ft < 0; shadow.opacity = clamp(1 - h / 2.2) * .9; shadow.scale = Qt.vector3d(.015 * (1 + Math.min(h, 3) * .4), .0066 * (1 + Math.min(h, 3) * .4), 1)
-    // the iron and the tongs
-    var ironIn = seg(t, tl.iron[0], tl.iron[1]), away2 = eInC(seg(t, tl.smash + .02, tl.smash + .3))
-    iron.visible = t >= tl.iron[0] && t < tl.smash + .5
-    var settle = .025 * imp(t, tl.iron[1], 14) * Math.sin((t - tl.iron[1]) * 40), jolt = 0
-    tl.strikes.forEach(function(ts) { jolt += .02 * imp(t, ts, 25) })
-    iron.position = Qt.vector3d(0.12 - 2.5 * (1 - eOutC(ironIn)) - 2.9 * away2, -.5 * (1 - eOutC(ironIn)) - .3 * away2, 0.57 + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) - jolt + 2.4 * away2 + lift)
-    iron.eulerRotation = Qt.vector3d(0, (.5 * (1 - eOutC(ironIn)) - .6 * away2) * deg, 0)
-    var blows = good ? tl.strikes.length - 1 : 0, flat = 1
-    for (i = 0; i < blows; i++) flat -= .26 / Math.max(1, blows) * seg(t, tl.strikes[i], tl.strikes[i] + .03)
-    bar.scale = Qt.vector3d(.0046 * (1 + (1 - flat) * .5), .0006 * (1 + (1 - flat) * .3), .0006 * flat)
-    var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) })  // waiting, it breathes
-    ironLight.brightness = iron.visible ? 2.2 * heat : 0; heatGlow = heat
     // the hammer
-    var p = pk(), leave = good ? tl.smash + .7 * p : tl.lift
+    var p = pk(), leave = good ? tl.smash + .7 * p : tl.lift, hm = hammerAt(t)
     hammer.visible = t >= tl.hammer[0] && t < leave + .6 * p
     var hin = 1 - eOutC(seg(t, tl.hammer[0], tl.hammer[1])), hout = eInC(seg(t, leave, leave + .6 * p))
-    hammer.position = Qt.vector3d(pivot.x + 2.2 * hin + (good ? 1.2 : 5) * hout, pivot.y - .3 * hin, pivot.z + 1.2 * hin + (good ? 1.6 * hout : 0))
-    hammer.eulerRotation = Qt.vector3d(0, -hammerA(t) * deg, 0)
+    hammer.position = Qt.vector3d(blowX + faceD * Math.sin(hm.a) + reach * Math.cos(hm.a) + 2.2 * hin + (good ? 1.2 : 5) * hout, -.3 * hin, hm.h + 1.2 * hin + (good ? 1.6 * hout : 0))
+    hammer.eulerRotation = Qt.vector3d(0, 90 + hm.a * deg, 0)
+    // the iron and the tongs. The tongs hold on as the anvil goes from under it, long enough to see the iron bent, then take it away
+    var ironIn = seg(t, tl.iron[0], tl.iron[1]), off = good ? tl.smash + .3 * p : tl.lift, away2 = eInC(seg(t, off, off + .45 * p))   // to the side, like the hammer: lifted, it filled the picture
+    iron.visible = t >= tl.iron[0] && t < off + .45 * p
+    var settle = .025 * imp(t, tl.iron[1], 14) * Math.sin((t - tl.iron[1]) * 40), jolt = 0
+    tl.strikes.forEach(function(ts, i) { if (t >= ts) jolt += .05 * imp(t, ts, 11) * Math.sin((t - ts) * 55) })
+    iron.position = Qt.vector3d(heel.x - 2.5 * (1 - eOutC(ironIn)) - (good ? 2.9 : 4) * away2, -.5 * (1 - eOutC(ironIn)) - .3 * away2, heel.z + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) + (good ? 1.6 * away2 : 0))
+    iron.eulerRotation = Qt.vector3d(0, (.5 * (1 - eOutC(ironIn)) - (good ? .6 * away2 : 0) + jolt) * deg, 0)
+    bar.bend = bendAt(t, hm.h + reach * Math.sin(hm.a) - faceD * Math.cos(hm.a))
+    var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) })  // waiting, it breathes
+    ironLight.brightness = iron.visible ? 2.2 * heat : 0; heatGlow = heat
     // sparks fired as t passes their moment
     while (fired < bursts.length && bursts[fired].t <= t) { var b = bursts[fired++]; if (t - b.t < .15) fire(b) }
     // flash and words
@@ -410,11 +444,21 @@ Item {
     drawWord(t, good)
     if (good && !gone && !warming && t >= tl.away) { gone = true; away() }   // the warm-up's frame never moves the window on
   }
+  // The bar's four sides, a ring of corners for each step of its spine. Its end is drawn out a little thinner as it bends.
+  function barMesh(b) {
+    var P = spine(b), n = P.length - 1, out = []
+    ;[[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]].forEach(function(f) {
+      P.forEach(function(q, i) { var k = b / bent * seg(i / n, .5, 1), T = ironT * (1 - .25 * k), W = ironW * (1 + .3 * k), c = Math.cos(q.a), s = Math.sin(q.a)
+        out.push(Qt.vector3d(q.x - s * f[0] * T, f[1] * W, q.z + c * f[0] * T), Qt.vector3d(q.x - s * f[2] * T, f[3] * W, q.z + c * f[2] * T)) }) })
+    ;[0, n].forEach(function(i) { [0, 2].forEach(function(f) { [0, 1].forEach(function(j) { out.push(out[(f * (n + 1) + i) * 2 + j]) }) }) })
+    return out
+  }
+  readonly property var barColours: { var out = [], n = 24, add = function(l, s) { out.push(Qt.vector4d(l, s, 0, 1), Qt.vector4d(l, s, 0, 1)) }; [1, .7, .5, .74].forEach(function(l) { for (var i = 0; i <= n; i++) add(l, i / n) }); [0, 1].forEach(function(e) { add(.88, e); add(.88, e) }); return out }
+  readonly property var barFaces: { var out = [], n = 24; for (var f = 0; f < 4; f++) for (var i = 0; i < n; i++) { var b = (f * (n + 1) + i) * 2; out.push(b, b + 1, b + 2, b + 1, b + 3, b + 2) } var c = 8 * (n + 1); [c, c + 4].forEach(function(b) { out.push(b, b + 1, b + 2, b, b + 2, b + 3) }); return out }
   property real dim: 1
   property real flashA: 0
   property real whiteA: 0
   property real heatGlow: 0
-  readonly property vector3d pivot: { var a = -aStrike, x = 0.2 * Math.cos(a) + (-1.15) * Math.sin(a), z = -0.2 * Math.sin(a) + (-1.15) * Math.cos(a); return Qt.vector3d(0.12 - x, 0, 0.6 - z) }
   readonly property real camD: { var a = width / Math.max(1, height); return ((a >= 1.6 ? pw / a : ph) / 2) / Math.tan(34 * Math.PI / 360) }
 
   function fire(b) {
@@ -546,16 +590,24 @@ Item {
           }
           Node {
             id: iron
-            Model { id: bar; source: "#Cube"; materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting
-              baseColor: root.failed ? root.mixc(root.steelc, root.acc, .25) : root.mixc(root.acc, root.white, .35)
-              emissiveFactor: root.failed ? Qt.vector3d(0, 0, 0) : Qt.vector3d(1.6 * root.heatGlow, 1.6 * root.heatGlow, 1.6 * root.heatGlow) } }
-            PointLight { id: ironLight; z: 0.1; color: root.acc; brightness: 0; constantFade: 1; linearFade: 1.2; quadraticFade: 0.6 }
-            // the tongs
-            Node { x: -0.18
-              Model { source: "#Cylinder"; position: Qt.vector3d(-0.535, -0.267, 0.401 + 0.045); rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(0.6, 0, 0.8), 111.8); scale: Qt.vector3d(.00032, .0125, .00032); materials: root.plastic ? toyShaft : steelDark }
-              Model { source: "#Cylinder"; position: Qt.vector3d(-0.535, -0.267, 0.401 - 0.045); rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(0.6, 0, 0.8), 111.8); scale: Qt.vector3d(.00032, .0125, .00032); materials: root.plastic ? toyShaft : steelDark }
-              Model { source: "#Cube"; position: Qt.vector3d(-0.02, 0, 0.043); scale: Qt.vector3d(.002, .0005, .00022); materials: root.plastic ? toyShaft : steelDark }
-              Model { source: "#Cube"; position: Qt.vector3d(-0.02, 0, -0.043); scale: Qt.vector3d(.002, .0005, .00022); materials: root.plastic ? toyShaft : steelDark } }
+            Model { id: bar
+              property real bend: 0
+              geometry: ProceduralMesh { positions: root.barMesh(bar.bend); colors: root.barColours; indexes: root.barFaces }
+              materials: CustomMaterial { shadingMode: CustomMaterial.Unshaded; cullMode: Material.NoCulling
+                property real uHeat: root.heatGlow
+                property color uAcc: root.acc
+                property color uHot: root.whitec
+                property color uSteel: root.mixc(Qt.color("#a4a9b0"), root.acc, .12)
+                vertexShader: "forge/iron.vert"; fragmentShader: "forge/iron.frag" } }
+            PointLight { id: ironLight; x: root.blowX - root.heel.x; z: 0.35; color: root.acc; brightness: 0; constantFade: 1; linearFade: 1.2; quadraticFade: 0.6 }
+            // the tongs, off to the side: the jaws lie along the iron's low end, the reins come from the smith's left hand
+            Node { eulerRotation.y: -root.ironUp * root.deg
+              Model { source: "#Cube"; position: Qt.vector3d(.05, 0, .047); scale: Qt.vector3d(.0021, .0006, .00024); materials: root.plastic ? toyShaft : steelDark }
+              Model { source: "#Cube"; position: Qt.vector3d(.05, 0, -.047); scale: Qt.vector3d(.0021, .0006, .00024); materials: root.plastic ? toyShaft : steelDark } }
+            Repeater3D { model: [.03, -.03]
+              Model { readonly property vector3d way: Qt.vector3d(-.83, -.53, .12 + modelData)
+                source: "#Cylinder"; position: Qt.vector3d(-.05 + way.x * .62, way.y * .62, modelData + way.z * .62)
+                rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(way.z, 0, -way.x), Math.acos(way.y / way.length()) * root.deg); scale: Qt.vector3d(.00034, .0125, .00034); materials: root.plastic ? toyShaft : steelDark } }
           }
           Node {
             id: hammer
