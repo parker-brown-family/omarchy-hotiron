@@ -44,6 +44,17 @@ def area(m):
     return m["x"] + r[0], m["y"] + r[1], round(w / s) - r[0] - r[2], round(h / s) - r[1] - r[3]
 
 
+def under(pid):
+    """Where on its screen the window stands, and that screen's size, in the desktop's own units. The strike draws the
+    piece of the wallpaper the window covers from this. None when Hyprland can't say."""
+    c = window(pid)
+    m = c and next((m for m in listing("monitors") if m.get("id") == c.get("monitor")), None)
+    if not m:
+        return None
+    _, _, w, h = area({**m, "reserved": None})
+    return {"x": c["at"][0] - m["x"], "y": c["at"][1] - m["y"], "width": w, "height": h}
+
+
 def touching(c, a, slack=40):
     (x, y), (w, h), (ax, ay, aw, ah) = c["at"], c["size"], a
     return {"top": y - ay <= slack, "bottom": ay + ah - (y + h) <= slack, "left": x - ax <= slack, "right": ax + aw - (x + w) <= slack}

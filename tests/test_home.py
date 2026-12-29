@@ -46,6 +46,12 @@ class Place(unittest.TestCase):
         self.assertEqual(home.area(UPRIGHT), (1600, 26, 1080, 1894))
         self.assertEqual(home.area(FLAT), (0, 26, 1600, 974))
 
+    def test_where_on_its_screen_the_window_stands(self):
+        home.listing = lambda what: [UPRIGHT, FLAT] if what == "monitors" else [win(7, [1612, 38], [1056, 928]), win(8, [10, 40], [500, 400], mon=1)]
+        self.assertEqual(home.under(7), {"x": 12, "y": 38, "width": 1080, "height": 1920})
+        self.assertEqual(home.under(8), {"x": 10, "y": 40, "width": 1600, "height": 1000})
+        self.assertIsNone(home.under(9), "a window Hyprland doesn't know")
+
     def test_the_side_a_window_stands_on(self):
         a = home.area(UPRIGHT)
         self.assertEqual(home.side_of(win(1, [1612, 38], [1056, 1228]), a), "top")
