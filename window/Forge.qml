@@ -393,10 +393,10 @@ Item {
     var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) })  // waiting, it breathes
     ironLight.brightness = iron.visible ? 2.2 * heat : 0; heatGlow = heat
     // the hammer
-    var p = pk(), leave = good ? tl.smash + .7 * p : 1e6
-    hammer.visible = t >= tl.hammer[0] && t < Math.min(leave + .6 * p, !good ? tl.lift + .6 : 1e9)
+    var p = pk(), leave = good ? tl.smash + .7 * p : tl.lift
+    hammer.visible = t >= tl.hammer[0] && t < leave + .6 * p
     var hin = 1 - eOutC(seg(t, tl.hammer[0], tl.hammer[1])), hout = eInC(seg(t, leave, leave + .6 * p))
-    hammer.position = Qt.vector3d(pivot.x + 2.2 * hin + 1.2 * hout, pivot.y - .3 * hin, pivot.z + 1.2 * hin + 1.6 * hout + lift)
+    hammer.position = Qt.vector3d(pivot.x + 2.2 * hin + (good ? 1.2 : 5) * hout, pivot.y - .3 * hin, pivot.z + 1.2 * hin + (good ? 1.6 * hout : 0))
     hammer.eulerRotation = Qt.vector3d(0, -hammerA(t) * deg, 0)
     // sparks fired as t passes their moment
     while (fired < bursts.length && bursts[fired].t <= t) { var b = bursts[fired++]; if (t - b.t < .15) fire(b) }
