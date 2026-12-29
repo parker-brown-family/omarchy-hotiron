@@ -89,9 +89,9 @@ Rectangle {
   readonly property var dials: [
     ["hold", "The word stays", "How long STRUCK stays on screen at pace 1, in seconds. A faster pace shortens it too.", 0.25, " s"],
     ["clunks", "Anvil clunks", "How many times the anvil lands and bounces before the hammer comes.", 1, ""],
-    ["strikes", "Blows", "How many times the hammer strikes. The last one smashes the glass.", 1, ""],
-    ["swing", "Hammer swing", "How long the hammer takes to come down, in seconds.", 0.02, " s"],
-    ["gap", "Between blows", "The pause between one blow and the next, in seconds.", 0.05, " s"],
+    ["strikes", "Blows", "How many times the hammer strikes. The first is a tap to find the place, and the last one smashes the glass.", 1, ""],
+    ["swing", "Hammer swing", "How long the hammer takes to come down, in seconds.", 0.1, " s"],
+    ["gap", "Between blows", "From one blow to the next, in seconds: the rebound, the lift and the swing.", 0.1, " s"],
     ["gone", "Broken for", "How long the glass stays broken before the pieces come home, in seconds.", 0.1, " s"],
     ["rebuild", "Rebuild", "The pieces home, the weld, and the window standing up again, in seconds.", 0.1, " s"],
     ["pace", "Strike pace", "How fast the whole strike plays: 2 is twice as fast, 0.5 half.", 0.1, "×"],
