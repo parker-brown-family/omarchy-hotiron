@@ -1,8 +1,8 @@
 """How the strike's hammer comes down and what it does to the iron, worked out without a screen.
 
-Parker, 2026-12-29: "the handle comes down and is actually roughly parallel with the top of the anvil for almost the entire
-descent", and the iron "starts straight and then it gets bent down with the main full strike". Then, on the first try: the tongs are
-"IN THE AIR with the cold piece of the steel", the hot end is resting on the anvil, waiting, and the bend is a third the size."""
+Parker, 2026-12-29: it "needs to look like it is PROPER HAMMERING", "the hot iron soaks up a LOT of the energy though, so it comes
+up relatively slowly", and of four swings he picked the whip, with "the maximum SNAP of the wrist in the arc swing". The iron "starts straight and then it gets bent down with the main full strike"; the tongs are "IN THE AIR with the cold
+piece of the steel", and the hot end is resting on the anvil, waiting."""
 import json, os, subprocess, unittest
 from pathlib import Path
 from test_strike_window import no_3d
@@ -29,40 +29,41 @@ class Swing(unittest.TestCase):
     def at(self, case, t):
         return min(case["seen"], key=lambda s: abs(s["t"] - t))
 
-    def test_the_handle_is_level_nearly_all_the_way_down(self):
+    def fall(self, case):
+        hit = case["strikes"][-1]; return [s for s in case["seen"] if hit - case["fall"] <= s["t"] < hit]
+
+    def test_the_head_goes_round_the_wrist_in_an_arc(self):
+        # Parker, 2026-12-29: "the head of the hammer swings on an arc around the wrist is what we are missing". It used to come
+        # straight down over the iron, with the hand moved aside to keep it there.
         for case in (self.two, self.one, self.five):
-            hit = case["strikes"][-1]; down = [s for s in case["seen"] if hit - case["fall"] <= s["t"] < hit]
-            self.assertLess(max(abs(s["angle"]) for s in down), 13, "never far from level")
-            top, foot = down[0]["hand"], down[-1]["hand"]
-            level = next(s["hand"] for s in down if abs(s["angle"]) < 5)
-            self.assertGreater((level - foot) / (top - foot), .85, "and level for the last 85 % of the way")
-            self.assertLess(abs(down[-1]["angle"]), 1, "level as it lands")
+            down = self.fall(case); top = max(down, key=lambda s: s["angle"])
+            self.assertGreater(top["angle"], 55, "cocked well back"); self.assertGreater(top["out"], .4, "and out to the side, not over the iron")
+            self.assertLess(abs(self.at(case, case["strikes"][-1])["angle"]), 1, "level as it lands"); self.assertLess(abs(down[-1]["out"]), .06)
+            self.assertGreater(down[0]["over"] - down[-1]["over"], 3 * (down[0]["hand"] - down[-1]["hand"]), "the wrist brings it down, more than the arm")
+
+    def test_the_wrist_is_loose_and_snaps_last(self):
+        for case in (self.two, self.one, self.five):
+            hit = case["strikes"][-1]; down = self.fall(case); start = hit - case["fall"]
+            self.assertGreater(max(down, key=lambda s: s["angle"])["t"], start + .02, "the head is still going back as the hand starts down")
+            turn = [a["angle"] - b["angle"] for a, b in zip(down, down[1:])]
+            self.assertGreater(sum(turn[-4:]), .98 * max(sum(turn[k:k + 4]) for k in range(len(turn) - 3)), "and turns fastest as it lands")
+        tap = self.two["strikes"][0]; lift = [s for s in self.two["seen"] if tap + .15 < s["t"] < tap + .45]
+        self.assertLess(min(s["angle"] for s in lift), -1, "going up, the hand leads and the head hangs behind")
 
     def test_the_hand_comes_down_with_it(self):
-        down = [s["hand"] for s in self.two["seen"] if self.two["strikes"][-1] - self.two["fall"] <= s["t"] < self.two["strikes"][-1]]
-        self.assertEqual(down, sorted(down, reverse=True)); self.assertGreater(down[0] - down[-1], .5, "it used to stay where it was")
+        down = [s["hand"] for s in self.fall(self.two)]
+        self.assertEqual(down, sorted(down, reverse=True)); self.assertGreater(down[0] - down[-1], .15)
 
     def test_it_is_a_blow_and_not_a_press(self):
-        # Parker, 2026-12-29: "it looks like it is PRESSINg... it needs to look like it is PROPER HAMMERING", and "the hot
-        # iron soaks up a LOT of the energy though, so it comes up relatively slowly".
-        hit = self.two["strikes"][-1]; h = lambda t: self.at(self.two, t)["hand"]
-        speed = (h(hit - .02) - h(hit)) / .02
-        self.assertGreater(speed, 4, "fast as it lands: the press it replaced came in at 1.8")
-        self.assertGreater(speed, 2 * (h(hit - self.two["fall"]) - h(hit)) / self.two["fall"], "still gathering speed")
-        down = [q["over"] for q in self.two["seen"] if hit - self.two["fall"] <= q["t"] < hit]; steps = [a - b for a, b in zip(down, down[1:])]
-        self.assertTrue(all(b > a - 1e-4 for a, b in zip(steps, steps[1:])), "one smooth drop: the head never waits for the hand")
-        after = hit + self.two["touch"] + .01
+        hit = self.two["strikes"][-1]; down = [s["over"] for s in self.fall(self.two)]; steps = [a - b for a, b in zip(down, down[1:])]
+        speed = down[-6] / (hit - self.fall(self.two)[-6]["t"])
+        self.assertGreater(speed, 6, "fast as it lands: the press it replaced came in at 1.8")
+        self.assertGreater(speed, 2 * down[0] / self.two["fall"], "still gathering speed")
+        self.assertTrue(all(b > a - 1e-4 for a, b in zip(steps, steps[1:])), "one smooth drop")
+        h = lambda t: self.at(self.two, t)["hand"]; after = hit + self.two["touch"] + .01
         self.assertAlmostEqual(h(after), h(after + .05), 2, "it stops dead")
         tap = self.two["strikes"][0]
         self.assertLess(h(tap + .25) - h(tap), .15, "and comes up slowly")
-
-    def test_every_way_of_swinging_lands_on_the_iron_and_bends_it(self):
-        for name, case in zip(("rhythm", "whip", "meteor"), swings(*[("good", {"stroke": n}) for n in ("rhythm", "whip", "meteor")])):
-            with self.subTest(name):
-                self.assertGreater(min(s["over"] for s in case["seen"]), -.003, "never through it")
-                for hit in case["strikes"]:
-                    self.assertLess(abs(self.at(case, hit)["over"]), .04)
-                self.assertAlmostEqual(case["seen"][-1]["bend"], case["bent"], 3)
 
     def test_the_iron_is_straight_until_the_last_blow_bends_its_hot_end_flat(self):
         tap, blow = self.two["strikes"]
@@ -83,10 +84,11 @@ class Swing(unittest.TestCase):
         self.assertEqual(max(s["bend"] for s in self.cold["seen"]), 0)
 
     def test_the_hammer_never_goes_through_the_iron(self):
-        for case in (self.two, self.one, self.five, self.cold):
+        ends = swings(("good", {"strikes": 5, "swing": .06, "gap": .2}), ("good", {"strikes": 2, "swing": 2, "gap": 3.5}))   # as far as the settings go
+        for case in (self.two, self.one, self.five, self.cold, *ends):
             self.assertGreater(min(s["over"] for s in case["seen"]), -.003)
             for hit in case["strikes"]:
-                self.assertLess(abs(self.at(case, hit)["over"]), .02, "and it lands on it")
+                self.assertLess(abs(next(s["over"] for s in case["seen"] if s["t"] >= hit)), .005, "and it lands on it")
 
 
 if __name__ == "__main__":

@@ -185,7 +185,7 @@ Until you keep a place, it opens on the upright monitor when you have one. To op
 screen = "here"
 ```
 
-Sending strikes the window: it lies down, an anvil drops on it, the hammer comes down level and bends the hot iron, the glass shatters into the piece of your wallpaper behind it and welds back as the next page, in your theme's colours. It needs `qt6-quick3d` (`omarchy pkg add qt6-quick3d`, 21 MB); without it, a card says what happened. Any key or click skips it. Its settings, with their defaults:
+Sending strikes the window: it lies down, an anvil drops on it, the hammer whips down and bends the hot iron, the glass shatters into the piece of your wallpaper behind it and welds back as the next page, in your theme's colours. It needs `qt6-quick3d` (`omarchy pkg add qt6-quick3d`, 21 MB); without it, a card says what happened. Any key or click skips it. Its settings, with their defaults:
 
 ```toml
 [strike]
