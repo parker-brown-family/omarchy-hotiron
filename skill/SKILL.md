@@ -28,6 +28,7 @@ If your terminal has closed by the time they send, Hotiron opens your conversati
 
 - **`--ask`** is the one line they see above the page: what you need from them, in their terms. "Pick one of the two prices", never "Please review". Leave it off when you need nothing.
 - **`--follows OLD.html`** when this page answers their notes on an older one. The old card is marked done.
+- **Keep the page in a folder that lasts**, such as the project's `docs/`. `hotiron add` refuses one in `/tmp`, `/var/tmp` or your scratch folder there: those are emptied without warning, and their notes are saved in the page.
 - **Everything the page shows lives beside it or inside it.** Hotiron loads nothing from the web: a script, font or picture from another site stays blank. A link to the web opens in the person's browser once they have seen its address and said yes.
 - **Hand over one page per piece of work.** A card that needs nothing from them makes the others easier to ignore. Supporting files are links inside the page.
 - **The same file again** brings its card back to the pile that needs them. Keep their notes when you rebuild a page: they are in the `report-notes` block of the file.
