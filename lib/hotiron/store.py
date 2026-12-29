@@ -306,8 +306,11 @@ class Store:
         # so the last agent's window or session can't take the person's next notes.
         who = {**WHO, **{k: v for k, v in who.items() if v}} if who is not None else {}
         if page is None:
-            cur = self.db.execute("insert into pages(path,project,folder,added,changed,status,done) values(?,?,?,?,?,?,?)",
+            cur = self.db.execute("insert into pages(path,project,folder,added,changed,status,done) values(?,?,?,?,?,?,?) on conflict(path) do nothing",
                                   (str(path), project_of(path), str(path.parent), now, now, status, now if status == "done" else None))
+            if not cur.rowcount:  # the person opened it in the moment its agent handed it over: it is that one
+                page = self.find(path)
+        if page is None:
             id = cur.lastrowid
         else:
             id = page["id"]
