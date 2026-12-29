@@ -138,7 +138,7 @@ Item {
   readonly property real pw: 3.2
   readonly property real ph: 2.0
   readonly property var cc: ({ x: 0.18, y: -0.12 })
-  readonly property real yaw: -0.32
+  readonly property real yaw: -0.32 * side
   readonly property var glass: makeGlass()
   function makeGlass() {
     var rnd = rng(20261217), R = function(a, b) { return a + (b - a) * rnd() }
@@ -254,7 +254,7 @@ Item {
     var cu = [(C.x + pw / 2) / pw, (C.y + ph / 2) / ph]
     waves = [Qt.vector4d(1130 / 1280, 1 - 40 / 800, 0, .55), Qt.vector4d(cu[0], cu[1], tl.lands[0], 1), Qt.vector4d(cu[0], cu[1], tl.s1, tl.good ? 1 : .6), Qt.vector4d(cu[0], cu[1], tl.strikes.length > 1 ? tl.s2 : 1e9, 1.4)]
     // the sparks: bursts fired as t passes them
-    var k = cfg.sparks === undefined ? 1 : cfg.sparks, b = [], top = Qt.vector3d(blowX, 0, ironTop(tl.good ? bent : 0))
+    var k = cfg.sparks === undefined ? 1 : cfg.sparks, b = [], top = Qt.vector3d(side * blowX, 0, ironTop(tl.good ? bent : 0))
     tl.lands.forEach(function(tl, i) { b.push({ t: tl, n: [26, 12, 8, 6][i] * k, at: Qt.vector3d(0, 0, 0.02), kind: "dust" }) })
     tl.strikes.forEach(function(ts, i) { var last = i === tl.strikes.length - 1
       b.push({ t: ts, n: (!tl.good ? 30 : last ? 560 : i ? 320 + 60 * i : 140) * k, at: top, kind: !tl.good ? "dud" : last ? "smash" : "blow" }) })
@@ -288,29 +288,32 @@ Item {
     for (var i = 0; i < L.length - 1; i++) if (t < L[i + 1]) { var s = (t - L[i]) / (L[i + 1] - L[i]); return 4 * [.07, .03, .012][i] * s * (1 - s) }
     return 0
   }
-  // ---- the iron: it stands up off the anvil like the one in the logo, held at its low end by the tongs, and its far end
-  // takes the blows. A tap leaves it straight; the full blow bends that end down, only as fast as the hammer pushes it.
-  readonly property vector3d heel: Qt.vector3d(-.36, 0, .6)   // where it rests, at the left of the anvil's face
+  // ---- the iron: its hot end rests on the anvil and waits, and the tongs hold its cold end up in the air, at the angle it
+  // has in the logo. A tap leaves it straight; the full blow bends the hot end flat, only as fast as the hammer pushes it.
+  // Both are worked out with the hammer on the right, and turned half round when it comes from the left, over the horn.
+  readonly property int side: 1                               // -1: the hammer over the horn and the iron rising to the right, as the logo has it
+  readonly property vector3d tip: Qt.vector3d(.26, 0, .562)   // where the hot end touches the anvil's face
   readonly property real ironL: .86
-  readonly property real ironUp: 30 / deg
+  readonly property real ironUp: 21 / deg                    // how steeply it rises to the tongs
   readonly property real ironT: .036                          // half its thickness, and half its width
   readonly property real ironW: .055
-  readonly property real bent: 58 / deg                       // how far the last blow turns its end
-  readonly property real blowX: .30                           // the middle of the hammer's face, over the iron's far end
+  readonly property real bent: 19 / deg                       // how far the last blow turns its end
+  readonly property real blowX: .17                           // the middle of the hammer's face, over the iron's hot end
+  // the middle of the bar, from the hot end back to the cold one
   function spine(b) {
-    var N = 24, x = 0, z = 0, out = [{ x: 0, z: 0, a: ironUp }]
-    for (var i = 0; i < N; i++) { var a = ironUp - b * eInOutS(seg((i + .5) / N, .34, .7)); x += Math.cos(a) * ironL / N; z += Math.sin(a) * ironL / N; out.push({ x: x, z: z, a: a }) }
+    var N = 24, x = 0, z = ironT * Math.cos(ironUp - b), out = [{ x: 0, z: z, a: ironUp - b }]
+    for (var i = 0; i < N; i++) { var a = ironUp - b * (1 - eInOutS(seg((i + .5) / N, .2, .42))); x -= Math.cos(a) * ironL / N; z += Math.sin(a) * ironL / N; out.push({ x: x, z: z, a: a }) }
     return out
   }
   // how high the iron stands under the hammer's face when its end is turned down by b
-  function ironTop(b) { var top = -9; spine(b).forEach(function(q) { if (Math.abs(heel.x + q.x - blowX) < .1) top = Math.max(top, heel.z + q.z + ironT * Math.cos(q.a)) }); return top }
+  function ironTop(b) { var top = -9; spine(b).forEach(function(q) { if (Math.abs(tip.x + q.x - blowX) < .1) top = Math.max(top, tip.z + q.z + ironT * Math.cos(q.a)) }); return top }
   // how far its end is turned once blow i has landed: nothing for a tap or on cold iron, all of it for the last
   function bentBy(i) { var n = tl.strikes.length; return i < 0 || !tl.good ? 0 : n === 1 ? bent : bent * i / (n - 1) }
   function bendAt(t, face) {
     var S = tl.strikes, i = S.length - 1
     while (i >= 0 && t < S[i]) i--
     var lo = bentBy(i), hi = i + 1 < S.length ? bentBy(i + 1) : lo
-    if (hi <= lo || face >= ironTop(lo)) return lo
+    if (hi <= lo || face >= ironTop(lo) - 1e-6) return lo
     for (var k = 0; k < 12; k++) { var m = (lo + hi) / 2; if (ironTop(m) > face) lo = m; else hi = m }
     return hi
   }
@@ -387,7 +390,7 @@ Item {
     dim = 1 - .18 * (tiltMax > 0 ? tilt / tiltMax : 0)
     tiltNode.eulerRotation.x = -tilt * deg
     var sh = shakeAt(t), lean = tiltMax > 0 ? clamp(tilt / tiltMax, -.2, 1.2) * (tiltMax / (56 * Math.PI / 180)) : 0
-    var far = roomAt(t); camera.position = Qt.vector3d(sh.x + roomX * far, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + roomZ * far); camera.eulerRotation.z = sh.r * deg
+    var far = roomAt(t); camera.position = Qt.vector3d(sh.x + side * roomX * far, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + roomZ * far); camera.eulerRotation.z = sh.r * deg
     // the cracks
     crackMat.uBreak = !good ? 1 - seg(t, tl.lift, tl.lift + .35) : t < tl.smash ? 1 : 1 - seg(t, tl.smash, tl.smash + .05)
     crackMat.uWeld = good && t >= tl.back[0] ? 1 - seg(t, tl.end - .2, tl.end) : 0
@@ -423,8 +426,8 @@ Item {
     var ironIn = seg(t, tl.iron[0], tl.iron[1]), off = good ? tl.smash + .3 * p : tl.lift, away2 = eInC(seg(t, off, off + .45 * p))   // to the side, like the hammer: lifted, it filled the picture
     iron.visible = t >= tl.iron[0] && t < off + .45 * p
     var settle = .025 * imp(t, tl.iron[1], 14) * Math.sin((t - tl.iron[1]) * 40), jolt = 0
-    tl.strikes.forEach(function(ts, i) { if (t >= ts) jolt += .05 * imp(t, ts, 11) * Math.sin((t - ts) * 55) })
-    iron.position = Qt.vector3d(heel.x - 2.5 * (1 - eOutC(ironIn)) - (good ? 2.9 : 4) * away2, -.5 * (1 - eOutC(ironIn)) - .3 * away2, heel.z + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) + (good ? 1.6 * away2 : 0))
+    tl.strikes.forEach(function(ts, i) { if (t >= ts) jolt += .03 * imp(t, ts, 11) * Math.abs(Math.sin((t - ts) * 40)) })
+    iron.position = Qt.vector3d(tip.x - 2.5 * (1 - eOutC(ironIn)) - (good ? 2.9 : 4) * away2, -.5 * (1 - eOutC(ironIn)) - .3 * away2, tip.z + 1.5 * (1 - eOutC(ironIn)) + Math.max(settle, 0) + (good ? 1.6 * away2 : 0))
     iron.eulerRotation = Qt.vector3d(0, (.5 * (1 - eOutC(ironIn)) - (good ? .6 * away2 : 0) + jolt) * deg, 0)
     bar.bend = bendAt(t, hm.h + reach * Math.sin(hm.a) - faceD * Math.cos(hm.a))
     var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) })  // waiting, it breathes
@@ -448,12 +451,12 @@ Item {
   function barMesh(b) {
     var P = spine(b), n = P.length - 1, out = []
     ;[[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]].forEach(function(f) {
-      P.forEach(function(q, i) { var k = b / bent * seg(i / n, .5, 1), T = ironT * (1 - .25 * k), W = ironW * (1 + .3 * k), c = Math.cos(q.a), s = Math.sin(q.a)
-        out.push(Qt.vector3d(q.x - s * f[0] * T, f[1] * W, q.z + c * f[0] * T), Qt.vector3d(q.x - s * f[2] * T, f[3] * W, q.z + c * f[2] * T)) }) })
+      P.forEach(function(q, i) { var k = b / bent * (1 - seg(i / n, .1, .4)), T = ironT * (1 - .12 * k), W = ironW * (1 + .25 * k), c = Math.cos(q.a), s = Math.sin(q.a)
+        out.push(Qt.vector3d(q.x + s * f[0] * T, f[1] * W, q.z + c * f[0] * T), Qt.vector3d(q.x + s * f[2] * T, f[3] * W, q.z + c * f[2] * T)) }) })
     ;[0, n].forEach(function(i) { [0, 2].forEach(function(f) { [0, 1].forEach(function(j) { out.push(out[(f * (n + 1) + i) * 2 + j]) }) }) })
     return out
   }
-  readonly property var barColours: { var out = [], n = 24, add = function(l, s) { out.push(Qt.vector4d(l, s, 0, 1), Qt.vector4d(l, s, 0, 1)) }; [1, .7, .5, .74].forEach(function(l) { for (var i = 0; i <= n; i++) add(l, i / n) }); [0, 1].forEach(function(e) { add(.88, e); add(.88, e) }); return out }
+  readonly property var barColours: { var out = [], n = 24, add = function(l, s) { out.push(Qt.vector4d(l, s, 0, 1), Qt.vector4d(l, s, 0, 1)) }; [1, .7, .5, .74].forEach(function(l) { for (var i = 0; i <= n; i++) add(l, 1 - i / n) }); [0, 1].forEach(function(e) { add(.88, 1 - e); add(.88, 1 - e) }); return out }
   readonly property var barFaces: { var out = [], n = 24; for (var f = 0; f < 4; f++) for (var i = 0; i < n; i++) { var b = (f * (n + 1) + i) * 2; out.push(b, b + 1, b + 2, b + 1, b + 3, b + 2) } var c = 8 * (n + 1); [c, c + 4].forEach(function(b) { out.push(b, b + 1, b + 2, b, b + 2, b + 3) }); return out }
   property real dim: 1
   property real flashA: 0
@@ -588,6 +591,7 @@ Item {
               Model { id: anvilCrack; geometry: ProceduralMesh { positions: root.seam.pos; indexes: root.seam.idx }
                 materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; cullMode: Material.NoCulling; baseColor: root.hotc; emissiveFactor: Qt.vector3d(3, 3, 3) } } }
           }
+          Node { eulerRotation.z: root.side < 0 ? 180 : 0
           Node {
             id: iron
             Model { id: bar
@@ -599,20 +603,22 @@ Item {
                 property color uHot: root.whitec
                 property color uSteel: root.mixc(Qt.color("#a4a9b0"), root.acc, .12)
                 vertexShader: "forge/iron.vert"; fragmentShader: "forge/iron.frag" } }
-            PointLight { id: ironLight; x: root.blowX - root.heel.x; z: 0.35; color: root.acc; brightness: 0; constantFade: 1; linearFade: 1.2; quadraticFade: 0.6 }
-            // the tongs, off to the side: the jaws lie along the iron's low end, the reins come from the smith's left hand
-            Node { eulerRotation.y: -root.ironUp * root.deg
-              Model { source: "#Cube"; position: Qt.vector3d(.05, 0, .047); scale: Qt.vector3d(.0021, .0006, .00024); materials: root.plastic ? toyShaft : steelDark }
-              Model { source: "#Cube"; position: Qt.vector3d(.05, 0, -.047); scale: Qt.vector3d(.0021, .0006, .00024); materials: root.plastic ? toyShaft : steelDark } }
-            Repeater3D { model: [.03, -.03]
-              Model { readonly property vector3d way: Qt.vector3d(-.83, -.53, .12 + modelData)
-                source: "#Cylinder"; position: Qt.vector3d(-.05 + way.x * .62, way.y * .62, modelData + way.z * .62)
-                rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(way.z, 0, -way.x), Math.acos(way.y / way.length()) * root.deg); scale: Qt.vector3d(.00034, .0125, .00034); materials: root.plastic ? toyShaft : steelDark } }
+            PointLight { id: ironLight; x: root.blowX - root.tip.x; z: 0.3; color: root.acc; brightness: 0; constantFade: 1; linearFade: 1.2; quadraticFade: 0.6 }
+            // the tongs, off to the side and up in the air: the jaws lie along the iron's cold end, the reins come from the smith's other hand
+            Node { readonly property var cold: root.spine(bar.bend)[24]; x: cold.x; z: cold.z
+              Node { eulerRotation.y: root.ironUp * root.deg
+                Model { source: "#Cube"; position: Qt.vector3d(.05, 0, .047); scale: Qt.vector3d(.0021, .0006, .00024); materials: root.plastic ? toyShaft : steelDark }
+                Model { source: "#Cube"; position: Qt.vector3d(.05, 0, -.047); scale: Qt.vector3d(.0021, .0006, .00024); materials: root.plastic ? toyShaft : steelDark } }
+              Repeater3D { model: [.03, -.03]
+                Model { readonly property vector3d way: Qt.vector3d(-.88, -.34 * root.side, .33 + modelData)
+                  source: "#Cylinder"; position: Qt.vector3d(-.05 + way.x * .62, way.y * .62, .02 + modelData + way.z * .62)
+                  rotation: Quaternion.fromAxisAndAngle(Qt.vector3d(way.z, 0, -way.x), Math.acos(way.y / way.length()) * root.deg); scale: Qt.vector3d(.00034, .0125, .00034); materials: root.plastic ? toyShaft : steelDark } } }
           }
           Node {
             id: hammer
             Model { source: "#Cylinder"; z: -0.45; eulerRotation.x: 90; scale: root.plastic ? Qt.vector3d(.0007, .014, .0007) : Qt.vector3d(.0005, .014, .0005); materials: root.plastic ? toyShaft : shaft }
             Model { source: "forge/hammer.mesh"; z: -1.15; materials: root.plastic ? cream : steel }
+          }
           }
           ParticleSystem3D {
             id: sparkSystem

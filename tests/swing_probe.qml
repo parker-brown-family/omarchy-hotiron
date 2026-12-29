@@ -16,8 +16,8 @@ Item {
     cases.forEach(function(c) {
       stub.model = { strike: c.strike, ground: "" }
       var tl = f.tl = f.timeline(c.kind, 0), S = tl.strikes, last = S[S.length - 1], seen = []
-      for (var t = tl.hammer[1]; t < last + .3; t += 1 / 240) { var h = f.hammerAt(t), face = h.h + f.reach * Math.sin(h.a) - f.faceD * Math.cos(h.a), b = f.bendAt(t, face)
-        seen.push({ t: t, hand: h.h, angle: h.a * f.deg, over: face - f.ironTop(b), bend: b * f.deg }) }
+      for (var t = tl.hammer[1]; t < last + .3; t += 1 / 240) { var h = f.hammerAt(t), face = h.h + f.reach * Math.sin(h.a) - f.faceD * Math.cos(h.a), b = f.bendAt(t, face), P = f.spine(b), under = function(q) { return f.tip.z + q.z - f.ironT * Math.cos(q.a) - .56 }
+        seen.push({ t: t, hand: h.h, angle: h.a * f.deg, over: face - f.ironTop(b), bend: b * f.deg, hot: under(P[0]), cold: under(P[P.length - 1]) }) }
       out.push({ strikes: S, swing: tl.swing, bent: f.bent * f.deg, up: f.ironUp * f.deg, seen: seen })
     })
     f.tl = null

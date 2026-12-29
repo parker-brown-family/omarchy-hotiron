@@ -1,7 +1,8 @@
 """How the strike's hammer comes down and what it does to the iron, worked out without a screen.
 
 Parker, 2026-12-29: "the handle comes down and is actually roughly parallel with the top of the anvil for almost the entire
-descent", and the iron "starts straight and then it gets bent down with the main full strike"."""
+descent", and the iron "starts straight and then it gets bent down with the main full strike". Then, on the first try: the tongs are
+"IN THE AIR with the cold piece of the steel", the hot end is resting on the anvil, waiting, and the bend is a third the size."""
 import json, os, subprocess, unittest
 from pathlib import Path
 from test_strike_window import no_3d
@@ -41,14 +42,20 @@ class Swing(unittest.TestCase):
         down = [s["hand"] for s in self.two["seen"] if self.two["strikes"][-1] - self.two["swing"] <= s["t"] < self.two["strikes"][-1]]
         self.assertEqual(down, sorted(down, reverse=True)); self.assertGreater(down[0] - down[-1], .5, "it used to stay where it was")
 
-    def test_the_iron_stands_up_straight_until_the_last_blow_bends_its_end_down(self):
+    def test_the_iron_is_straight_until_the_last_blow_bends_its_hot_end_flat(self):
         tap, blow = self.two["strikes"]
         self.assertEqual(self.at(self.two, tap + .1)["bend"], 0, "a tap leaves it straight")
         self.assertEqual(self.at(self.two, blow - .2)["bend"], 0)
         self.assertAlmostEqual(self.at(self.two, blow + .1)["bend"], self.two["bent"], 3)
-        self.assertGreater(self.two["bent"], self.two["up"] + 10, "past level, so its end points down")
+        self.assertTrue(0 <= self.two["up"] - self.two["bent"] < 5, "its end lies all but flat on the anvil, and never through it")
         bends = [s["bend"] for s in self.five["seen"]]
         self.assertEqual(bends, sorted(bends), "every full blow bends it further, and it never springs back")
+
+    def test_the_hot_end_rests_on_the_anvil_and_the_tongs_hold_the_cold_end_in_the_air(self):
+        for case in (self.two, self.five, self.cold):
+            for s in case["seen"]:
+                self.assertAlmostEqual(s["hot"], 0, 2, "on the anvil's face, before the blow and after it")
+                self.assertGreater(s["cold"], .15)
 
     def test_cold_iron_does_not_bend(self):
         self.assertEqual(max(s["bend"] for s in self.cold["seen"]), 0)
