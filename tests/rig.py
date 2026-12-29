@@ -67,8 +67,10 @@ class Rig:
                         XDG_DATA_HOME=f"{self.dir}/data", QT_QPA_PLATFORM="xcb", __GLX_VENDOR_LIBRARY_NAME="mesa", QTWEBENGINE_REMOTE_DEBUGGING=str(self.port),
                         XDG_CACHE_HOME=f"{self.dir}/cache",
                         # The camera is always the pretend one, and "voxtype" always the stand-in: no test can see or hear anybody.
-                        QTWEBENGINE_CHROMIUM_FLAGS="--remote-allow-origins=* --use-fake-device-for-media-stream " + (self.film(film) if film else "") + flags)
+                        QTWEBENGINE_CHROMIUM_FLAGS="--remote-allow-origins=* --use-fake-device-for-media-stream " + flags)
         self.x, self.env["DISPLAY"] = self.screen(size)
+        if film:
+            self.env["QTWEBENGINE_CHROMIUM_FLAGS"] += " " + self.film(film)
         self.size, self.app = size, None
 
     def film(self, name):
@@ -76,8 +78,16 @@ class Rig:
         out = self.dir / f"{name}.mjpeg"
         subprocess.run(["ffmpeg", "-v", "error", "-i", ROOT / f"tests/hands/{name}.webm", "-c:v", "mjpeg", "-q:v", "3", out], check=True)
         shutil.copytree(hands_here(), self.dir / "cache/hotiron/hands")
-        card = "--use-angle=vulkan --enable-features=Vulkan " if list(Path("/dev/dri").glob("renderD*")) and not os.environ.get("NO_CARD") else ""
+        card = "--use-angle=vulkan --enable-features=Vulkan " if not os.environ.get("NO_CARD") and self.vulkan() else ""
         return card + f"--ignore-gpu-blocklist --disable-gpu-compositing --use-file-for-fake-video-capture={out} "
+
+    def vulkan(self):
+        """Whether Vulkan starts on this display, asked in a program of its own: where it doesn't, the page engine told to
+        use it falls over, and every fall is a crash notice on somebody's desktop (issue 2)."""
+        ask = ("import ctypes as c; v = c.CDLL('libvulkan.so.1'); n, i = c.c_uint32(), c.c_void_p(); info = (c.c_uint64 * 8)(1)\n"
+               "raise SystemExit(v.vkEnumerateInstanceExtensionProperties(None, c.byref(n), None) or v.vkCreateInstance(info, None, c.byref(i))"
+               " or v.vkEnumeratePhysicalDevices(i, c.byref(n), None) or not n.value)")
+        return any(Path("/dev/dri").glob("renderD*")) and subprocess.run([sys.executable, "-c", ask], env=self.env, capture_output=True, timeout=20).returncode == 0
 
     @staticmethod
     def screen(size):
