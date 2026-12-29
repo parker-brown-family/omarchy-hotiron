@@ -185,7 +185,7 @@ Until you keep a place, it opens on the upright monitor when you have one. To op
 screen = "here"
 ```
 
-Sending strikes the window: it lies down, an anvil drops on it, the hammer strikes the iron, the glass shatters into the piece of your wallpaper behind it and welds back as the next page, in your theme's colours. It needs `qt6-quick3d` (`omarchy pkg add qt6-quick3d`, 21 MB); without it, a card says what happened. Any key or click skips it. Its settings, with their defaults:
+Sending strikes the window: it lies down, an anvil drops on it, the hammer whips down and bends the hot iron, the glass shatters into the piece of your wallpaper behind it and welds back as the next page, in your theme's colours. It needs `qt6-quick3d` (`omarchy pkg add qt6-quick3d`, 21 MB); without it, a card says what happened. Any key or click skips it. Its settings, with their defaults:
 
 ```toml
 [strike]
@@ -195,7 +195,7 @@ style = "glitch" # "glitch": torn signal; "glow": the quiet glowing word
 look = "steel"   # "steel": a forged anvil; "plastic": a moulded toy under hard lamps
 hold = 2.25      # 0.5 to 3 s the word stays, at pace 1
 clunks = 4       # 1 to 4: the anvil landing and bouncing
-strikes = 2      # 1 to 5 blows: the first is a tap to find the place, the last one smashes. 1: the smash alone
+strikes = 2      # 1 to 5 blows: the first is a tap to find the place, the last one bends the iron and smashes. 1: the smash alone
 swing = 1.0      # 0.06 to 2 s: the hammer coming down
 gap = 2.0        # 0.2 to 3.5 s between blows: the rebound, the lift and the swing. Never less than swing + 0.2
 gone = 0.5       # 0.15 to 1.5 s broken before the pieces come home
