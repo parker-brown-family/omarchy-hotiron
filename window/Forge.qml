@@ -277,7 +277,8 @@ Item {
       h.push([ts, !tl.good ? .035 : last ? .12 : .05 + .02 * i / Math.max(1, tl.strikes.length - 2), last ? 6.5 : 10, 46 + 10 * i]) })
     h.push([tl.untilt[1] - .04, .014, 18, 70])
     h.forEach(function(q) { if (t < q[0]) return; var a = q[1] * s, e = Math.exp(-(t - q[0]) * q[2]) * a, ph = (t - q[0]) * q[3]
-      x += e * Math.sin(ph + q[0] * 7); y += e * 1.2 * Math.sin(ph * 1.37 + q[0] * 3); r += e * .22 * Math.sin(ph * .8 + 1); z -= a * 1.4 * Math.exp(-(t - q[0]) * 22) })
+      x += e * Math.sin(ph + q[0] * 7); y += e * 1.2 * Math.sin(ph * 1.37 + q[0] * 3); r += e * .22 * Math.sin(ph * .8 + 1) })
+    var hit = t - tl.smash - .05; if (tl.good && hit > 0) z = -.16 * Math.min(1, s) * eOutC(seg(hit, 0, .06)) * Math.exp(-hit * 5)   // one slight punch in, as it breaks
     return { x: x, y: y, z: z, r: r }
   }
   function anvilH(t) {
@@ -291,7 +292,7 @@ Item {
   // swing is lifted out of that rebound. A smith never throws the hammer up off a blow, so after the last one it stays low too.
   readonly property real aStrike: -0.9
   readonly property real aReady: aStrike - .36
-  readonly property real aRaised: -2.3
+  readonly property real aRaised: -1.95
   readonly property real rebound: .3
   function hammerA(t) {
     var S = tl.strikes, sw = tl.swing, n = S.length, p = pk(), i = n - 1
@@ -307,16 +308,12 @@ Item {
     if (next !== undefined) return a + (aRaised - aStrike + rebound) * eInOutS(seg(t, ts + up * .8, next - sw))
     return a + rebound * .35 * eInOutS(seg(t, ts + up, ts + up + .3 * p))   // it settles, still low
   }
-  // How far the camera has stood back, 0 to 1: a lifted hammer would leave the picture, so it makes room for each swing,
-  // and comes in with the last one as it falls.
-  function roomAt(t) {
-    var S = tl.strikes, n = S.length, wait = clamp((tiltMax - .5) * .7, 0, .4) * eInOutS(seg(t, tl.hammer[0], tl.hammer[1]))   // leaning far back, even a low hammer needs some
-    if (!n || !tl.good) return wait * (1 - eInOutS(seg(t, tl.untilt[0], tl.untilt[1])))
-    var from = n > 1 ? S[0] + .1 * pk() : S[0] - tl.swing - tl.rise, to = S[n > 1 ? 1 : 0] - tl.swing
-    return (wait + (1 - wait) * eInOutS(seg(t, from, to))) * (1 - .6 * Math.pow(seg(t, tl.smash - tl.swing, tl.smash), 2)) * (1 - eInOutS(seg(t, tl.smash + .25 * pk(), tl.smash + 1.1 * pk())))
-  }
-  // Where it stands then: back 1.45, and as high as puts the top of the swing, 2 up from the glass, a little under the top of the picture.
-  readonly property real roomY: Math.max(0, 2 * Math.sin(tiltMax) - .22 * (camD + 1.45 - 2 * Math.cos(tiltMax)))
+  // The camera moves once each way: back a little as the window lies down, so a lifted hammer stays in the picture, and in
+  // again as it stands up. Between the two it holds still: following the hammer made people seasick.
+  function roomAt(t) { return clamp(tiltMax * 4) * eInOutS(seg(t, tl.tilt[0], tl.lands[0])) * (1 - eInOutS(seg(t, tl.untilt[0], tl.untilt[1]))) }
+  readonly property real roomZ: .9
+  // Higher the further the window leans, so the top of the swing and the foot of the anvil are both in the picture.
+  readonly property real roomY: Math.min(.8, Math.max(0, .92 * tiltMax - .17))
   function shardPose(s, t) {
     var pos = [0, 0, 0], rot = [0, 0, 0], tau
     if (s.chip !== undefined && t >= s.chip) { tau = t - s.chip
@@ -354,7 +351,7 @@ Item {
     dim = 1 - .18 * (tiltMax > 0 ? tilt / tiltMax : 0)
     tiltNode.eulerRotation.x = -tilt * deg
     var sh = shakeAt(t), lean = tiltMax > 0 ? clamp(tilt / tiltMax, -.2, 1.2) * (tiltMax / (56 * Math.PI / 180)) : 0
-    var far = roomAt(t); camera.position = Qt.vector3d(sh.x, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + 1.45 * far); camera.eulerRotation.z = sh.r * deg
+    var far = roomAt(t); camera.position = Qt.vector3d(sh.x, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + roomZ * far); camera.eulerRotation.z = sh.r * deg
     // the cracks
     crackMat.uBreak = !good ? 1 - seg(t, tl.lift, tl.lift + .35) : t < tl.smash ? 1 : 1 - seg(t, tl.smash, tl.smash + .05)
     crackMat.uWeld = good && t >= tl.back[0] ? 1 - seg(t, tl.end - .2, tl.end) : 0
