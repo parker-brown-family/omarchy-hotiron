@@ -39,7 +39,7 @@ Rectangle {
   function build(info) {
     return [
       { page: "sending", kind: "strike", name: "Strike", kept: "window.ini", keys: "",
-        says: "After a send an agent took, how long the strike plays before the next page that needs you opens. A send nobody took always waits for you." },
+        says: "After a send an agent took, how long the strike plays before the next page that needs you opens. The big anvil keeps its own times, further down. Off: neither plays, and the next page opens at once. A send nobody took always waits for you." },
       { page: "sending", kind: "word", as: "new_agent", name: "When its agent can't take them", kept: "config.toml", keys: "",
         says: "Ask first: a card says which agent or conversation your notes would go to instead, and waits for your yes. Straight away: that one is opened with them at once, and the card says so after." },
       { page: "sending", kind: "flag", as: "on", name: "The strike plays", kept: "config.toml", keys: "",

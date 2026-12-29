@@ -10,9 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import agent, doors, hands, home, links, pages, serve, wake
-from .store import PILES, Store, repository, short_title
-
-LOOK_LATE = 86400  # seconds notes kept after a wake nobody read are still looked for in that agent's conversation
+from .store import LOOK_LATE, PILES, Store, repository, short_title, when
 
 
 def woke(via):
@@ -37,6 +35,7 @@ LOST = re.compile(rb"context lost via|context is marked as lost|context already 
                   rb"|Failed to initialize Skia for SharedContextState|SharedImageStub: unable to create context")
 SOFT = "The graphics card wouldn't draw the page, so it is drawn without the card until Hotiron opens again. Your notes are as you left them"
 BARE = "The graphics card had no memory left, so Hotiron is drawn without it until it opens again, and moves less smoothly. Your notes are as you left them"
+BLANK = "The page in front draws nothing, with or without the graphics card. Your notes are saved in it. Close Hotiron and open it again; if the page stays blank, restart the computer"
 FULL = "The graphics card is nearly full, so pages are drawn without it until Hotiron opens again"
 CRASHED = "Hotiron's window crashed, so it was opened again. Your notes are as you left them"
 CRASHES = tuple(-s for s in (signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS, signal.SIGILL, signal.SIGFPE, signal.SIGTRAP))
@@ -138,11 +137,6 @@ def set_word(key, to):
     tmp = f.with_name(f".{f.name}.{os.getpid()}")
     tmp.write_text(new)
     os.replace(tmp, f)
-
-
-def when():
-    """The time on a page's label: UTC to the minute, as a note's own time is."""
-    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
 
 
 def notes_said(n):
@@ -255,6 +249,8 @@ class Desk:
         self.serial, self.changed = 0, {}    # page id -> rewritten since it was drawn
         self.gone = {}                       # page id -> keys of notes kept aside because their passage was rebuilt away
         self.child, self.seen, self.late = None, (), None
+        self.sought = set()                  # pages with no agent whose maker has been looked for already
+        self.blank = False                   # the window says the page in front draws nothing
         self.handing = set()                 # answers being handed over right now
         self.opening = set()                 # pages an agent is being opened for right now (0: a fresh one)
         self.asked = {}                      # a send waiting for a yes to going elsewhere -> what its card said
@@ -334,7 +330,14 @@ class Desk:
 
     def model(self):
         with self.lock:
-            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.asks_delight(self.store.listing(k, most=m)) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))},
+            piles = {k: self.store.listing(k, most=m) for k, m in (("new", 300), ("sent", 300), ("later", 300), ("done", 60))}
+            # A page that is open, or on its way up, is on its pile however long ago it was put there: the bar over it needs its row.
+            there = {r["id"] for rows in piles.values() for r in rows}
+            for id in dict.fromkeys([*self.docs, *(self.wanted or ())[1:2]]):
+                row = None if id in there else self.store.card(id)
+                if row:
+                    piles[row["status"]].append(row)
+            return {"v": self.v, "theme": theme(), "counts": self.store.counts(), "piles": {k: self.asks_delight(rows) for k, rows in piles.items()},
                     "wanted": self.wanted, "late": self.late, "changed": [i for i, c in self.changed.items() if c], "now": time.time(), "fetched": self.fetched,
                     "strike": strike_settings(config()), "ground": ground(), "leave": self.leave}
 
@@ -357,6 +360,9 @@ class Desk:
                 raise ValueError(f"{path} is gone from the disk")
             self.store.update(id, opened=time.time())
             self.showing = id
+            if not (page["session"] or page["seat"] or page["pid"] or id in self.sought):
+                self.sought.add(id)
+                threading.Thread(target=self.whose, args=(page,), daemon=True).start()
             token = hmac.new(self.key, str(path).encode(), hashlib.sha256).hexdigest()[:32]
             url, nonce = self.sites.open(token, id, path), secrets.token_urlsafe(16)
             try:
@@ -382,6 +388,23 @@ class Desk:
             forward = "\nup(() => {" + (ROOT / "web/forward.js").read_text() + "\n});" if kind in ("brief", "kit") else ""
             return {"id": id, "kind": kind, "url": url, "boot": boot, "nonce": nonce, "photograph": not shot.exists() or shot.stat().st_mtime < path.stat().st_mtime,
                     "guest": "(function(){const ART=" + serve.script(own) + ";\n" + (ROOT / "web/guest.js").read_text() + forward + "\n})();"}
+
+    def whose(self, page):
+        """A page that came in by a click or a link has no agent, so its notes could go to nobody who knows it. The
+        agent that made it, or showed it, is found in its own conversation; the button then says where a press would go."""
+        try:
+            path = page["path"]
+            found = wake.maker(path, min(os.stat(path).st_mtime, page["added"]) - 60)
+            if not found:
+                return
+            window = doors.holding(found["session"])
+            with self.lock:
+                now = self.store.get(page["id"])
+                if now and not (now["session"] or now["seat"] or now["pid"]):  # nobody handed it over meanwhile
+                    self.store.update(page["id"], **found, window=window)
+            self.bump()
+        except Exception as e:  # the page can be read all the same
+            print(f"hotiron: {e}", file=sys.stderr)
 
     def draw(self, id):
         """The page itself, as bytes to show and any extra headers."""
@@ -530,10 +553,7 @@ class Desk:
             if not page:
                 return "the page is gone from the list"
             try:
-                self.store.label(page, text)
-                self.store.look(id)  # our own write, taken in: the page itself is the same
-                if number:
-                    self.store.db.execute("update sends set dest=json_set(coalesce(nullif(dest,''),'{}'),'$.label',?) where id=?", (text, number))
+                self.store.relabel(page, text, number)
             except (OSError, ValueError) as e:
                 return f"the label couldn't be written into the file ({e})"
         self.bump()
@@ -640,23 +660,17 @@ class Desk:
         if not w:
             return False
         page, number, watch = json.loads(r["dest"] or "{}"), r["id"], w.get("watch", True)
-        if w.get("copy"):
-            has = wake.copied(w["told"], r["made"], w["transcript"])
-            if has:  # the copy has the page from here on: later notes, and "Go to the agent", are for it
+        has = wake.has(w, r["made"])
+        if r["state"] == "held":
+            if has:
                 with self.lock:
-                    self.store.update(r["page"], session=Path(has).stem[-36:], pane="", seat="", pid=0, pid_started="")
-        else:
-            has = watch and wake.took(w["told"], r["made"], w.get("transcript") or "", int(w.get("start") or 0))
-        if has:
-            if r["state"] == "queued":
-                self.stands(number, doors.answer("delivered"), "")
-                return True
+                    self.store.caught_up(r, has)
+                self.bump()
+        elif has:
             with self.lock:
-                ours = self.store.read_late(number) and self.about(self.store.get(r["page"]), number)
-            if ours:
-                self.relabel(r["page"], f"sent to {page.get('agent') or 'the agent'}, woken, read late, {when()}", number)
-            self.bump()
-        elif r["state"] == "queued" and time.time() - r["made"] > (LOOK_LATE if w.get("asked") else WOKE_WAIT):
+                self.store.follow_copy(r["page"], w, has)
+            self.stands(number, doors.answer("delivered"), "")
+        elif time.time() - r["made"] > (LOOK_LATE if w.get("asked") else WOKE_WAIT):
             with self.lock:
                 if not self.store.keep(number, unsure=True):  # what it carried may have reached the agent too
                     return True
@@ -947,6 +961,9 @@ class Desk:
             with self.lock:
                 self.docs.pop(id, None)
             return {}
+        elif do == "blank":  # the page's script runs, and nothing it draws comes out, though it was woken and opened again
+            self.blank = True
+            return {}
         elif do == "slow":
             self.slow(a)
             return {}
@@ -1163,8 +1180,7 @@ class Desk:
         while self.child.poll() is None or (not told and self.back()):
             try:
                 self.tick()
-                if self.lost() and not self.soft:  # read even once off the card, so the log is still kept small
-                    self.without_the_card()
+                self.drawn()
             except Exception as e:  # the list must keep answering whatever one file does
                 print(f"hotiron: {e}", file=sys.stderr)
             time.sleep(0.4)
@@ -1246,6 +1262,23 @@ class Desk:
             except subprocess.TimeoutExpired:
                 self.child.kill(); self.child.wait()
         self.again(SOFT)
+
+    def drawn(self):
+        """A page that isn't being drawn, by the engine's own log or the window's word, gets the way of drawing not yet tried."""
+        lost, blank, self.blank = self.lost(), self.blank, False
+        if (lost or blank) and not self.soft:  # read even once off the card, so the log is still kept small
+            self.without_the_card()
+        elif blank:
+            self.stays_blank()
+
+    def stays_blank(self):
+        """Off the card already, and the page still draws nothing: there is no other way to draw it, so the person is told,
+        outside the window too, since what the window says may not be seen either."""
+        print(f"hotiron: {BLANK}", file=sys.stderr)
+        self.late = {"id": time.time(), "said": BLANK}
+        self.bump()
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run(["notify-send", "-a", "Hotiron", "Hotiron can't draw this page", BLANK], capture_output=True, timeout=5)
 
     def again(self, said, soft=True):
         """Open the window once more, on the page it was on, with the page engine off the card unless told, and say why."""

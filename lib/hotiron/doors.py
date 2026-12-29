@@ -132,6 +132,19 @@ def agent_state(page):
     return {k: v for k, v in agent.items() if k in WORDS and isinstance(v, WORDS[k]) and not isinstance(v, bool) and (k == "state" or v != "")}
 
 
+def holding(session):
+    """The Terminal Delight window this conversation is open or asleep in, by its session key, or ""."""
+    home = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nowhere") / "terminal-delight"
+    for sock in home.glob("ctl-*.sock"):
+        try:
+            said = line(sock, "whoami", 2).split()
+        except OSError:
+            continue
+        if len(said) >= 3 and said[0] == "ok" and (agent_state({"window": said[1], "session": session}) or {}).get("state") not in (None, "off", "gone"):
+            return said[1]
+    return ""
+
+
 # ---- the others ----
 def herdr(seat, *words):
     return run(["herdr", *words], env={"HERDR_SOCKET_PATH": seat["socket"]} if seat["socket"] else {})

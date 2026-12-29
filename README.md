@@ -100,6 +100,7 @@ Hotiron tries these in order, and says which one it was:
 | tmux | The notes are put in its prompt, and you press Enter there. tmux can't tell whether the agent is asking you a question |
 | Its terminal has closed | A Claude Code or Codex conversation that made the page opens again in a new Terminal Delight tab, in the folder it worked in, with your notes as its first message |
 | It is open, and its pane can't take them | A new agent starts from a copy of its conversation in a new Terminal Delight tab, with your notes as its first message. The one that made the page is left as it is |
+| You opened the page yourself, so no agent handed it over | Hotiron looks for the Claude Code or Codex conversation that wrote it or showed it to you, if the page is less than three days old, and the notes go there |
 | No conversation to open | A new agent opens in Terminal Delight, told the page and your notes |
 | Terminal Delight isn't running | The notes go on your clipboard, and are kept for its next `hotiron news` |
 
@@ -161,7 +162,7 @@ Another program can also fill the card's memory, and a page drawn with it then f
 
 | Setting | What it does | Kept in |
 |---|---|---|
-| Strike | How long the strike plays after a send the agent took: off, quick, 2, 3 or 5 seconds (5 to begin with) | `~/.local/state/hotiron/window.ini` |
+| Strike | How long the strike plays after a send the agent took: off (no anvil either), quick, 2, 3 or 5 seconds (5 to begin with) | `~/.local/state/hotiron/window.ini` |
 | Frame | The frame round the page, bigger or smaller (**Alt +** **–** **0**) | `window.ini` |
 | Page | The page itself, bigger or smaller (**Ctrl +** **–** **0**) | `window.ini` |
 | Place | Where the window opens, and **Keep it here** (**Ctrl+Shift+H**) | `~/.local/state/hotiron/place.json` |
@@ -212,6 +213,12 @@ A value out of its range is ignored and the default stands. Every one of these i
 
 ```bash
 hotiron setup --undo
+```
+
+And, if you had your agents' turns checked:
+
+```bash
+hotiron setup --check --undo
 ```
 
 ```bash

@@ -85,7 +85,7 @@ class Doors(unittest.TestCase):
         self.assertEqual(len(opened), 2)
 
     def desk(self):
-        with mock.patch.dict(os.environ, XDG_STATE_HOME=str(self.dir)): d = Desk()
+        home = mock.patch.dict(os.environ, XDG_STATE_HOME=str(self.dir)); home.start(); self.addCleanup(home.stop); d = Desk()
         self.addCleanup(d.http.server_close); self.addCleanup(d.store.db.close); d.copy = lambda text: None
         f = self.dir / "p.html"; f.write_text("<title>P</title>")
         return d, f, d.store.add(f, who={"agent": "Claude", "session": "a", "window": "1", "pane": "2"})["id"]
