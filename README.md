@@ -143,7 +143,7 @@ hotiron time
 
 A page can show the files beside it, as in a browser, and nothing from the web: no picture, script, font or request of its own leaves your machine, so nothing in it can carry your notes anywhere before you send them. A link you press to a website or a mail address opens nothing by itself: a card shows the whole address, exactly as it would be opened, since a page can write your notes into one. It opens on your yes. **Ctrl+B**, which opens the page itself in your browser, asks too: there the page can reach the web, and your notes are in its file. Without the page engine Hotiron opens no page, and says what to install. A page can't read your files, use your camera, microphone or location, see your hand, start a program or an agent, or send your notes. Each page has an address of its own on your machine, and only the window can open it.
 
-Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with the last eight versions of each page it wrote notes into.
+Hotiron itself sends nothing anywhere. Turning hands on for the first time downloads the recogniser. The list is in `~/.local/state/hotiron`, with each page as it was before Hotiron first wrote notes into it, and its last eight versions.
 
 ## When the graphics card is busy or full
 

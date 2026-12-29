@@ -120,6 +120,13 @@ class Sending(Home):
         d.store.notes_of = lambda page: ({"a": [{"text": "warmer, please", "ts": 1}]}, {}, [])
         return d, id
 
+    def test_a_brief_goes_where_the_button_said_as_any_page_does(self):
+        self.claude(); d, id = self.desk(sends="ask"); notes = d.store.notes_of(None)
+        d.docs[id] = {"kind": "brief"}
+        with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "the agent is no longer open", "gone")):
+            got = d.send(id, {"notes": notes[0], "concurs": {}}, shown="reopen")
+        self.assertEqual((got["state"], got["how"]), ("waiting", "reopen"), "the button promised its conversation, so nothing is asked again")
+
     def run_of(self):
         asked = [l.split() for l in self.log.read_text().splitlines() if " request-tab " in f" {l} "]
         self.assertEqual(len(asked), 1, "one press opens one tab")

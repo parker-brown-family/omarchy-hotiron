@@ -1,10 +1,10 @@
-import json, os, re, sys, tempfile, unittest
+import json, os, re, sys, tempfile, time, unittest
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import still  # nothing here reaches the desktop
-from hotiron import pages
+from hotiron import pages, serve
 
 
 class NotesFormat(unittest.TestCase):
@@ -51,6 +51,27 @@ class Plain(unittest.TestCase):
         self.assertTrue(after.startswith(before[:head]) and after.endswith(before[head:]))
         self.assertEqual(pages.authored(before), pages.authored(after))
         self.assertEqual(pages.kind_of(self.page, after), "plain")
+
+    def test_the_page_as_its_agent_left_it_is_kept_for_good(self):
+        first = self.page.read_bytes()
+        for n in range(12):
+            self.save([{"op": "add", "nid": "h-hi", "text": f"note {n}", "title": "Hi", "ts": f"2026-12-17 10:{n:02}"}])
+        kept = [f.read_bytes() for f in sorted(next((pages.state_home() / "backups").iterdir()).iterdir())]
+        self.assertEqual((len(kept), kept[0]), (9, first)); self.assertIn(b"note 10", kept[-1])
+
+    def test_no_page_can_hold_the_list_up(self):
+        for bit in ("<title", "<title ", "<title>", "<script", "<script ", "<script>", "<!--", "<", "<link ", '<title "', "<title '\"></title>", "<script>function tag()", " ", '<h1 a="'):
+            with self.subTest(bit):
+                raw = (bit * (200_000 // len(bit))).encode(); begun = time.time()
+                pages.scan(raw.decode()); pages.find_notes_js(raw.decode()); pages.title_and_words(self.page, raw); pages.kind_of(self.page, raw); serve.FILE_URL.sub(b"", raw)
+                pages.set_attr(f"<script {raw.decode()}>", "data-rev", "1")
+                self.assertLess(time.time() - begun, 3)
+
+    def test_a_tag_ends_where_a_browser_ends_it(self):
+        find = lambda s: [(i["tag"], s[i["start"]:i["end"]]) for i in pages.scan(s)[0]]
+        self.assertEqual(find('<script data-a="x > y" id=n>{}</script>'), [('<script data-a="x > y" id=n>', "{}")])
+        self.assertEqual(find("""<script id=it's>{}</script><script id="b">1</script>"""), [("<script id=it's>", "{}"), ('<script id="b">', "1")], "an apostrophe inside a bare value quotes nothing")
+        self.assertEqual(find("<title-bar>x</title-bar><script id=n>{}</script>"), [("<script id=n>", "{}")], "a page's own element isn't a title")
 
     def test_a_note_someone_else_wrote_meanwhile_is_kept(self):
         one = {"text": "mine", "title": "Hi", "ts": "2026-12-17 10:00"}

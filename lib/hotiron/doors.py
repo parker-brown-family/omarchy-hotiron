@@ -173,12 +173,14 @@ def in_front(page, tty):
 
 def into_tmux(at, text, page):
     """tmux can't say what its pane is showing, and Enter on a permission question would answer it. So the words go in and the person presses Enter."""
-    code, out, _ = tmux(at, "display-message", "-p", "-t", at["pane"], "#{pane_tty} #{pane_in_mode}")
+    code, out, _ = tmux(at, "display-message", "-p", "-t", at["pane"], "#{pane_tty} #{pane_in_mode} #{bracket_paste_flag}")
     pane = out.split()
-    if code != 0 or len(pane) != 2:
+    if code != 0 or len(pane) < 2:
         return "refused", "its tmux pane is closed"
     if not in_front(page, pane[0]):
         return "refused", "something other than the agent is in its tmux pane"
+    if pane[2:] != ["1"]:  # it takes a paste as typing, so the first line's end would be Enter; an older tmux can't say
+        return "refused", "its tmux pane would take each line of a paste as Enter"
     if pane[1] != "0":
         tmux(at, "send-keys", "-t", at["pane"], "-X", "cancel")
     if tmux(at, "load-buffer", "-b", "hotiron", "-", text=text)[0] != 0 or tmux(at, "paste-buffer", "-p", "-d", "-b", "hotiron", "-t", at["pane"])[0] != 0:

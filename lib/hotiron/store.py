@@ -96,6 +96,11 @@ def whoami(env=os.environ):
             "pane": env.get("TD_PANE_ID") or "", "window": env.get("TD_SESSION") or "", "seat": json.dumps(doors.seat(env)) if doors.seat(env) else ""}
 
 
+def one_line(words):
+    """A page's own words in what its agent reads: on one line and without hidden characters, so they can't pass for a line of the person's."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(words)).split())
+
+
 def note_key(nid, n):
     return hashlib.sha256(f"{nid}\n{n.get('ts') or ''}\n{n['text']}".encode()).hexdigest()[:16]
 
@@ -267,10 +272,12 @@ class Store:
             return False
         title, words = pages.title_and_words(path, raw)
         mark = pages.authored(raw)
-        self.update(id, title=title, kind=pages.kind_of(path, raw), stamp=stamp, authored=mark)
-        self.db.execute("delete from words where rowid=?", (id,))
-        self.db.execute("insert into words(rowid,title,ask,project,body,path) values(?,?,?,?,?,?)",
-                        (id, title, page["ask"], page["project"], words, str(path)))
+        kind = pages.kind_of(path, raw)
+        with self.together():  # the stamp says the words were taken in, so neither is written without the other
+            self.update(id, title=title, kind=kind, stamp=stamp, authored=mark)
+            self.db.execute("delete from words where rowid=?", (id,))
+            self.db.execute("insert into words(rowid,title,ask,project,body,path) values(?,?,?,?,?,?)",
+                            (id, title, page["ask"], page["project"], words, str(path)))
         try:
             self.recount(id)
         except ValueError:
@@ -328,8 +335,9 @@ class Store:
 
     def forget(self, id):
         """Off the list. The file stays where it is."""
-        for sql in ("delete from pages where id=?", "delete from words where rowid=?", "delete from sends where page=?", "delete from listeners where page=?", "delete from attention where page=?"):
-            self.db.execute(sql, (id,))
+        with self.together():
+            for sql in ("delete from pages where id=?", "delete from words where rowid=?", "delete from sends where page=?", "delete from listeners where page=?", "delete from attention where page=?"):
+                self.db.execute(sql, (id,))
 
     def listing(self, tab="new", query="", most=300):
         cols = f"p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,{PILE} as status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent,{HELD} as held"
@@ -372,8 +380,8 @@ class Store:
             keys += [note_key(nid, n) for n in fresh] + ([stamp_key] if agreed else [])
             title = next((n["title"] for n in fresh if n.get("title")), (titles.get(nid) or {}).get("title") or "")
             line = (titles.get(nid) or {}).get("line")
-            lines.append(f"[{'L' + str(line) if line else nid}] {title}".rstrip() + ("  ✓ concur" if agreed else ""))
-            lines += ["  · " + n["text"].replace("\n", "\n    ") for n in fresh]
+            lines.append(f"[{'L' + str(line) if line else one_line(nid)}] {one_line(title)}".rstrip() + ("  ✓ concur" if agreed else ""))
+            lines += ["  · " + "\n    ".join(n["text"].splitlines()) for n in fresh]  # every kind of line end, so a note's own lines stay under it
             lines.append("")
         if not keys:
             return None

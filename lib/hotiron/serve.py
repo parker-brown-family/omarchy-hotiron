@@ -27,7 +27,7 @@ MEDIA = re.compile(r"(image|audio|video|model)/|application/(ogg|wasm)$")
 WANTS = {"image": re.compile("image/"), "audio": MEDIA, "video": MEDIA, "track": re.compile("text/vtt"), "style": re.compile("text/css"), "font": re.compile("font/|application/(x-)?font"),
          "script": re.compile("text/javascript"), "worker": re.compile("text/javascript"), "empty": MEDIA,
          "iframe": re.compile("text/(html|plain)|application/(pdf|xhtml)|image/"), "frame": re.compile("text/html"), "object": re.compile("image/|application/pdf"), "embed": re.compile("image/|application/pdf")}
-FILE_URL = re.compile(rb"""((?:\s(?:src|poster|srcset|data)\s*=\s*["']?|url\(\s*["']?|<link\b[^>]*?\shref\s*=\s*["']?))file://(?:localhost)?/""", re.I)
+FILE_URL = re.compile(rb"""((?:\s(?:src|poster|srcset|data)\s*=\s*["']?|url\(\s*["']?|<link\b[^<>]*?\shref\s*=\s*["']?))file://(?:localhost)?/""", re.I)
 CHUNK = 1 << 18
 RUNS = ("text/html", "application/xhtml+xml", "image/svg+xml", "text/javascript")  # what can run a script; a PDF given the walls is blocked whole
 PAGE_HOST = re.compile(r"(?:[pq]|f[0-9a-f]{16})\.([0-9a-f]{32})\.localhost:(\d+)")

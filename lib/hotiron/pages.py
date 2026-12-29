@@ -32,8 +32,23 @@ class Refused(ValueError):
 # ---- finding the islands -----------------------------------------------------
 # Markers are found in a latin-1 view, where a string offset is a byte offset.
 
-MARK = re.compile(r"""<!--|</body\s*>|<(script|style|textarea|title|xmp|iframe|noembed|noframes)\b(?:(?:[^>"']|"[^"]*"|'[^']*')*|[^>]*)>""", re.I)
+# A page is not trusted, so everything here reads it once through: no page can be written that holds the list up.
+
+MARK = re.compile(r"<!--|</body\s*>|<(script|style|textarea|title|xmp|iframe|noembed|noframes)(?=[\s/>])", re.I)
+VALUE = re.compile(r""">|=\s*(["']?)""")
+BARE = re.compile(r"[^\s>]*")
 MIRROR = "<!--\nREADER NOTES —".encode().decode("latin-1")
+
+
+def tag_end(s, at):
+    """Where the tag being read at `at` ends, as a browser finds it: a > inside a quoted value isn't the end. -1 when it never does."""
+    while m := VALUE.search(s, at):
+        if m[0] == ">":
+            return m.end()
+        at = s.find(m[1], m.end()) + 1 if m[1] else BARE.match(s, m.end()).end()
+        if not at:
+            break
+    return -1
 
 
 @functools.lru_cache(maxsize=2)
@@ -50,12 +65,15 @@ def scan(s):
         elif not m[1]:
             body = m.start()
         else:
+            at = tag_end(s, at)
+            if at < 0:
+                break
             end = re.compile("</" + m[1] + r"(?=[\s/>])", re.I).search(s, at)
             close = s.find(">", end.start()) + 1 if end else 0
             if not close:
                 break
             if m[1].lower() == "script":
-                scripts.append({"tag": m[0], "at": m.start(), "start": m.end(), "end": end.start(), "close": close})
+                scripts.append({"tag": s[m.start():at], "at": m.start(), "start": at, "end": end.start(), "close": close})
             at = close
     return scripts, mirror, body
 
@@ -67,12 +85,14 @@ def find_island(s, name):
 def find_notes_js(s):
     """Where the page's own notes script starts, or None when it has none."""
     low = s.lower()
-    at = s.find("function tag()")
+    at = s.find("function tag()", max(0, low.find("<script")))
     while at >= 0:
         start, end = low.rfind("<script", 0, at), low.find("</script", at)
-        if start >= 0 and end >= 0 and "reader notes" in s[start:end]:
+        if start < 0 or end < 0:
+            return None
+        if "reader notes" in s[start:end]:
             return start
-        at = s.find("function tag()", at + 1)
+        at = s.find("function tag()", end)
     return None
 
 
@@ -85,7 +105,7 @@ def set_attr(tag, name, value):
     found = re.compile(r"""(\s%s\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'>]+)""" % name, re.I)
     if found.search(tag):
         return found.sub(lambda m: f'{m[1]}"{value}"', tag, count=1)
-    return re.sub(r"\s*>$", lambda _m: f' {name}="{value}">', tag)
+    return f'{tag.removesuffix(">").rstrip()} {name}="{value}">'
 
 
 def says_utf8(raw):
@@ -263,13 +283,13 @@ def state_home():
 
 
 def keep_copy(path, raw, most=8):
-    """The file as it was, before each write. The last eight are kept."""
+    """The file as it was, before each write. The first is kept for good, being the page as its agent left it, and the last eight."""
     d = state_home() / "backups" / hashlib.sha256(os.fsencode(path)).hexdigest()[:24]
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(d / f"{time.time_ns()}{path.suffix}", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(raw)
-    for old in sorted(d.iterdir())[:-most]:
+    for old in sorted(d.iterdir())[1:-most]:
         old.unlink()
 
 
@@ -351,7 +371,7 @@ def labelled(raw, text):
         raise Refused("NoIsland", "the page has no block for notes")
     tag = isl["tag"]
     if text is None:
-        tag = re.sub(r"""\s+%s\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)""" % LABEL, "", tag, count=1, flags=re.I)
+        tag = re.sub(r"""(?<!\s)\s+%s\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)""" % LABEL, "", tag, count=1, flags=re.I)
     else:
         tag = set_attr(tag, LABEL, escape(text).encode("ascii", "xmlcharrefreplace").decode())
     new = raw[:isl["at"]] + tag.encode("latin-1") + raw[isl["start"]:]
@@ -453,13 +473,41 @@ def authored(raw):
     return h.hexdigest()
 
 
+def without(text):
+    """The page without its scripts, styles, drawings and comments. One that never ends is left in, and is looked for once."""
+    out, at, endless = [], 0, set()
+    look = 0
+    while m := UNREAD.search(text, look):
+        kind = (m[1] or "--").lower()
+        end = None if kind in endless else (UNREAD_END[kind].search(text, m.end()))
+        if not end:
+            endless.add(kind)
+            look = m.end()
+            continue
+        out += [text[at:m.start()], " "]
+        at = look = end.end()
+    return "".join(out) + text[at:]
+
+
+UNREAD = re.compile(r"<(script|style|svg)\b|<!--", re.I)
+UNREAD_END = {"--": re.compile("-->"), **{k: re.compile(rf"</{k}\s*>", re.I) for k in ("script", "style", "svg")}}
+TAG = re.compile(r"<[^<>]+>")
+
+
+def between(text, name):
+    """What the first <name> holds, or None."""
+    start = re.compile(rf"<{name}\b[^<>]*>", re.I).search(text)
+    end = start and re.compile(f"</{name}>", re.I).search(text, start.end())
+    return text[start.end():end.start()] if end else None
+
+
 def title_and_words(path, raw):
     text = raw.decode("utf-8", "replace")
     if path.suffix.lower() in MARKDOWN:
         m = re.search(r"^#\s+(.+?)\s*#*$", text, re.M)
         return (re.sub(r"[*_`]", "", m[1]) if m else path.stem), " ".join(text.split())[:200000]
-    m = re.search(r"<title[^>]*>(.*?)</title>", text, re.S | re.I) or re.search(r"<h1[^>]*>(.*?)</h1>", text, re.S | re.I)
-    title = " ".join(unescape(re.sub(r"<[^>]+>", " ", m[1])).split()) if m else ""
-    body = re.sub(r"<(script|style|svg)\b.*?</\1\s*>|<!--.*?-->", " ", text, flags=re.S | re.I)
-    words = " ".join(unescape(re.sub(r"<[^>]+>", " ", body)).split())
+    title = between(text, "title")
+    title = between(text, "h1") if title is None else title
+    title = " ".join(unescape(TAG.sub(" ", title or "")).split())
+    words = " ".join(unescape(TAG.sub(" ", without(text))).split())
     return (title or path.stem)[:300], words[:200000]

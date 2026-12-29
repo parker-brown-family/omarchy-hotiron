@@ -20,14 +20,14 @@ Item {
         + (n.how === "reopen" ? "Its own conversation (" + n.session + ") can be opened again with them, in " + n.folder
           : n.how === "copy" ? "A new agent can be started with them from a copy of its conversation (" + n.session + "), in " + n.folder
           : "No conversation of its own was found. A new agent can be started, told this page and your notes, in " + n.folder)
-        + ". Nothing has been started. Your notes are kept, and on your clipboard"
+        + ". Nothing has been started. Your notes are kept" + (n.clip ? ", and on your clipboard" : "")
       : n.how && n.asks ? n.why
       : n.how === "copy" ? "A new agent was started from the same conversation (" + n.session + "), with your " + win.notes(n.n) + ". The one that made the page couldn't be typed into" + (n.because ? ": " + n.because : "")
       : n.how === "new" ? "A new agent was started, told this page and your " + win.notes(n.n)
       : n.how === "reopen" ? "Its conversation (" + n.session + ") was closed, so it was opened again with your " + win.notes(n.n)
       : n.state === "waiting" ? win.notes(n.n) + " queued for " + n.who + ". They go in as soon as it stops for breath"
-      : n.state === "unknown" ? "Hotiron keeps asking. Your notes are on the clipboard too"
-      : "Your notes are on the clipboard, ready to paste. " + (n.why ? n.why.charAt(0).toUpperCase() + n.why.slice(1) : n.who.charAt(0).toUpperCase() + n.who.slice(1) + " isn't listening")
+      : n.state === "unknown" ? "Hotiron keeps asking. Your notes are " + (n.clip ? "on the clipboard too" : "kept")
+      : (n.clip ? "Your notes are on the clipboard, ready to paste. " : "Your notes are kept. ") + (n.why ? n.why.charAt(0).toUpperCase() + n.why.slice(1) : n.who.charAt(0).toUpperCase() + n.who.slice(1) + " isn't listening")
   }
   readonly property string line: news ? said(news) : ""
   visible: !!news
