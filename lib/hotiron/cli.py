@@ -15,7 +15,7 @@ For you
   hotiron time [PAGE]      where your reading time went, on one page or across all of them
   hotiron gather FOLDER   put the pages already in a folder under Done, so search finds them
   hotiron setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
-import argparse, json, os, shlex, shutil, sqlite3, stat, subprocess, sys, time
+import argparse, json, os, shlex, shutil, sqlite3, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
 from . import pages
@@ -38,6 +38,18 @@ def fail(text):
 def local(arg):
     from .links import local_path
     return (local_path(arg) if arg.startswith("file:") else None) or Path(arg)
+
+
+def kept(s, path):
+    """Refuse a page in a temporary folder: a reboot or a clean-up empties it, and the person's notes are in the page."""
+    page = Path(path).expanduser().resolve()
+    for folder in {Path(d).resolve() for d in ("/tmp", "/var/tmp", tempfile.gettempdir())}:
+        # A stack that is in there itself, as a test's is, goes when its pages do.
+        if folder in page.parents and folder not in s.home.resolve().parents:
+            raise ValueError(f"{page} is in {folder}, which is emptied without warning, and the person's notes are saved in the page. "
+                             "Move it, with every file it shows, to a folder that is kept, such as the project's docs. "
+                             f"Then add it from there, with --follows {shlex.quote(str(page))} if it was already on the stack.")
+    return path
 
 
 def known(s, arg):
@@ -252,7 +264,7 @@ def main(argv):
             who = {**whoami(), **program()}
             if a.agent:
                 who["agent"] = a.agent
-            page = s.add(local(a.page), ask=a.ask, who=who, follows=a.follows, known=True)
+            page = s.add(kept(s, local(a.page)), ask=a.ask, who=who, follows=a.follows, known=True)
             s.tell_bar()
             if a.wait:
                 return wait(s, page)

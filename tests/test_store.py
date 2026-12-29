@@ -303,6 +303,32 @@ class Leaving(unittest.TestCase):
         out.assert_not_called(); self.assertEqual([c.args[0][0] for c in ran.call_args_list if c.args[0][0] != "git"], ["notify-send"]); self.assertIn("omarchy pkg add qt6-webengine", said.getvalue())
 
 
+class Kept(unittest.TestCase):
+    """The person's notes are saved in the page, so a page in a folder that gets emptied loses them."""
+
+    def test_a_page_in_a_temporary_folder_is_refused_and_told_where_to_go(self):
+        from types import SimpleNamespace
+        from hotiron import cli
+        stack = SimpleNamespace(home=Path("/home/someone/.local/state/hotiron"))
+        for page in ("/tmp/plan.html", "/tmp/claude-1000/s/1/scratchpad/plan.html", "/var/tmp/x/plan.md"):
+            with self.subTest(page), self.assertRaisesRegex(ValueError, "emptied without warning.*--follows " + page):
+                cli.kept(stack, Path(page))
+        for page in ("/home/someone/shop/docs/plan.html", "/home/someone/tmp/plan.html"):
+            self.assertEqual(cli.kept(stack, Path(page)), Path(page))
+
+    def test_a_link_from_a_kept_folder_into_a_temporary_one_is_refused(self):
+        from types import SimpleNamespace
+        from hotiron import cli
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cli.tempfile, "gettempdir", return_value=d + "/t"):
+            (Path(d) / "t").mkdir(); (Path(d) / "t/plan.html").write_text("x"); (Path(d) / "plan.html").symlink_to(Path(d) / "t/plan.html")
+            with self.assertRaises(ValueError): cli.kept(SimpleNamespace(home=Path("/home/someone/state")), Path(d) / "plan.html")
+
+    def test_a_stack_that_is_temporary_itself_takes_temporary_pages(self):
+        from types import SimpleNamespace
+        from hotiron import cli
+        self.assertEqual(cli.kept(SimpleNamespace(home=Path("/tmp/rig/state")), Path("/tmp/rig/plan.html")), Path("/tmp/rig/plan.html"))
+
+
 class Waiting(unittest.TestCase):
     def test_an_agent_waiting_hears_when_the_page_is_marked_done_without_a_note(self):
         import subprocess, threading
