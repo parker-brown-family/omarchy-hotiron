@@ -7,7 +7,7 @@ import QtQuick3D.Particles3D
 
 // The strike: what sending looks like. The window lies down as a pane of glass, an anvil drops on it, the iron is struck,
 // the glass shatters into the wallpaper and welds back as the next page. Worked out in docs/plans/strike, where
-// strike.html draws the same beats from the same numbers; every frame here is a function of t and the settings.
+// strike.html draws the first version of the same beats; every frame here is a function of t and the settings.
 // Loaded only where Qt Quick 3D is installed: without it the window keeps its card (Main.qml).
 Item {
   id: root
@@ -48,7 +48,8 @@ Item {
     draw(0)                                 // the first frame drawn is the window, never the props where they were left
     forceActiveFocus()
   }
-  // The answer decides the blows: three for a delivery, one dull one when the notes did not go, none while they wait.
+  // The answer decides the blows: a tap and the swing that breaks it for a delivery, one dull tap when the notes did not go,
+  // none while they wait.
   // null: the window could not tell, so the window just stands back up.
   function answer(n) {
     if (!running) return
@@ -100,14 +101,16 @@ Item {
   function timeline(kind, hold) {
     var c = cfg, p = pk(), good = kind === "good"
     var lands = [0.40, 0.56, 0.67, 0.75].slice(0, c.clunks || 4), last = lands[lands.length - 1]
-    var iron = [last - .03, last + .25], hammer = [iron[1] - .10, iron[1] + .06]
-    var n = good ? (c.strikes || 3) : kind === "dud" ? 1 : 0, gap = Math.max(c.gap || .36, (c.swing || .16) + .2)
-    var first = hammer[1] + .04 + hold + (c.swing || .16), strikes = []
+    var iron = [last - .03, last + .25], hammer = [iron[1] - .22, iron[1] + .2]
+    // With more than one blow the first is a tap: the hammer is let fall on the iron to find the place. The rest are swings,
+    // each lifted out of the rebound of the one before. A lone blow for a delivery is a swing, lifted from where the hammer waits.
+    var n = good ? (c.strikes || 2) : kind === "dud" ? 1 : 0, sw = c.swing || 1, gap = Math.max(c.gap || 2, sw + .2), drop = .3, rise = .5
+    var first = hammer[1] + .04 + hold + (good && n === 1 ? rise + sw : drop), strikes = []
     if (kind === "waiting") first = 1e6
     for (var i = 0; i < n; i++) strikes.push(first + i * gap)
     var smash = n ? strikes[n - 1] : hammer[1] + .04 + hold, r = (c.rebuild || 1.35) / 1.35, back0 = smash + (c.gone || .47)
-    var x = { tilt: [.03, .28], fall: .06, lands: lands, iron: iron, hammer: hammer, strikes: strikes, smash: smash, swing: c.swing || .16,
-      s1: n ? strikes[0] : 1e6, s2: n >= 2 ? strikes[n - 2] : n ? smash : 1e6, word: glitchy ? [smash + .04, smash + .04 + (c.hold || 2.25)] : [smash + .18, smash + .18 + Math.max(.3, (c.gone || .47) + .08)],
+    var x = { tilt: [.03, .28], fall: .06, lands: lands, iron: iron, hammer: hammer, strikes: strikes, smash: smash, swing: sw, drop: drop, rise: rise,
+      s1: n ? strikes[0] : 1e6, s2: n >= 2 ? strikes[n - 2] : n ? smash : 1e6, word: glitchy ? [smash + .3, smash + .3 + (c.hold || 2.25)] : [smash + .18, smash + .18 + Math.max(.3, (c.gone || .47) + .08)],
       back: [back0, back0 + .36 * r, .26 * r], weld: [back0 + .57 * r, back0 + .97 * r], untilt: [back0 + .73 * r, back0 + 1.15 * r], end: back0 + 1.35 * r,
       lift: 1e6, away: smash + .1 }
     if (good) x.end = Math.max(x.end, x.word[1] + .04)  // the word stays until it has been read, over the weld
@@ -125,6 +128,7 @@ Item {
   function eOutC(u) { return 1 - Math.pow(1 - u, 3) }
   function eInC(u) { return u * u * u }
   function eInOutC(u) { return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2 }
+  function eInOutS(u) { return u * u * (3 - 2 * u) }
   function eOutBack(u, s) { s = s === undefined ? 1.70158 : s; return 1 + (s + 1) * Math.pow(u - 1, 3) + s * Math.pow(u - 1, 2) }
   function imp(t, t0, k) { return t >= t0 ? Math.exp(-(t - t0) * k) : 0 }
   function hh(i, k) { var x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x) }
@@ -253,7 +257,7 @@ Item {
     var k = cfg.sparks === undefined ? 1 : cfg.sparks, b = [], top = Qt.vector3d(0.12, 0, 0.6)
     tl.lands.forEach(function(tl, i) { b.push({ t: tl, n: [26, 12, 8, 6][i] * k, at: Qt.vector3d(0, 0, 0.02), kind: "dust" }) })
     tl.strikes.forEach(function(ts, i) { var last = i === tl.strikes.length - 1
-      b.push({ t: ts, n: (!tl.good ? 30 : last ? 560 : 320 + 60 * i) * k, at: top, kind: !tl.good ? "dud" : last ? "smash" : "blow" }) })
+      b.push({ t: ts, n: (!tl.good ? 30 : last ? 560 : i ? 320 + 60 * i : 140) * k, at: top, kind: !tl.good ? "dud" : last ? "smash" : "blow" }) })
     bursts = b; fired = 0
     if (again) while (fired < b.length && b[fired].t <= t) fired++
     else sparkSystem.reset()
@@ -283,17 +287,36 @@ Item {
     for (var i = 0; i < L.length - 1; i++) if (t < L[i + 1]) { var s = (t - L[i]) / (L[i + 1] - L[i]); return 4 * [.07, .03, .012][i] * s * (1 - s) }
     return 0
   }
+  // The hammer turns about the hand. It waits low over the iron, falls, and rebounds a little way off the steel; the next
+  // swing is lifted out of that rebound. A smith never throws the hammer up off a blow, so after the last one it stays low too.
   readonly property real aStrike: -0.9
-  readonly property real aRaised: -2.85
+  readonly property real aReady: aStrike - .36
+  readonly property real aRaised: -2.3
+  readonly property real rebound: .3
   function hammerA(t) {
-    var S = tl.strikes, sw = tl.swing, last = S.length - 1
-    for (var i = 0; i <= last; i++) { var ts = S[i], fin = i === last && tl.good
-      if (t >= ts - sw && t < ts) return aRaised + (aStrike - aRaised) * eInC(seg(t, ts - sw, ts))
-      if (t >= ts && t < ts + .07) return aStrike - .32 * eOutC(seg(t, ts, ts + .07))
-      if (!fin && t >= ts + .07 && t < ts + .2) return (aStrike - .32) + (aRaised - aStrike + .32) * eInOutC(seg(t, ts + .07, ts + .2))
-      if (fin && t >= ts + .07) return aStrike - .32 - 1.2 * eInC(seg(t, ts + .07, ts + .35)) }
-    return aRaised
+    var S = tl.strikes, sw = tl.swing, n = S.length, p = pk(), i = n - 1
+    if (!n) return aReady
+    while (i >= 0 && t < S[i]) i--
+    var next = S[i + 1], tap = i < 0 && (n > 1 || !tl.good)
+    if (tap) return aReady + (aStrike - aReady) * Math.pow(seg(t, next - tl.drop, next), 2)
+    // coming down, it gathers speed evenly, so the eye can follow it all the way in
+    if (next !== undefined && t >= next - sw) return aRaised + (aStrike - aRaised) * Math.pow(seg(t, next - sw, next), 2)
+    if (i < 0) return aReady + (aRaised - aReady) * eInOutS(seg(t, next - sw - tl.rise, next - sw))
+    var ts = S[i] + .03 * p, up = Math.min(.2 * p, next === undefined ? 1e6 : (next - sw - ts) * .5), u = seg(t, ts, ts + up)
+    var a = aStrike - rebound * (1 - (1 - u) * (1 - u))
+    if (next !== undefined) return a + (aRaised - aStrike + rebound) * eInOutS(seg(t, ts + up * .8, next - sw))
+    return a + rebound * .35 * eInOutS(seg(t, ts + up, ts + up + .3 * p))   // it settles, still low
   }
+  // How far the camera has stood back, 0 to 1: a lifted hammer would leave the picture, so it makes room for each swing,
+  // and comes in with the last one as it falls.
+  function roomAt(t) {
+    var S = tl.strikes, n = S.length, wait = clamp((tiltMax - .5) * .7, 0, .4) * eInOutS(seg(t, tl.hammer[0], tl.hammer[1]))   // leaning far back, even a low hammer needs some
+    if (!n || !tl.good) return wait * (1 - eInOutS(seg(t, tl.untilt[0], tl.untilt[1])))
+    var from = n > 1 ? S[0] + .1 * pk() : S[0] - tl.swing - tl.rise, to = S[n > 1 ? 1 : 0] - tl.swing
+    return (wait + (1 - wait) * eInOutS(seg(t, from, to))) * (1 - .6 * Math.pow(seg(t, tl.smash - tl.swing, tl.smash), 2)) * (1 - eInOutS(seg(t, tl.smash + .25 * pk(), tl.smash + 1.1 * pk())))
+  }
+  // Where it stands then: back 1.45, and as high as puts the top of the swing, 2 up from the glass, a little under the top of the picture.
+  readonly property real roomY: Math.max(0, 2 * Math.sin(tiltMax) - .22 * (camD + 1.45 - 2 * Math.cos(tiltMax)))
   function shardPose(s, t) {
     var pos = [0, 0, 0], rot = [0, 0, 0], tau
     if (s.chip !== undefined && t >= s.chip) { tau = t - s.chip
@@ -331,7 +354,7 @@ Item {
     dim = 1 - .18 * (tiltMax > 0 ? tilt / tiltMax : 0)
     tiltNode.eulerRotation.x = -tilt * deg
     var sh = shakeAt(t), lean = tiltMax > 0 ? clamp(tilt / tiltMax, -.2, 1.2) * (tiltMax / (56 * Math.PI / 180)) : 0
-    camera.position = Qt.vector3d(sh.x, sh.y - .12 * lean, camD + sh.z - .5 * lean); camera.eulerRotation.z = sh.r * deg
+    var far = roomAt(t); camera.position = Qt.vector3d(sh.x, sh.y - .12 * lean + roomY * far, camD + sh.z - .5 * lean + 1.45 * far); camera.eulerRotation.z = sh.r * deg
     // the cracks
     crackMat.uBreak = !good ? 1 - seg(t, tl.lift, tl.lift + .35) : t < tl.smash ? 1 : 1 - seg(t, tl.smash, tl.smash + .05)
     crackMat.uWeld = good && t >= tl.back[0] ? 1 - seg(t, tl.end - .2, tl.end) : 0
@@ -370,18 +393,20 @@ Item {
     var heat = tl.cold ? 0 : 1 + (good ? 0 : .25 * Math.sin(Math.max(0, t - tl.iron[1]) * 9)); tl.strikes.forEach(function(ts) { if (good) heat += 1.2 * imp(t, ts, 8) })  // waiting, it breathes
     ironLight.brightness = iron.visible ? 2.2 * heat : 0; heatGlow = heat
     // the hammer
-    hammer.visible = t >= tl.hammer[0] && t < Math.min(tl.smash + .4, !good ? tl.lift + .6 : 1e9)
-    var hin = 1 - eOutC(seg(t, tl.hammer[0], tl.hammer[1])), hout = eInC(seg(t, tl.smash + .1, tl.smash + .38))
+    var p = pk(), leave = good ? tl.smash + .7 * p : 1e6
+    hammer.visible = t >= tl.hammer[0] && t < Math.min(leave + .6 * p, !good ? tl.lift + .6 : 1e9)
+    var hin = 1 - eOutC(seg(t, tl.hammer[0], tl.hammer[1])), hout = eInC(seg(t, leave, leave + .6 * p))
     hammer.position = Qt.vector3d(pivot.x + 2.2 * hin + 1.2 * hout, pivot.y - .3 * hin, pivot.z + 1.2 * hin + 1.6 * hout + lift)
     hammer.eulerRotation = Qt.vector3d(0, -hammerA(t) * deg, 0)
     // sparks fired as t passes their moment
     while (fired < bursts.length && bursts[fired].t <= t) { var b = bursts[fired++]; if (t - b.t < .15) fire(b) }
     // flash and words
+    var seen = .05   // the hammer is on the iron for three frames before the flash, or nobody sees it land
     var fa = 0, f = cfg.flash === undefined ? 1 : cfg.flash
     fa += .9 * imp(t, 0, 9) * .5
     tl.lands.forEach(function(tl, i) { fa += [.35, .18, .1, .06][i] * imp(t, tl, 14) })
-    tl.strikes.forEach(function(ts, i) { fa += (!good ? .25 : i === tl.strikes.length - 1 ? 1.1 : .7) * imp(t, ts, i === tl.strikes.length - 1 ? 3.5 : 8) })
-    flashA = clamp(fa * f); whiteA = good && t >= tl.smash ? Math.exp(-(t - tl.smash) * 14) * Math.min(1, f) : 0
+    tl.strikes.forEach(function(ts, i) { var last = i === tl.strikes.length - 1; fa += (!good ? .25 : last ? .8 : .22) * imp(t, ts + seen, last ? 5 : 8) })
+    flashA = clamp(fa * f); whiteA = good ? .3 * imp(t, tl.smash + seen, 14) * Math.min(1, f) : 0
     var w = cfg.words === false || glitchy ? 0 : seg(t, tl.word[0], tl.word[0] + .12) * (1 - seg(t, tl.word[1] - .14, tl.word[1]))
     word.opacity = w; word.scale = 1.18 - .18 * eOutC(seg(t, tl.word[0], tl.word[0] + .35))
     view3d.x = sh.x * 60; view3d.y = -sh.y * 60

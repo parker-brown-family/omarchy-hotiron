@@ -144,8 +144,8 @@ def notes_said(n):
 
 
 # The strike played when notes are sent, as workshopped in docs/plans/strike. Each key: (default, low, high), or for a word
-# (default, every word allowed). The defaults are Parker's own, tuned in the workshop's third round. Pace is speed: 2 is twice as fast.
-STRIKE_RANGES = {"on": (True,), "words": (True,), "clunks": (4, 1, 4), "strikes": (2, 1, 5), "swing": (0.35, 0.06, 0.4), "gap": (0.58, 0.2, 0.9),
+# (default, every word allowed). The defaults were tuned by eye in the workshop's third round, and the hammer's again once it could be seen to swing. Pace is speed: 2 is twice as fast.
+STRIKE_RANGES = {"on": (True,), "words": (True,), "clunks": (4, 1, 4), "strikes": (2, 1, 5), "swing": (1.0, 0.06, 2.0), "gap": (2.0, 0.2, 3.5),
                  "gone": (0.5, 0.15, 1.5), "rebuild": (1.95, 0.5, 2.5), "pace": (1.54, 0.5, 2.0), "tilt": (26, 0, 75), "shake": (2.0, 0, 2),
                  "sparks": (1.55, 0, 2), "flash": (1.8, 0, 2), "style": ("glitch", ("glitch", "glow")), "look": ("steel", ("steel", "plastic")), "hold": (2.25, 0.5, 3.0)}
 STRIKE = {k: r[0] for k, r in STRIKE_RANGES.items()}
