@@ -71,6 +71,26 @@ class Card(unittest.TestCase):
             desk.MOST_LOG = most
 
 
+class Blank(unittest.TestCase):
+    """The window says its page draws nothing, though it was woken and opened again."""
+
+    def desk(self, soft):
+        did = []
+        d = SimpleNamespace(soft=soft, blank=False, late=None, lost=lambda: False, bump=lambda: did.append("told"), without_the_card=lambda: did.append("off the card"))
+        d.stays_blank = lambda: Desk.stays_blank(d)
+        return d, did
+
+    def test_on_the_card_it_is_opened_again_without_it(self):
+        d, did = self.desk(soft=False); Desk.act(d, {"do": "blank"})
+        with mock.patch.object(desk.subprocess, "run") as ran: Desk.drawn(d)
+        self.assertEqual(did, ["off the card"]); ran.assert_not_called()
+
+    def test_off_the_card_already_the_person_is_told_once(self):
+        d, did = self.desk(soft=True); Desk.act(d, {"do": "blank"})
+        with mock.patch.object(desk.subprocess, "run") as ran: Desk.drawn(d); Desk.drawn(d)
+        self.assertEqual(did, ["told"]); self.assertEqual(d.late["said"], desk.BLANK); self.assertEqual(ran.call_args[0][0][0], "notify-send"); self.assertEqual(ran.call_count, 1)
+
+
 class Back(unittest.TestCase):
     """A window that ended by itself comes back, and one that can't stay up is let go."""
 

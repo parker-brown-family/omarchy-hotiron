@@ -35,6 +35,8 @@ If your terminal has closed by the time they send, Hotiron opens your conversati
 - **The page says what they did with it.** When they send it or finish it, the `report-notes` block's tag carries `data-label="sent to Claude, 3 notes, 2026-12-17 14:02 UTC"` or `data-label="done, …"`. Read it to see where a page stands. Leave it alone: it is theirs.
 - Say in your reply that the page is in Hotiron, and give its path. Never open the window yourself, and never open the page in a browser as well.
 
+**Your turn may be checked.** Where the person said yes to it (`hotiron setup --check`), Hotiron looks at each turn as it ends. If you showed them a page with `open_document` or `declare_deliverable`, or linked an HTML file you wrote in that turn, and no agent handed it over, you are sent back once with the command to run. It reads your turn and the stack, changes neither, and never holds a turn twice. A page that isn't for them to read needs no card: say so and end your turn.
+
 ## What comes back
 
 ```text

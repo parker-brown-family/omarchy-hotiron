@@ -104,6 +104,7 @@ Window {
       var wanted = r.wanted && (!model.wanted || r.wanted[0] !== model.wanted[0]) ? r.wanted[1] : 0, first = model.v === 0
       if (r.late && (!model.late || r.late.id !== model.late.id)) tell(r.late.said, false)
       model = r
+      if (stray && stray === now && page) { pile = pileOf(now); project = ""; stray = 0 }
       var come = function() { finding = helping = false; show(wanted, true) }
       if (wanted && (r.wanted[2] || !reader)) come()
       else if (wanted) reader.guest("writing()", function(busy) { busy ? tell("Your note is as you left it. Newer pages are waiting on the cards", true) : come() })
@@ -172,7 +173,7 @@ Window {
     live = [id].concat(keep)
     if (id !== trail[spot]) { trail = trail.slice(0, spot + 1).concat(id).slice(-60); spot = trail.length - 1 }
     sent.out(); if (zoom1.up) zoom1.drop()
-    var k = pileOf(id)
+    var k = pileOf(id); stray = known(id) ? 0 : id
     if (k !== pile) { pile = k; project = "" }
     if (project && !cards.some(function(p) { return p.id === id })) project = ""
     now = id
@@ -182,6 +183,7 @@ Window {
   // The pages you were on, in order. A page that is done or sent is still there to go back to.
   property var trail: []
   property int spot: -1
+  property int stray: 0               // shown before the desk had sent its card: a page done long ago, which no pile listed
   function travel(by) {
     var to = !now && by < 0 ? spot : spot + by  // nothing open: back is the one you just closed
     while (to >= 0 && to < trail.length && !known(trail[to])) to += by
@@ -207,14 +209,15 @@ Window {
   // ---- what you do with one ----
   function send() {
     var r = reader, id = now, into = at === "page", shown = route   // what the button said, at the press
-    if (!r || sending) return
+    if (!r) return
+    if (sending) return tell("Your last notes are still on their way, so nothing was sent again. This window says when an agent has them", true)
     if (hands.hearing) return tell("You are still saying a note. Thumb up ends it, then send", false)
     sending = id; overdue = false
     wasAt = Math.max(0, index)
     var title = page ? page.title : ""
     // The strike starts on the key when there is something to send: notes not yet sent, or one still being written.
     // The answer to the send decides the blows. A send that could not go calls it off, and the window says why.
-    var anvil = function() { if (forge.item && sending === id && !win.striking) forge.item.begin() }
+    var anvil = function() { if (anvils && sending === id && !win.striking) forge.item.begin() }
     if (page && page.unsent > 0) anvil(); else r.guest("writing()", function(busy) { if (busy) anvil() })
     r.finish(function(whole) { if (!whole) { sending = 0; callOff(); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
       act({ do: "send", id: id, state: state, shown: shown.how, session: shown.session }, function(got) {
@@ -228,7 +231,7 @@ Window {
         // Notes the window did not know were there, taken all the same, strike now.
         var play = function() {
           if (got.state === "ask") { callOff(); sent.light(got); keys.forceActiveFocus(); return }
-          if (got.state === "delivered" && forge.item && !win.striking) forge.item.begin()
+          if (got.state === "delivered" && anvils && !win.striking) forge.item.begin()
           if (win.striking) forge.item.answer(got)
           else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
           else { sent.light(got); keys.forceActiveFocus() }
@@ -716,6 +719,7 @@ Window {
   // installed and [strike] on is not false in config.toml; otherwise the card (Sent.qml) says what happened, as it always has.
   Item { id: parts; anchors.fill: parent }
   readonly property bool striking: !!forge.item && forge.item.running
+  readonly property bool anvils: !!forge.item && strike > 0  // the settings' "off" is off for the anvil too
   Loader {
     id: forge
     anchors.fill: parent

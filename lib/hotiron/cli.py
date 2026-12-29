@@ -14,7 +14,8 @@ For you
   hotiron list [WORDS]    the stack, or the pages with these words in them
   hotiron time [PAGE]      where your reading time went, on one page or across all of them
   hotiron gather FOLDER   put the pages already in a folder under Done, so search finds them
-  hotiron setup           check what is needed; --html makes it open your HTML files, --undo gives them back"""
+  hotiron setup           check what is needed; --html makes it open your HTML files, --undo gives them back;
+                          --check has your agents' turns checked for a page they forgot to hand over, --check --undo stops that"""
 import argparse, json, os, shlex, shutil, sqlite3, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
@@ -181,7 +182,11 @@ def handler(mime):
     return subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True, text=True).stdout.strip()
 
 
-def setup(s, html, undo):
+def setup(s, html, undo, check):
+    from . import turn
+    if check and undo:
+        print("\n".join(turn.setup(undo=True)) or "No agent program is set up here.")
+        return 0
     was = s.home / "html-was.json"
     if undo:
         if not was.exists():
@@ -202,6 +207,8 @@ def setup(s, html, undo):
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(here)
     print(f"Command          {link}" + ("" if link.resolve() == here else "  (belongs to something else)"))
+    for line in turn.setup(put=check):
+        print(line)
     if html:
         if not ready:
             return fail("install the page engine first, then run this again")
@@ -242,6 +249,9 @@ def main(argv):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
+    if argv == ["turn"]:  # what an agent program runs as a turn ends; before the stack, which it must not make
+        from . import turn
+        return turn.main()
     if not argv:
         argv = ["show"]
     p = argparse.ArgumentParser(prog="hotiron", add_help=False)
@@ -256,7 +266,7 @@ def main(argv):
     sub.add_parser("time").add_argument("page", nargs="?")
     sub.add_parser("list").add_argument("words", nargs="*")
     g = sub.add_parser("gather"); g.add_argument("folder"); g.add_argument("--days", type=int, default=60)
-    u = sub.add_parser("setup"); u.add_argument("--html", action="store_true"); u.add_argument("--undo", action="store_true"); u.add_argument("--quiet", action="store_true")
+    u = sub.add_parser("setup"); u.add_argument("--html", action="store_true"); u.add_argument("--undo", action="store_true"); u.add_argument("--check", action="store_true"); u.add_argument("--quiet", action="store_true")
     a = p.parse_args(argv)
     try:
         s = Store()
@@ -278,10 +288,11 @@ def main(argv):
             if thrown_away():
                 return fail("what this command prints is thrown away, because its output goes to /dev/null or is closed, so any notes would "
                             "reach no one. They are kept. Run it with its output going somewhere you read")
-            here, me = Path.cwd(), whoami()["session"]
+            here, who = Path.cwd(), whoami()
+            me = who["session"]
             for row in s.untaken():
                 if here == Path(row["folder"]) or here in Path(row["folder"]).parents or me and row["session"] == me:
-                    s.take(row["id"], "news", lambda texts: tell(row, texts))
+                    s.take(row["id"], "news", lambda texts: tell(row, texts), by=who["agent"] or "an agent")
             s.tell_bar()
         elif a.do == "notes":
             m = s.compose(known(s, a.page)["id"], every=True)
@@ -304,7 +315,7 @@ def main(argv):
             entry()
             s.tell_bar()
         elif a.do == "setup":
-            return setup(s, a.html, a.undo)
+            return setup(s, a.html, a.undo, a.check)
         else:
             id = None
             if a.do == "open" and a.page:

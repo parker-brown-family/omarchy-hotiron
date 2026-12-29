@@ -41,6 +41,41 @@ class Window(unittest.TestCase):
         self.r.click(left - 18, top + self.r.top(page.name) + 10)
         self.r.type(text); self.r.key("ctrl+Return")
 
+    def test_a_page_done_long_ago_opens_with_the_bar_over_it(self):
+        # The window is sent the sixty pages done last. One done before those opened with no name, no "done" and no "send".
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page); self.r.cli("done", page)
+        many = [self.r.page(f"n{n}.html", PLAIN.replace("Seeds", f"N{n}")) for n in range(61)]
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from hotiron.store import Store; s = Store(); [s.set_status(s.add(p)['id'], 'done') for p in sys.argv[2:]]"
+        subprocess.run([sys.executable, "-c", code, ROOT / "lib", *many], env=self.r.env, check=True)
+        self.r.start("open", many[-1]); self.up(many[-1]); listed = self.r.top(many[-1].name)
+        self.r.cli("open", page); self.up(page); self.r.until(lambda: self.r.top(page.name) == listed, 5, "the bar over the old page")
+        self.r.key("ctrl+d"); self.r.until(lambda: re.search(r"^new .*\n.*seeds\.html", self.r.cli("list"), re.M), 5, "its own button, putting it back")
+        self.assertEqual(self.r.complaints(), [])
+
+    def window(self):
+        return subprocess.run(["pgrep", "-f", f"[q]ml .*Main.qml.*{self.r.dir}"], capture_output=True, text=True).stdout.split()
+
+    def test_a_window_goes_when_its_desk_is_killed(self):
+        # Killed outright, as the shell's restart does it: a window left behind shows an old list and can't save a note.
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page); self.r.start("open", page); self.up(page)
+        self.assertEqual(len(self.window()), 1); self.r.app.kill(); self.r.app.wait()
+        self.r.until(lambda: not self.window(), 5, "the end of the window")
+
+    def test_a_page_that_never_draws_is_tried_without_the_card_and_then_the_person_is_told(self):
+        # The engine can't be made to draw nothing for good here, so the page's count of its own frames is held at none,
+        # which is what the window goes by.
+        page = self.r.page("seeds.html", PLAIN); self.r.cli("add", page)
+        still = ("import sys, pathlib; sys.path.insert(0, sys.argv[1]); real = pathlib.Path.read_text\n"
+                 "def read(self, *a, **k):\n    t = real(self, *a, **k); return t.replace('beats++', 'beats') if self.name == 'guest.js' else t\n"
+                 "pathlib.Path.read_text = read\nfrom hotiron.cli import main; sys.exit(main(sys.argv[2:]))")
+        self.r.app = subprocess.Popen([sys.executable, "-c", still, ROOT / "lib", "open", page], env=self.r.env, stdout=open(self.r.dir / "out", "w"), stderr=subprocess.STDOUT)
+        self.r.until(self.window, 20, "the window"); was = self.window(); self.up(page)
+        def focus():
+            for w in self.r.xdo("search", "--name", "^Hotiron$").split(): self.r.xdo("windowfocus", w)
+        focus(); self.r.until(lambda: self.window() and self.window() != was, 30, "the window again, off the card"); self.assertNotIn("notify-send", self.r.actions())
+        self.r.until(lambda: focus() or "can't draw this page" in self.r.actions(), 40, "word to the person")
+        self.assertIn("draws nothing even opened again", self.r.log()); self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_the_graphics_card_lost_comes_back_drawn_without_it_with_a_half_typed_note(self):
         # Issue 6. The engine can't be made to lose its context on the rig without filling a real graphics card, which
         # other programs share; so the rig writes what the engine writes then, again and again, into the window's log.
@@ -536,9 +571,9 @@ class Window(unittest.TestCase):
         self.assertNotIn("wl-copy", self.r.actions()); self.assertEqual(self.r.cli("news", **CLAUDE, CLAUDE_CODE_SESSION_ID="conv-1"), "")
         self.assertEqual(self.r.complaints(), [])
 
-    def test_a_card_says_what_its_agent_is_doing_an_old_door_changes_nothing_and_a_closed_one_says_so(self):
+    def test_a_card_says_what_its_agent_is_doing_and_an_old_or_closed_door_changes_nothing(self):
         """A stand-in for Terminal Delight's side of agent-state. Too old to know the line, the card is drawn as it was;
-        with the door switched off, the strip says so. An answer fills the strip along its top edge, and the next answer changes it."""
+        with the door switched off, the strip says nothing. An answer fills the strip along its top edge, and the next answer changes it."""
         d = self.r.dir / "run/terminal-delight"; d.mkdir(mode=0o700); asked = []; says = ["err unknown command"]
         srv = socket.socket(socket.AF_UNIX); srv.bind(str(d / "ctl-77.sock")); srv.listen(8); self.addCleanup(srv.close)
         def serve():
@@ -563,8 +598,7 @@ class Window(unittest.TestCase):
             time.sleep(1.2)
             return card()
         old = answer("err unknown command")
-        off = answer(json.dumps({"state": "refused", "code": "reader_off"}), True)
-        self.assertNotEqual(off, old, "the door switched off is said on the strip, so an empty one is never a mystery")
+        self.assertEqual(answer(json.dumps({"state": "refused", "code": "reader_off"})), old, "every card would say it at once, so the door switched off is said in the card's tooltip")
         now = int(time.time() * 1000)
         working = answer(json.dumps({"state": "read", "agent": {"state": "working", "since_ms": now - 180000, "tool": "Bash", "started_ms": None, "tokens": None}}), True)
         self.assertNotEqual(working, old, "an answer draws the line")
@@ -954,6 +988,8 @@ class Strike(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
+    PAPER = 540, 1100  # white paper while nothing is over the page; the bars above it are the colour of the book itself
+
     def setUp(self):
         self.r = Rig(); self.addCleanup(self.r.stop)
         self.page = self.r.page("seeds.html", PLAIN); self.r.cli("add", self.page); self.r.start("open", self.page); Window.up(self, self.page)
@@ -970,7 +1006,7 @@ class Settings(unittest.TestCase):
 
     def test_the_settings_open_from_the_name_at_the_top_left_and_from_the_cog_on_the_keys_card(self):
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
-        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        spot = lambda: self.r.pixel(*self.PAPER); plain = spot()
         self.r.click(60, 22); self.r.until(lambda: spot() != plain, 4, "the book, from HOTIRON")
         self.r.key("Right", "Left"); self.r.until(lambda: "strike=" in ini(), 6, "a key in the book it opened")  # it opens on the spine; → steps in at the strike
         self.r.key("Escape", "Escape"); self.r.until(lambda: spot() == plain, 4, "the book closed")
@@ -983,13 +1019,13 @@ class Settings(unittest.TestCase):
 
     def test_the_settings_book_sets_how_the_strike_plays_in_config_toml(self):
         conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[strike]\non = false\n[later]\nx = 1\n")
-        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        spot = lambda: self.r.pixel(*self.PAPER); plain = spot()
         self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
-        # Sending: the strike's length, then every [strike] setting in config.toml's order: on, words, style, hold,
-        # clunks, strikes, swing, gap, gone, rebuild, pace, tilt, shake, sparks, flash. It opens on the spine; → steps in.
-        self.r.key("Right", "Down", "Down", "Left"); self.r.until(lambda: "words = false" in conf.read_text(), 6, "no words after the smash")
+        # Sending: the strike's length, where notes go when their agent can't take them, then every [strike] setting: on,
+        # words, style, look, hold, clunks, strikes, swing, gap, gone, rebuild, pace, tilt, shake, sparks, flash. It opens on the spine; → steps in.
+        self.r.key("Right", *["Down"] * 3, "Left"); self.r.until(lambda: "words = false" in conf.read_text(), 6, "no words after the smash")
         self.r.key("Down", "Right"); self.r.until(lambda: 'style = "glow"' in conf.read_text(), 6, "the glowing word")
-        self.r.key("Down", "Left"); self.r.until(lambda: "hold = 2.0" in conf.read_text(), 6, "the word for less time")
+        self.r.key("Down", "Down", "Left"); self.r.until(lambda: "hold = 2.0" in conf.read_text(), 6, "the word for less time")
         self.r.key("Down", "Left"); self.r.until(lambda: "clunks = 3" in conf.read_text(), 6, "one clunk fewer")
         self.r.key(*["Down"] * 6, "Right"); self.r.until(lambda: "pace = 1.64" in conf.read_text(), 6, "a faster strike")
         self.r.key("Return"); self.r.until(lambda: "pace = 1.54" in conf.read_text(), 6, "the pace as tuned")
@@ -1001,7 +1037,7 @@ class Settings(unittest.TestCase):
     def test_the_settings_book_turns_its_pages_finds_a_setting_and_keeps_each_where_it_was_kept(self):
         conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text("# mine\n[later]\nx = 1\n[strike]\non = false\n")  # the rig keeps the 3D strike off
         ini = lambda: (self.r.dir / "state/hotiron/window.ini").read_text() if (self.r.dir / "state/hotiron/window.ini").exists() else ""
-        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        spot = lambda: self.r.pixel(*self.PAPER); plain = spot()
         self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
         if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "settings.png")
         # it opens on the spine at Sending; → steps in at the strike
@@ -1022,7 +1058,7 @@ class Settings(unittest.TestCase):
 
     def test_up_and_down_walk_the_spine_and_right_steps_into_the_page(self):
         conf = self.r.dir / "config/hotiron/config.toml"
-        spot = lambda: self.r.pixel(540, 300); plain = spot()
+        spot = lambda: self.r.pixel(*self.PAPER); plain = spot()
         self.r.key("ctrl+comma"); self.r.until(lambda: spot() != plain, 4, "the book"); time.sleep(.5)
         # Sending, Reading, Window; back up to Reading and down again: the last page holds, it doesn't wrap
         self.r.key("Down", "Down", "Up", "Down", "Down", "Down", "Down", "Up", "Up")

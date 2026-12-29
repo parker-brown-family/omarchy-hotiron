@@ -51,9 +51,8 @@ NO = ("NotAllowedError", "AbortError")  # how the engine words a refusal, alone 
 
 @unittest.skipUnless(hands_here(), "the hand recogniser was never fetched here: press Ctrl+H in Hotiron once")
 class Window(unittest.TestCase):
-    def up(self, film, text=ROWS, name="seeds.html", copy=None, say="Peas before beans", look=None, **how):
+    def up(self, film, text=ROWS, name="seeds.html", copy=None, say="Peas before beans", **how):
         self.r = r = Rig(film=film, **how); self.addCleanup(r.stop)
-        if look is not None: (r.dir / "state/hotiron").mkdir(parents=True); (r.dir / "state/hotiron/window.ini").write_text(f"[General]\nlook={look}\n")
         if say: (r.dir / "words").write_text(say + "\n")
         self.page = r.page(name, text, copy=copy)
         self.agent = r.listen("add", self.page, "--wait", **CLAUDE); self.addCleanup(self.agent.wait); self.addCleanup(self.agent.kill)
@@ -187,17 +186,23 @@ class Window(unittest.TestCase):
         red = subprocess.run(["magick", self.r.shot(self.r.dir / "lamp.png"), "-fill", "black", "+opaque", "#d9636c", "-fill", "white", "-opaque", "#d9636c", "-format", "%[fx:mean*w*h]", "info:-"], capture_output=True, text=True).stdout
         return float(red or 0) > 20
 
-    def test_a_wide_window_in_every_look_still_gets_the_passage_that_was_lit(self):
-        for look in range(4):
-            with self.subTest(look=look):
-                r = self.up("note", size="1700x1000", look=look); self.hands_on(); self.assertTrue(self.lamp())
-                r.until(lambda: "record start" in r.actions(), 45, "dictation"); time.sleep(.6); shot = r.shot(r.dir / "shot.png")
-                r.until(lambda: words(self.page), 45, "the note in the file"); self.assertEqual(words(self.page), ["Peas before beans"]); self.nothing_sent()
-                # The line round the passage stands seven pixels outside the passage the note went to.
-                (where, _), = island(self.page).items(); x, y, w, inner, high = r.js(f"(()=>{{const b=document.getElementById('{where}').getBoundingClientRect();return [b.x,b.y+b.height/3,b.width,innerWidth,innerHeight]}})()", self.page.name)
-                left, top = 1700 - (0, 12, 18, 12)[look] - inner, 1000 - 42 - (0, 2, 18, 2)[look] - high
-                row = subprocess.run(["magick", shot, "-crop", f"24x1+{int(left + x - 20)}+{int(top + y)}", "-depth", "8", "txt:-"], capture_output=True, text=True).stdout
-                self.assertRegex(row, r"(?i)\n1[34],0:[^\n]*#D0A862", "the line is not where the passage is"); r.stop()
+    def corner(self):
+        """Where the page's own top left corner is on the screen: the pointer's place there, less its place in the page."""
+        r, spot = self.r, (1200, 600)
+        r.js("addEventListener('mousemove', e => window.at = [e.clientX, e.clientY], true); 1", self.page.name)
+        for d in (9, 0): r.xdo("mousemove", str(spot[0] + d), str(spot[1] + d)); time.sleep(.2)
+        x, y = r.until(lambda: r.js("window.at", self.page.name), 5, "the pointer over the page")
+        return spot[0] - x, spot[1] - y
+
+    def test_in_a_wide_window_the_line_is_round_the_passage_the_note_went_to(self):
+        r = self.up("note", size="1700x1000"); self.hands_on(); self.assertTrue(self.lamp())
+        r.until(lambda: "record start" in r.actions(), 45, "dictation"); time.sleep(.6); shot = r.shot(r.dir / "shot.png")
+        r.until(lambda: words(self.page), 45, "the note in the file"); self.assertEqual(words(self.page), ["Peas before beans"]); self.nothing_sent()
+        # The line round the passage stands seven pixels outside the passage the note went to, and is two wide.
+        (where, _), = island(self.page).items(); x, y = r.js(f"(()=>{{const b=document.getElementById('{where}').getBoundingClientRect();return [b.x,b.y+b.height/3]}})()", self.page.name)
+        left, top = self.corner()
+        row = subprocess.run(["magick", shot, "-crop", f"24x1+{round(left + x - 20)}+{round(top + y)}", "-depth", "8", "txt:-"], capture_output=True, text=True).stdout
+        self.assertEqual([int(n) for n in re.findall(r"(?mi)^(\d+),0:.*#D0A862", row)], [13, 14], "the line is not where the passage is")
 
     def test_a_page_pinned_mid_sentence_keeps_the_words(self):
         r = self.up("note"); self.hands_on(); r.until(lambda: "record start" in r.actions(), 45, "dictation"); r.key("ctrl+p")

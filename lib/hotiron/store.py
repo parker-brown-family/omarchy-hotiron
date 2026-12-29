@@ -101,8 +101,18 @@ def one_line(words):
     return " ".join("".join(c if c.isprintable() else " " for c in str(words)).split())
 
 
+def when():
+    """The time on a page's label: UTC to the minute, as a note's own time is."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+
+
 def note_key(nid, n):
     return hashlib.sha256(f"{nid}\n{n.get('ts') or ''}\n{n['text']}".encode()).hexdigest()[:16]
+
+
+# What a card shows of its page.
+CARD = f"p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,{PILE} as status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent,{HELD} as held"
+LOOK_LATE = 86400  # seconds notes kept after a wake nobody read are still looked for in that agent's conversation
 
 
 class Store:
@@ -296,8 +306,11 @@ class Store:
         # so the last agent's window or session can't take the person's next notes.
         who = {**WHO, **{k: v for k, v in who.items() if v}} if who is not None else {}
         if page is None:
-            cur = self.db.execute("insert into pages(path,project,folder,added,changed,status,done) values(?,?,?,?,?,?,?)",
+            cur = self.db.execute("insert into pages(path,project,folder,added,changed,status,done) values(?,?,?,?,?,?,?) on conflict(path) do nothing",
                                   (str(path), project_of(path), str(path.parent), now, now, status, now if status == "done" else None))
+            if not cur.rowcount:  # the person opened it in the moment its agent handed it over: it is that one
+                page = self.find(path)
+        if page is None:
             id = cur.lastrowid
         else:
             id = page["id"]
@@ -340,7 +353,7 @@ class Store:
                 self.db.execute(sql, (id,))
 
     def listing(self, tab="new", query="", most=300):
-        cols = f"p.id,p.path,p.title,p.kind,p.ask,p.agent,p.project,{PILE} as status,p.added,p.changed,p.opened,p.sent,p.done,p.notes,p.unsent,{HELD} as held"
+        cols = CARD
         terms = re.findall(r"\w+", query)
         if terms:
             match = " ".join(f'"{t}"*' for t in terms)
@@ -350,6 +363,10 @@ class Store:
             order = {"new": "p.changed", "sent": "p.sent", "later": "p.later", "done": "p.done"}[tab]
             rows = self.db.execute(f"select {cols} from pages p where {PILE}=? order by {order} desc limit ?", (tab, most))
         return [dict(r) for r in rows]
+
+    def card(self, id):
+        """One page as a pile lists it, whichever pile it is on and however far down."""
+        return self.one(f"select {CARD} from pages p where p.id=?", id)
 
     def counts(self):
         got = {r[0]: r[1] for r in self.db.execute(f"select {PILE},count(*) from pages p group by 1")}
@@ -410,10 +427,13 @@ class Store:
         row = self.one("select * from listeners where page=?", id)
         return bool(row and row["started"] and started(row["pid"]) == row["started"])
 
-    def take(self, id, via, hand):
-        """Hand over every answer waiting for this page, once. It counts as delivered only when `hand` has written it out."""
+    def take(self, id, via, hand, by=None):
+        """Hand over every answer waiting for this page, once. It counts as delivered only when `hand` has written it out.
+        `by` is the agent taking them, where that need not be the one that made the page."""
         if not self.one("select 1 from sends where page=? and state in ('waiting','held')", id):
             return 0  # asked every moment by every waiting agent, so it must not write
+        for r in self.unread(time.time() - LOOK_LATE, id):  # the agent woken for these may have read them, with no window open to see it
+            self.caught_up(r)
         with self.together():
             rows = [dict(r) for r in self.db.execute("select id,text,state,via from sends where page=? and state in ('waiting','held') order by id", (id,))]
             if rows:
@@ -421,7 +441,7 @@ class Store:
             for r in rows:
                 self.db.execute("update sends set state='delivered',via=?,at=? where id=?", (via, time.time(), r["id"]))
         if rows:
-            self.taken(id, [r["id"] for r in rows])
+            self.taken(id, [r["id"] for r in rows], by)
         return len(rows)
 
     def about(self, page, sends):
@@ -433,14 +453,17 @@ class Store:
             return row["id"] in sends
         return was.startswith(("queued for ", "kept for ")) and all(r["id"] in sends for r in self.queued() if r["page"] == page["id"])
 
-    def taken(self, id, sends):
+    def taken(self, id, sends, by=None):
         """A page that said these notes were queued for its agent now says they were sent. A label that can't be written
         never undoes a delivery."""
         try:
             page = self.get(id)
             was = self.label_of(page) or ""
-            if was.startswith("queued for ") and self.about(page, sends):
-                self.label(page, "sent to " + was.removeprefix("queued for "))
+            if self.about(page, sends):
+                if was.startswith("queued for "):
+                    self.label(page, "sent to " + was.removeprefix("queued for "))
+                elif was.startswith("kept for "):  # it said nobody had read them, and now somebody has
+                    self.label(page, f"sent to {by or page['agent'] or 'the agent'}, {when()}")
         except (OSError, ValueError):
             pass
 
@@ -483,6 +506,36 @@ class Store:
                 self.db.execute("update sends set state='carried',via=? where state='held' and via=?", (str(send_id), f"unsure:{send_id}"))
         return moved
 
+    def caught_up(self, r, got=None):
+        """A kept send, if the agent opened for it has read it after all: it and what it carried count as delivered, and the
+        page says who read them. True when that is so."""
+        from . import wake  # which reads what this file keeps
+        w, dest = json.loads(r["via"]), json.loads(r["dest"] or "{}")
+        got = got or wake.has(w, r["made"])
+        if not got:
+            return False
+        self.follow_copy(r["page"], w, got)
+        if self.read_late(r["id"]):
+            try:
+                page = self.get(r["page"])
+                if page and self.about(page, [r["id"]]):
+                    self.relabel(page, f"sent to {wake.reader(w, dest.get('agent'))}, read late, {when()}", r["id"])
+            except (OSError, ValueError):
+                pass  # a label that can't be written never undoes a delivery
+        return True
+
+    def follow_copy(self, id, w, got):
+        """A copy that has the notes has the page from here on: later notes, and "Go to the agent", are for it."""
+        if w.get("copy"):
+            self.update(id, session=Path(got).stem[-36:], pane="", seat="", pid=0, pid_started="")
+
+    def relabel(self, page, text, number=None):
+        """Write the label into the page, and on the send it is about."""
+        self.label(page, text)
+        self.look(page["id"])  # our own write, taken in: the page itself is the same
+        if number:
+            self.db.execute("update sends set dest=json_set(coalesce(nullif(dest,''),'{}'),'$.label',?) where id=?", (text, number))
+
     def queued(self):
         return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='queued'")]
 
@@ -494,9 +547,9 @@ class Store:
         """A send is waiting for this conversation to wake with its notes."""
         return bool(self.one("select 1 from sends where state='queued' and via like '{%' and json_extract(via, '$.transcript')=?", transcript))
 
-    def unread(self, since):
+    def unread(self, since, page=None):
         """Sends kept, since then, because a woken or new agent didn't read them in time: still looked for."""
-        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='held' and via like '{%' and at>?", (since,))]
+        return [dict(r) for r in self.db.execute("select id,page,text,via,made,dest,state from sends where state='held' and via like '{%' and at>? and page=coalesce(?,page)", (since, page))]
 
     def kept(self, id):
         return "\n".join(r["text"] for r in self.held(id))

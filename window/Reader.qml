@@ -142,13 +142,20 @@ Item {
       if (root.seen >= 0 && n <= root.seen) root.stuck(true)
       else if (root.seen >= 0) {
         if (root.woke) { root.woke = false; console.warn("hotiron: page " + root.pageId + " is drawing again"); win.tell("This page had stopped drawing, and was woken", true) }
-        root.misses = 0; root.reloaded = false
+        root.misses = 0; root.reloaded = root.given_up = false
       }
       root.seen = n
     })
   }
+  property bool given_up: false    // the desk was told once that nothing here draws
   function stuck(heard) {
     if (++misses === 1) return wake(heard)
+    // Opened again, its script answers, and still not one frame: it isn't slow, there is nothing to draw it with.
+    if (reloaded && heard && misses >= 5 && !given_up) {
+      given_up = true
+      console.warn("hotiron: page " + pageId + " draws nothing even opened again")
+      return win.query({ do: "blank", id: pageId }, function() {})
+    }
     if (misses < 3 || reloaded) return
     console.warn("hotiron: page " + pageId + " still drew nothing after it was woken; loading it again")
     misses = 0; seen = -1; answered = true; woke = false; reloaded = true

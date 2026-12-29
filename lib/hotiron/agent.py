@@ -120,8 +120,9 @@ def copy_of(woken):
 
 
 def note(page, text):
-    """A file of its own for each agent, where only this person can write; those older than a day go."""
-    d = Path(os.environ.get("XDG_RUNTIME_DIR") or pages.state_home()) / "hotiron"
+    """A file of its own for each agent, where only this person can write; those older than a day go. It is in the state
+    folder and not the runtime one, which a reboot empties: a tab the person says yes to afterwards still finds it."""
+    d = pages.state_home() / "told"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     for old in d.glob("agent-*.md"):
         try:

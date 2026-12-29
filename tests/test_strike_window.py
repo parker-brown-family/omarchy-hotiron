@@ -180,6 +180,29 @@ esac
         self.r.until(lambda: self.shown(nxt), 25, "the next page")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_sending_again_while_the_first_is_on_its_way_says_so_and_sends_nothing_twice(self):
+        (page, nxt, agent), before, go_on = self.held()
+        self.assertLess(self.stands(before, 25), 0.05, "the window stands back up")
+        foot = lambda shot: subprocess.run(["magick", shot, "-crop", "900x40+0+760", "-format", "%#", "info:"], capture_output=True, text=True).stdout
+        now = lambda: foot(self.r.shot(self.r.dir / "foot.png"))
+        quiet, since = now(), time.time()
+        while time.time() - since < 13:  # what the window said of the wait goes after 12 seconds, and must not pass for an answer to the key
+            if (is_ := now()) != quiet: quiet, since = is_, time.time()
+            self.assertLess(time.time() - before.stat().st_mtime, 70, "the foot never came to rest"); time.sleep(.3)
+        self.r.key("ctrl+shift+Return"); self.r.until(lambda: now() != quiet, 3, "word that the first is still on its way")
+        go_on(); out, _ = agent.communicate(timeout=20); self.assertEqual(out.count("Peas first"), 1, out)
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_strike_switched_off_in_the_settings_drops_no_anvil(self):
+        home = self.r.dir / "state/hotiron"; home.mkdir(parents=True); (home / "window.ini").write_text("[General]\nstrike=0\n")
+        page, nxt, agent = self.ready(); before = self.r.shot(self.r.dir / "before.png")
+        self.r.key("ctrl+shift+Return"); sent, worst = time.time(), 0
+        while not self.shown(nxt) and time.time() - sent < 10:
+            worst = max(worst, differ(before, self.r.shot(self.r.dir / "after.png")))
+        self.assertTrue(self.shown(nxt), "the next page opens at once"); self.assertLess(time.time() - sent, 4)
+        self.assertLess(worst, 0.12, "nothing came down on the window"); self.assertIn("Peas first", agent.communicate(timeout=5)[0])
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_late_answer_leaves_a_note_being_written_alone(self):
         (page, nxt, agent), before, go_on = self.held()
         self.assertLess(self.stands(before, 25), 0.05, "the window stands back up")

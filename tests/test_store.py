@@ -181,6 +181,17 @@ class Stack(unittest.TestCase):
         self.note(); self.page.write_text(self.page.read_text().replace("forty", "fifty"))
         self.assertTrue(self.s.look(id)); self.assertFalse(self.s.look(id))
 
+    def test_a_page_opened_in_the_moment_its_agent_hands_it_over_is_one_page(self):
+        real, late = Store.find, []
+        def find(s, path):  # the other one gets in between this one's look and its write
+            if not late:
+                late.append(1); Store().add(self.page, who={"agent": "Claude", "session": "a"}, ask="Which price?"); return None
+            return real(s, path)
+        with mock.patch.object(Store, "find", find):
+            page = self.s.add(self.page)
+        self.assertEqual((page["session"], page["ask"]), ("a", "Which price?"), "and it keeps its agent")
+        self.assertEqual(self.s.one("select count(*) n from pages")["n"], 1)
+
     def test_a_page_whose_notes_cannot_be_read_still_comes_in(self):
         p = self.write("odd.html", '<title>Odd</title><script type="application/json" id="report-notes">@@NOTES@@</script></body>')
         self.assertEqual(self.s.add(p, known=True)["title"], "Odd")

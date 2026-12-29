@@ -105,6 +105,44 @@ class Finding(Home):
         self.assertEqual(wake.route(self.page(window="", pane="", seat='{"tmux": {}}'), None)["how"], "send", "tmux still has a door")
 
 
+def call(name, at="2026-12-29T01:00:00Z", **given):
+    """A tool Claude used, as its transcript writes it."""
+    return json.dumps({"type": "assistant", "timestamp": at, "message": {"content": [{"type": "tool_use", "name": name, "input": given}]}}) + "\n"
+
+
+class Making(Home):
+    """A page that came in by a click has no agent: the one that made or showed it is found in its own conversation."""
+    def setUp(self):
+        super().setUp(); self.p = str(self.work / "p.html"); Path(self.p).write_text("<title>P</title>")
+
+    def maker(self, since=None):
+        return wake.maker(self.p, since or time.time() - 60)
+
+    def test_the_agent_that_wrote_it_or_showed_it_is_found(self):
+        f = self.claude()
+        self.assertEqual(self.maker(), {}, "a command that only names it is not making it")
+        for line in (call("Write", file_path=self.p), call("mcp__terminal-delight__open_document", path=self.p), call("mcp__terminal-delight__declare_deliverable", href="file://" + self.p)):
+            f.write_text(line); self.assertEqual(self.maker(), {"agent": "Claude", "session": CLAUDE}, line)
+
+    def test_reading_it_or_making_another_is_not_making_it(self):
+        self.claude().write_text(call("Read", file_path=self.p) + call("Write", file_path=self.p + ".bak") + said(f"look at {self.p}") + "\n")
+        self.assertEqual(self.maker(), {})
+
+    def test_the_last_one_to_make_it_has_it(self):
+        other = "3" * 8 + "-3333-3333-3333-" + "3" * 12
+        self.claude().write_text(call("Write", "2026-12-29T02:00:00Z", file_path=self.p)); self.claude(other).write_text(call("Write", "2026-12-29T01:00:00Z", file_path=self.p))
+        self.assertEqual(self.maker()["session"], CLAUDE)
+
+    def test_a_codex_agent_that_showed_it_is_found(self):
+        self.codex(); f = next((self.dir / "codex").rglob("*.jsonl"))
+        with f.open("a") as w: w.write(json.dumps({"type": "response_item", "timestamp": "2026-12-29T01:00:00Z", "payload": {"type": "custom_tool_call", "name": "exec", "input": f'await tools.open_document({{"path": "{self.p}"}})'}}) + "\n")
+        self.assertEqual(self.maker(), {"agent": "Codex", "session": CODEX})
+
+    def test_weeks_of_conversations_are_never_read_for_one_click(self):
+        self.claude().write_text(call("Write", file_path=self.p))
+        self.assertEqual(self.maker(time.time() - 30 * 86400), {})
+
+
 class Sending(Home):
     def desk(self, answer="opening", sends="straight"):
         conf = self.dir / "config/hotiron/config.toml"; conf.parent.mkdir(parents=True, exist_ok=True); conf.write_text(f'new_agent = "{sends}"\n')
@@ -267,11 +305,72 @@ class Sending(Home):
         self.assertEqual(d.store.kept(id), "", "read late: neither it nor what it carried is sent again")
         self.assertIn("sent to Claude, woken", d.store.label_of(d.store.get(id)))
 
+    def given_up(self):
+        """A woken agent that never read its notes in time: they went back to being kept. Its transcript, the notes file."""
+        f = self.claude(); d, id = self.desk()
+        with self.gone():
+            d.send(id, None)
+        told = self.told(self.run_of()[1])
+        with mock.patch("time.time", return_value=time.time() + 601):
+            d.chase()
+        self.assertIn("kept for Claude", d.store.label_of(d.store.get(id)))
+        return d, id, f, told
+
+    def test_news_never_repeats_notes_the_woken_agent_read_while_no_window_was_open(self):
+        d, id, f, told = self.given_up()
+        with f.open("a") as w: w.write(said(f"Read {told}: their notes") + "\n")
+        self.assertEqual(self.news(id), [], "it has them already, and nobody was there to see it")
+        self.assertEqual(d.store.kept(id), ""); self.assertIn("sent to Claude, woken, read late", d.store.label_of(d.store.get(id)))
+
+    def test_news_gives_notes_the_woken_agent_never_read_and_the_page_says_so(self):
+        d, id, f, told = self.given_up()
+        self.assertEqual(len(self.news(id)), 1); label = d.store.label_of(d.store.get(id))
+        self.assertIn("sent to Claude", label); self.assertNotIn("kept for", label, "somebody has them now")
+
+    def test_notes_another_agent_collected_are_put_down_to_that_one(self):
+        d, id, f, told = self.given_up()
+        page = d.store.get(id); env = {**os.environ, "CODEX_THREAD_ID": CODEX}
+        out = subprocess.run([sys.executable, "-I", str(Path(wake.__file__).resolve().parents[2] / "bin/hotiron"), "news"], cwd=page["folder"], env={k: v for k, v in env.items() if not k.startswith("CLAUDE") or k == "CLAUDE_CONFIG_DIR"}, capture_output=True, text=True, timeout=30)
+        self.assertIn("warmer, please", out.stdout, out.stderr); self.assertIn("sent to Codex", d.store.label_of(d.store.get(id)))
+
+    def test_notes_a_new_agent_read_late_are_not_put_down_to_the_one_that_made_the_page(self):
+        d, id = self.desk(); d.store.update(id, session="", window="", pane=""); d.send(id, None)
+        told = self.told(self.run_of()[1])
+        with mock.patch("time.time", return_value=time.time() + 601):
+            d.chase()
+        f = self.dir / "claude/projects/-new/new.jsonl"; f.parent.mkdir(parents=True); f.write_text(said(f"Read {told}: their notes") + "\n")
+        d.chase(); label = d.store.label_of(d.store.get(id))
+        self.assertIn("sent to a new agent, read late", label); self.assertNotIn("Claude", label); self.assertEqual(d.store.kept(id), "")
+
+    def test_the_notes_file_is_still_there_after_a_reboot(self):
+        self.claude(); d, id = self.desk()
+        with self.gone():
+            d.send(id, None)
+        told = Path(self.told(self.run_of()[1])); shutil.rmtree(self.dir / "run", ignore_errors=True)  # what a reboot empties
+        self.assertTrue(told.is_file()); self.assertEqual((told.parent.stat().st_mode & 0o777, told.stat().st_mode & 0o777), (0o700, 0o600))
+
     def test_a_conversation_open_elsewhere_is_copied_and_never_opened_twice(self):
         self.claude(); d, id = self.desk()
         with mock.patch.object(doors, "deliver", return_value=doors.answer("refused", "", "gone")), mock.patch.object(wake, "running", lambda s: True):
             got = d.send(id, None)
         self.assertEqual((got["state"], got["how"]), ("waiting", "copy")); self.assertIn("--fork-session", self.run_of()[1])
+
+    def test_a_page_opened_by_a_click_gets_the_agent_that_made_it_and_never_loses_one_it_had(self):
+        d, id = self.desk(); d.store.update(id, agent="", session="", window="", pane=""); path = d.store.get(id)["path"]
+        self.claude().write_text(call("Write", file_path=path))
+        with mock.patch.object(doors, "holding", return_value="4"):
+            d.whose(d.store.get(id)); page = d.store.get(id)
+            self.assertEqual((page["agent"], page["session"], page["window"]), ("Claude", CLAUDE, "4"))
+            before = {**page, "session": "", "seat": "", "pid": 0}; d.store.update(id, agent="Codex", session=CODEX, window="9")  # handed over while it was being looked for
+            d.whose(before); self.assertEqual(d.store.get(id)["session"], CODEX)
+
+    def test_an_older_done_page_that_is_open_still_has_its_card(self):
+        d, id = self.desk(); d.store.set_status(id, "done"); d.store.update(id, done=1.0)
+        for n in range(61):
+            f = self.work / f"n{n}.html"; f.write_text(f"<title>{n}</title>"); d.store.set_status(d.store.add(f)["id"], "done")
+        ids = lambda: [r["id"] for r in d.model()["piles"]["done"]]
+        self.assertNotIn(id, ids()); d.want(id); self.assertEqual(ids().count(id), 1, "on its way up")
+        d.wanted = None; d.docs[id] = {}; self.assertEqual(ids().count(id), 1, "and while it is open"); d.docs.clear(); self.assertNotIn(id, ids())
 
     def test_a_new_agent_counts_only_when_its_first_message_names_the_notes(self):
         d, id = self.desk(); d.store.update(id, session="", window="", pane="")
@@ -514,7 +613,7 @@ class Sending(Home):
                 if running: d.store.update(id, pid=os.getpid(), pid_started=started(os.getpid()))
                 got, _ = self.refused(d, id, shown=shown)
                 self.assertEqual((got["state"], got["how"], got["good"], got["session"], got["because"]), ("ask", how, False, CLAUDE[:8], "the agent is no longer open"))
-                self.assertEqual(self.opened(), [], "nothing is opened before the yes"); self.assertFalse(list((self.dir / "run/hotiron").glob("agent-*.md")), "and no notes are written out for one")
+                self.assertEqual(self.opened(), [], "nothing is opened before the yes"); self.assertFalse(list((self.dir / "state/hotiron/told").glob("agent-*.md")), "and no notes are written out for one")
                 self.assertEqual(d.store.queued(), []); self.assertIn("warmer, please", d.store.kept(id)); self.assertIn("warmer, please", self.copied[0])
                 self.assertIsNone(d.store.label_of(d.store.get(id)), "the page isn't said to be sent")
                 d.chase(); self.assertEqual(self.opened(), [], "and none later by itself")

@@ -254,7 +254,7 @@ class Carried(Rigged):
         self.assertIn(b"Peas first", self.a.read_bytes(), "the page's own notes are as they were")
 
     def test_dropped_on_a_projects_name_a_new_agent_opens_in_that_project(self):
-        self.drag((562, 62), shot=self.shots() and self.shots() / "agent-carried-project.png")
+        self.drag((526, 62), shot=self.shots() and self.shots() / "agent-carried-project.png")
         self.r.until(self.tabs, 6, "the request for a tab")
         a = self.tabs()[0]
         self.assertEqual(self.arg(a, "--cwd"), str(self.proj.resolve())); self.assertEqual(self.arg(a, "--pane"), "New work")
