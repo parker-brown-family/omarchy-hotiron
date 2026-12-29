@@ -49,7 +49,7 @@ Rectangle {
       { page: "sending", kind: "style", as: "style", name: "The word", kept: "config.toml", keys: "",
         says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." },
       { page: "sending", kind: "style", as: "look", name: "The anvil", kept: "config.toml", keys: "",
-        says: "Forged steel over your wallpaper, or a shiny plastic toy on a stage with planets, in the opposite of your theme's colour." }]
+        says: "Forged steel, or a shiny plastic toy in the opposite of your theme's colour. Either way the glass breaks into your wallpaper." }]
       .concat(dials.map(function(d) { return { page: "sending", kind: "dial", as: d[0], name: d[1], says: d[2] + " Enter puts it back as tuned.", kept: "config.toml", keys: "" } }))
       .concat([
       { page: "reading", kind: "page", name: "Page size", kept: "window.ini", keys: "Ctrl +  –  0", says: "The page itself, bigger or smaller: every page you open. Enter puts it back as made." },
@@ -128,7 +128,7 @@ Rectangle {
   // How the strike plays: what the window was handed, or as tuned until it has been
   readonly property var picks: ({
     style: [["glitch", "torn signal", "STRUCK tears in like a bad signal, in the theme's colours."], ["glow", "glow", "The quiet word that glows, with the count of notes under it."]],
-    look: [["steel", "steel", "A forged anvil, and the glass breaks into your wallpaper."], ["plastic", "plastic", "A moulded toy under hard lamps, with planets that are plainly models."]] })
+    look: [["steel", "steel", "A forged anvil, in your theme's own colour."], ["plastic", "plastic", "A moulded toy under hard lamps."]] })
   function played(key) { var s = win.model.strike || {}; return s[key] !== undefined ? s[key] : info.tuned[key] !== undefined ? info.tuned[key] : key === "style" ? "glitch" : key === "look" ? "steel" : key === "on" || key === "words" ? true : 0 }
   function strike(key, to) { if (played(key) !== to) win.query({ do: "strike", key: key, to: to }, hear) }
   function newAgent(to) { if (info.new_agent !== to) win.query({ do: "new_agent", to: to }, hear) }

@@ -27,7 +27,7 @@ Item {
   signal tired()                            // no answer yet, and the window is given back without one
   readonly property real patience: 2        // how long the hammer waits for the answer, in the strike's own seconds
   property bool warming: false
-  // "plastic": the same strike as a moulded toy on a dark stage, under hard lamps, with planets that are plainly models.
+  // "plastic": the same strike as a moulded toy, under hard lamps.
   readonly property bool plastic: cfg.look === "plastic"
   visible: running && !skipped || warming
   // The first frame of a scene compiles its shaders, which took half a second on the test screen. So it is drawn once,
@@ -41,7 +41,7 @@ Item {
 
   // The person sent: the window lies down and the anvil and the iron come at once, whatever the answer will be.
   function begin() {
-    cool.stop(); warming = false
+    cool.stop(); warming = false; look()
     tl = timeline("waiting", 0); build()
     frozen.scheduleUpdate()
     news = null; gone = false; skipped = false; waiting = true; running = true; t = 0; started = Date.now()
@@ -455,11 +455,29 @@ Item {
   ShaderEffectSource { id: frozen; sourceItem: root.stage; live: false; width: 1; height: 1 }
   ShaderEffectSource { id: alive; sourceItem: root.stage; live: root.running && !!root.tl && root.t >= Math.min(root.tl.back[0], root.tl.end) - 0.25; width: 1; height: 1 }  // only once the pieces come home
 
+  // ---- the desktop under the window: what shows once the glass is broken ----
+  // The wallpaper as Omarchy hangs it (cropped to cover the whole screen), moved so that the piece in this window is the piece
+  // the window stands on. spot is where that is, asked for at each send, since the window may have moved since the last one.
+  // Where nobody can say (not Hyprland), the window is taken for the screen. No picture: the theme's own colour.
+  // It lies under the 3D view, not in it: in there the glow brightens it, and it would shake with the glass.
+  property var spot: null
+  function look() { win.query({ do: "under" }, function(r) { root.spot = r.under || null }) }
+  Rectangle {
+    id: desktop
+    width: root.width; height: root.height; clip: true; color: win.bg; visible: root.running
+    Image {
+      x: root.spot ? -root.spot.x : 0; y: root.spot ? -root.spot.y : 0
+      width: root.spot ? root.spot.width : parent.width; height: root.spot ? root.spot.height : parent.height
+      source: win.model.ground ? "file://" + win.model.ground.split("/").map(encodeURIComponent).join("/") : ""
+      fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true
+    }
+  }
+
   View3D {
     id: view3d
     width: root.warming ? 256 : parent.width; height: root.warming ? 160 : parent.height
     environment: ExtendedSceneEnvironment {
-      backgroundMode: SceneEnvironment.Color; clearColor: root.plastic ? "#05040c" : win.bg
+      backgroundMode: SceneEnvironment.Transparent                    // the desktop is behind it, out of reach of its lamps and its glow
       lightProbe: root.plastic ? lamps : null; probeExposure: 1.6
       tonemapMode: SceneEnvironment.TonemapModeNone
       antialiasingMode: SceneEnvironment.MSAA; antialiasingQuality: SceneEnvironment.High
@@ -475,25 +493,6 @@ Item {
     PerspectiveCamera { id: camera; fieldOfView: 34; clipNear: 0.05; clipFar: 60; position: Qt.vector3d(0, 0, root.camD) }
     DirectionalLight { eulerRotation: Qt.vector3d(-40, -25, 0); brightness: root.plastic ? 1.5 : 1.7; color: root.plastic ? "#fff1d8" : "white"; ambientColor: root.plastic ? Qt.rgba(.05, .04, .10, 1) : Qt.rgba(0.32, 0.33, 0.36, 1) }  // with a sky's worth of fill, as the workshop had
     DirectionalLight { eulerRotation: Qt.vector3d(-30, 160, 0); brightness: root.plastic ? 1.1 : 1.8; color: root.plastic ? "#6a5cff" : root.acc }
-    // the wallpaper behind the glass
-    Model {
-      visible: root.plastic || !!win.model.ground
-      source: "#Rectangle"; z: -7
-      readonly property real vh: 2 * (root.camD + 7) * Math.tan(34 * Math.PI / 360) * 1.3
-      readonly property real vw: vh * root.width / Math.max(1, root.height)
-      scale: vw / vh > 1.6 ? Qt.vector3d(vw / 100, vw / 1.6 / 100, 1) : Qt.vector3d(vh * 1.6 / 100, vh / 100, 1)
-      materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; baseColorMap: Texture { source: root.plastic ? "forge/night.png" : win.model.ground ? "file://" + win.model.ground : "" } }
-    }
-    // the stage behind the glass: a chequered floor, and planets hung on it
-    Node {
-      visible: root.plastic
-      Model { source: "#Rectangle"; position: Qt.vector3d(0, -1.45, -4.2); eulerRotation.x: -90; scale: Qt.vector3d(.18, .056, 1)
-        materials: PrincipledMaterial { lighting: PrincipledMaterial.NoLighting; baseColorMap: Texture { source: root.plastic ? "forge/floor.png" : ""; scaleU: 9; scaleV: 2.8; generateMipmaps: true; mipFilter: Texture.Linear; tilingModeHorizontal: Texture.Repeat; tilingModeVertical: Texture.Repeat } } }
-      Model { source: "#Sphere"; position: Qt.vector3d(-2.75, 1.72, -5); scale: Qt.vector3d(.0125, .0125, .0125); materials: PrincipledMaterial { baseColor: "#c4552a"; roughness: .3; clearcoatAmount: 1; clearcoatRoughnessAmount: .08; baseColorMap: Texture { source: root.plastic ? "forge/planet.png" : "" } } }
-      Model { source: "#Sphere"; position: Qt.vector3d(2.35, 2.0, -5.6); scale: Qt.vector3d(.0065, .0065, .0065); materials: cream }
-      Model { source: "#Cylinder"; position: Qt.vector3d(2.35, 2.0, -5.6); eulerRotation: Qt.vector3d(14, 0, 18); scale: Qt.vector3d(.0125, .00008, .0125); materials: PrincipledMaterial { baseColor: "#4a78d8"; roughness: .25; clearcoatAmount: 1 } }
-      Model { source: "#Sphere"; position: Qt.vector3d(.75, 2.35, -6.2); scale: Qt.vector3d(.0026, .0026, .0026); materials: steelDark }
-    }
     Node {
       id: tiltNode; y: -0.6
       Node {
