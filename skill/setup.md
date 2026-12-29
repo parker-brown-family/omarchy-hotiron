@@ -26,10 +26,15 @@ You are doing this for the person. Ask before each step that changes something o
    hotiron setup --html
    ```
    `hotiron setup --undo` gives them back to what had them before.
-7. **A key.** Find one that is free (`hyprctl binds`) and offer it. In `~/.config/hypr/bindings.lua`:
+7. **A check as your turn ends.** Offer it: *Should a page an agent forgets to hand over be caught before its turn ends?* If yes:
+   ```bash
+   hotiron setup --check
+   ```
+   It adds one hook to the settings of each agent program found here (Claude Code, Codex, Gemini), keeping a copy of the file as it was in `~/.local/state/hotiron/settings-before`. Codex asks the person to look a new hook over before it runs. `hotiron setup --check --undo` takes it out.
+8. **A key.** Find one that is free (`hyprctl binds`) and offer it. In `~/.config/hypr/bindings.lua`:
    ```lua
    o.bind("SUPER + ALT + P", "Hotiron", "hotiron")
    ```
-8. **What they already have.** Offer `hotiron gather FOLDER`, which files the pages with notes from the last 60 days under Done, where search finds them.
+9. **What they already have.** Offer `hotiron gather FOLDER`, which files the pages with notes from the last 60 days under Done, where search finds them.
 
 Finish by handing over a small page that says what you set up, with one question on it, so they send once and see it reach you. In Terminal Delight, show them the switch *Notes from Hotiron* (Settings, Sharing & access): with it on, notes reach you even when nothing is waiting.

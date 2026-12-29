@@ -9,6 +9,7 @@ What it does: `README.md`. What agents are told: `skill/SKILL.md`.
 - **A send goes where the button said, or asks.** `Desk.reopen` starts nothing the person wasn't shown unless their own setting (`new_agent = "straight"`) says to, and their yes is for the one place the card named. `tests/test_wake.py` holds that.
 - **Nothing leaves for the browser unseen.** A page can write notes into an address, so `Leave.qml` shows it whole and what opens is that spelling. No path opens a page in a browser without that yes.
 - `lib/hotiron/doors.py` is how words reach an agent that isn't waiting. A door that can't tell whether the agent is asking a question never presses Enter. The reading of Terminal Delight's answers follows its `docs/security/terminal-input.md`.
+- `lib/hotiron/turn.py` is the turn-end check an agent program runs. It reads and never writes, holds a turn once at most, and a fault in it lets the turn end: `tests/test_turn.py` holds that. `hotiron setup` puts it in someone's settings only when asked with `--check`.
 - **What is dragged or grown out of a page** is looked up by the window from what was pressed. The page never hears the path (`Desk.media`). Copies of pictures that live inside a page are kept in the state folder's `carried/`.
 - **An answer is handed over once**, and never reported as delivered unless an agent took it.
 - **Nothing about one person goes in this repository.** Tests and pictures use invented pages.
