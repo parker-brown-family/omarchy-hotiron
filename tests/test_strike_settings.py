@@ -18,6 +18,13 @@ class Settings(unittest.TestCase):
         for slip in ("burst", "GLITCH", 3, True, ["glitch"]):
             self.assertEqual(strike_settings({"strike": {"style": slip}})["style"], "glitch", slip)
 
+    def test_every_shape_and_picture_the_strike_names_is_there(self):
+        # Qt draws nothing at all for a shape it can't find, and the strike goes on without its anvil.
+        window = Path(__file__).resolve().parents[1] / "window"
+        named = set(re.findall(r'"(forge/[^"]+\.(?:mesh|hdr|png))"', (window / "Forge.qml").read_text()))
+        self.assertEqual({Path(n).name for n in named if n.endswith(".mesh")}, {"anvil.mesh", "anvil-left.mesh", "anvil-right.mesh", "hammer.mesh"})
+        self.assertEqual([n for n in sorted(named) if not (window / n).is_file()], [])
+
     def test_the_anvil_is_steel_unless_the_person_picks_plastic(self):
         self.assertEqual(STRIKE["look"], "steel"); self.assertEqual(strike_settings({"strike": {"look": "plastic"}})["look"], "plastic")
         self.assertEqual(strike_settings({"strike": {"look": "wood"}})["look"], "steel")
