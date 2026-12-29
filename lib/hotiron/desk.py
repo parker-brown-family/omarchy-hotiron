@@ -1024,6 +1024,8 @@ class Desk:
         elif do == "browser":
             links.browser(Path(self.store.get(id)["path"]).as_uri())
             return {}
+        elif do == "under":  # where on the desktop the window stands, for the wallpaper the strike breaks into
+            return {"under": home.under(self.child.pid) if self.child and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") else None}
         elif do == "home":
             if not (self.child and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")):
                 return {"said": "Only Hyprland can keep the window's place", "good": False}
@@ -1064,7 +1066,7 @@ class Desk:
     def tick(self):
         with self.lock:
             f = theme_file()
-            now = (self.store.version(), f.stat().st_mtime if f else 0.0)
+            now = (self.store.version(), f.stat().st_mtime if f else 0.0, ground())  # another wallpaper in the same theme counts too
             fresh = now != self.seen
             self.seen = now
             for id in list(self.docs):

@@ -1,11 +1,11 @@
 """The strike's settings come from [strike] in config.toml. A value out of its range, of the wrong kind, or under an unknown key is
 dropped and the default stands, so a slip in the file never makes the strike last a minute or never end."""
-import os, re, sys, tempfile, unittest
+import os, re, sys, tempfile, threading, types, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import still  # nothing here reaches the desktop
-from hotiron.desk import STRIKE, STRIKE_RANGES, strike_settings, ground, set_strike
+from hotiron.desk import Desk, STRIKE, STRIKE_RANGES, strike_settings, ground, set_strike
 
 
 class Settings(unittest.TestCase):
@@ -77,6 +77,13 @@ class Ground(unittest.TestCase):
         self.assertIsNone(ground(), "a file that is not a picture")
         (cur / "background").unlink(); (d / "wall.jpg").write_bytes(b"\xff\xd8\xff"); (cur / "background").symlink_to(d / "wall.jpg")
         self.assertEqual(ground(), str((d / "wall.jpg").resolve()))
+        # and the open window hears of another one in the same theme
+        desk = Desk.__new__(Desk); desk.lock, desk.docs, desk.seen, told = threading.RLock(), {}, (), []
+        desk.store = types.SimpleNamespace(version=lambda: 1); desk.bump = lambda: told.append(ground())
+        desk.tick(); desk.tick()
+        (d / "next.png").write_bytes(b"\x89PNG"); (cur / "background").unlink(); (cur / "background").symlink_to(d / "next.png")
+        desk.tick(); desk.tick()
+        self.assertEqual([Path(p).name for p in told], ["wall.jpg", "next.png"])
 
 
 if __name__ == "__main__":
