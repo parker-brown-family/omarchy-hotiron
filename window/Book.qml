@@ -45,7 +45,7 @@ Rectangle {
       { page: "sending", kind: "flag", as: "on", name: "The strike plays", kept: "config.toml", keys: "",
         says: "Off: no anvil and no hammer, only the card saying where your notes went. Enter turns it on or off." },
       { page: "sending", kind: "flag", as: "words", name: "Words after the smash", kept: "config.toml", keys: "",
-        says: "STRUCK, and who has your notes, once the glass breaks. Off, the strike plays without them. Enter turns them on or off." },
+        says: "STRUCK, and who has your notes, once the glass breaks, or SENT while they are on their way to an agent. Off, the strike plays without them. Enter turns them on or off." },
       { page: "sending", kind: "style", as: "style", name: "The word", kept: "config.toml", keys: "",
         says: "What the strike says once the glass breaks: STRUCK torn like a bad signal, or the quiet word that glows." },
       { page: "sending", kind: "style", as: "look", name: "The anvil", kept: "config.toml", keys: "",

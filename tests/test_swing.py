@@ -14,7 +14,7 @@ TUNED = {"clunks": 4, "swing": 1.0, "gap": 2.0, "pace": 1.54, "tilt": 26}
 def swings(*cases):
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_FORCE_STDERR_LOGGING": "1"}  # else Qt writes to the journal
     env.pop("WAYLAND_DISPLAY", None); env.pop("DISPLAY", None)
-    r = subprocess.run(["/usr/lib/qt6/bin/qml", str(HERE / "swing_probe.qml"), "--", json.dumps([{"kind": k, "strike": {**TUNED, **s}} for k, s in cases])], env=env, capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["/usr/lib/qt6/bin/qml", str(HERE / "swing_probe.qml"), "--", json.dumps([{"news" if isinstance(k, dict) else "kind": k, "strike": {**TUNED, **s}} for k, s in cases])], env=env, capture_output=True, text=True, timeout=30)
     got = next((l.split("SWING ", 1)[1] for l in (r.stdout + r.stderr).splitlines() if "SWING " in l), None)
     assert got, r.stderr[-800:]
     return json.loads(got)
@@ -89,6 +89,20 @@ class Swing(unittest.TestCase):
             self.assertGreater(min(s["over"] for s in case["seen"]), -.003)
             for hit in case["strikes"]:
                 self.assertLess(abs(next(s["over"] for s in case["seen"] if s["t"] >= hit)), .005, "and it lands on it")
+
+    def test_notes_on_their_way_are_struck_too_and_never_said_to_have_arrived(self):
+        # Parker, 2026-12-29: "When I send - the hammer just floats and we don't have time to see it strike". His notes went to
+        # agents that had to be woken, and an answer of "waiting" got no blow at all.
+        n = {"n": 2, "who": "a new agent", "good": True}
+        given, woken, busy, asks, unknown, failed = swings(*(({**n, **x}, {}) for x in (
+            {"state": "delivered", "who": "Claude"}, {"state": "waiting", "how": "copy"}, {"state": "waiting", "who": "Claude"},
+            {"state": "waiting", "how": "copy", "asks": True}, {"state": "unknown", "good": False}, {"state": "copied", "good": False})))
+        for case in (given, woken, busy):
+            self.assertEqual((case["blows"], case["breaks"]), (2, True), case)
+        self.assertEqual([c["moves"] for c in (given, woken, busy)], [True, False, False], "only notes an agent has open the next page")
+        self.assertEqual([c["says"] for c in (given, woken, busy)], ["2 notes handed to Claude", "2 notes on the way to a new agent", "2 notes queued for Claude"])
+        self.assertEqual([c["blows"] for c in (asks, unknown)], [0, 0], "nobody can say yet")
+        self.assertEqual((failed["blows"], failed["breaks"]), (1, False))
 
 
 if __name__ == "__main__":

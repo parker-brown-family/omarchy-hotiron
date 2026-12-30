@@ -108,7 +108,7 @@ The send button says which of these a press will do before you press it, and its
 
 Send once, write another note, and send again: only the new one goes, with a line saying so.
 
-Once the agent has your notes, the strike plays and the page goes to *In flight*, and the page that needs you most opens in its place. Press **Esc** during the strike to stay on the page. Notes that went nowhere are on your clipboard, and the page stays open until you leave it.
+Once the agent has your notes, the strike plays and the page goes to *In flight*, and the page that needs you most opens in its place. Press **Esc** during the strike to stay on the page. Notes that go to an agent being woken or started are struck too; then a card on the same page says where they went. Notes that went nowhere are on your clipboard, and the page stays open until you leave it.
 
 ## The page keeps the record
 
@@ -190,7 +190,7 @@ Sending strikes the window: it lies down, an anvil drops on it, the hammer whips
 ```toml
 [strike]
 on = true        # false: the card alone
-words = true     # the word after the smash: STRUCK, and who has the notes
+words = true     # the word after the smash: STRUCK, and who has the notes, or SENT while they are on their way
 style = "glitch" # "glitch": torn signal; "glow": the quiet glowing word
 look = "steel"   # "steel": a forged anvil; "plastic": a moulded toy under hard lamps
 hold = 2.25      # 0.5 to 3 s the word stays, at pace 1

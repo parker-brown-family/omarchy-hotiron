@@ -48,13 +48,17 @@ Item {
     draw(0)                                 // the first frame drawn is the window, never the props where they were left
     forceActiveFocus()
   }
-  // The answer decides the blows: a tap and the swing that breaks it for a delivery, one dull tap when the notes did not go,
-  // none while they wait.
+  // The answer decides the blows: a tap and the swing that breaks it when the notes went, one dull tap when they did not, and
+  // none when nobody can say yet. Notes on their way to an agent being woken, or queued for a busy one, went: they are struck
+  // too, under a word that never says an agent has them.
+  function went(n) { return !!n && (n.state === "delivered" || n.state === "waiting" && n.good && !n.asks) }
+  readonly property bool handed: !!news && news.state === "delivered"   // an agent has them: only then does the next page open
+  readonly property string says: !news || !win ? "" : win.notes(news.n) + (handed ? " handed to " : news.how ? " on the way to " : " queued for ") + news.who
   // null: the window could not tell, so the window just stands back up.
   function answer(n) {
     if (!running) return
     news = n; waiting = false
-    var p = pk(), rest = tl.hammer[1] + .04 * p, kind = !n ? "none" : n.state === "delivered" ? "good" : n.state === "waiting" || n.state === "unknown" ? "none" : "dud"
+    var p = pk(), rest = tl.hammer[1] + .04 * p, kind = !n ? "none" : went(n) ? "good" : n.state === "waiting" || n.state === "unknown" ? "none" : "dud"
     tl = timeline(kind, Math.max(0, t - rest) / p); build(true)
     if (skipped) return finish()
   }
@@ -65,7 +69,7 @@ Item {
   function cancel() { if (!running) return; news = null; skipped = true; finish() }
   function finish() {
     var n = news
-    if (tl && tl.good && !gone) { gone = true; away() }
+    if (tl && tl.good && handed && !gone) { gone = true; away() }
     running = false; waiting = false; tl = null
     done(n)
   }
@@ -448,7 +452,7 @@ Item {
     word.opacity = w; word.scale = 1.18 - .18 * eOutC(seg(t, tl.word[0], tl.word[0] + .35))
     view3d.x = sh.x * 60; view3d.y = -sh.y * 60
     drawWord(t, good)
-    if (good && !gone && !warming && t >= tl.away) { gone = true; away() }   // the warm-up's frame never moves the window on
+    if (good && handed && !gone && !warming && t >= tl.away) { gone = true; away() }   // the warm-up's frame never moves the window on
   }
   // The bar's four sides, a ring of corners for each step of its spine. Its end is drawn out a little thinner as it bends.
   function barMesh(b) {
@@ -652,9 +656,9 @@ Item {
   Column {
     id: word
     anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * .41; spacing: 12; opacity: 0; visible: opacity > 0.003
-    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "STRUCK"; color: root.whitec; font { family: win.family; pixelSize: root.height * .062; bold: true; letterSpacing: root.height * .02 }
+    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.handed || !root.news ? "STRUCK" : "SENT"; color: root.whitec; font { family: win.family; pixelSize: root.height * .062; bold: true; letterSpacing: root.height * .02 }
       layer.enabled: true; layer.effect: MultiEffect { shadowEnabled: true; shadowColor: root.acc; shadowBlur: 1; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 } }
-    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.news ? win.notes(root.news.n) + " handed to " + root.news.who : ""; color: win.ink; textFormat: Text.PlainText
+    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.says; color: win.ink; textFormat: Text.PlainText
       font { family: win.family; pixelSize: root.height * .023 } }
   }
 
@@ -674,7 +678,7 @@ Item {
     torn.opacity = seg(u, 0, .05) * (1 - seg(out, .8, 1)); pool.opacity = enter * (1 - out)
     if (warming) { torn.opacity = .002; pool.visible = notesBar.visible = false; return }   // drawn once out of sight, so its shader is ready
     var pop = eOutBack(seg(u, .3, .48), 2.6), kick = imp(u, .48, 18) * barF * .25
-    notesBar.opacity = seg(u, .3, .5) * seg(left, .12, .3); notesBar.scale = Math.max(0, pop)
+    notesBar.opacity = seg(u, .3, .5) * seg(left, .12, .3); notesBar.scale = Math.max(0, pop) * Math.min(1, width * .86 / Math.max(1, notesBar.width))   // a long name in a narrow window still fits
     notesBar.x = (width - notesBar.width) / 2 + kick * (hh(Math.floor(u * 40), 6) - .5) * 2
     barGhost.opacity = .35 * (1 - seg(u, .5, .8))
   }
@@ -688,7 +692,7 @@ Item {
   }
   Item {
     id: plain; width: root.wS * 4.2; height: root.wS * 1.5
-    Text { anchors.centerIn: parent; text: "STRUCK"; color: "white"; font { family: root.win && root.win.black ? root.win.black : "sans-serif"; weight: Font.Black; pixelSize: root.wS; letterSpacing: root.wS * .03 } }
+    Text { anchors.centerIn: parent; text: root.handed || !root.news ? "STRUCK" : "SENT"; color: "white"; font { family: root.win && root.win.black ? root.win.black : "sans-serif"; weight: Font.Black; pixelSize: root.wS; letterSpacing: root.wS * .03 } }
   }
   ShaderEffectSource { id: plainTex; sourceItem: plain; hideSource: true; width: 1; height: 1; visible: false }
   Item {
@@ -722,7 +726,7 @@ Item {
     Item { id: barGhost; anchors.fill: parent
       Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: -root.barF * .12; text: barText.text; color: win ? win.bad : "red"; font: barText.font; textFormat: Text.PlainText }
       Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: root.barF * .12; text: barText.text; color: "white"; font: barText.font; textFormat: Text.PlainText } }
-    Text { id: barText; anchors.centerIn: parent; text: root.news && win ? win.notes(root.news.n) + " handed to " + root.news.who : ""; color: win ? win.bg : "black"; textFormat: Text.PlainText
+    Text { id: barText; anchors.centerIn: parent; text: root.says; color: win ? win.bg : "black"; textFormat: Text.PlainText
       font { family: root.win && root.win.black ? root.win.black : "sans-serif"; weight: Font.Black; pixelSize: root.barF; letterSpacing: root.barF * .04 } }
   }
 }
