@@ -351,6 +351,8 @@ class Labels(unittest.TestCase):
         with self.assertRaises(ValueError): desk.set_word("screen", "left")
         f.write_text('[x]\nnew_agent = "mine"\n'); self.assertEqual(self.desk.act({"do": "new_agent", "to": "straight"})["new_agent"], "straight")
         self.assertEqual(f.read_text(), 'new_agent = "straight"\n[x]\nnew_agent = "mine"\n', "a word inside a table is the table's own")
+        f.unlink(); self.assertEqual(self.desk.act({"do": "settings"})["links"], "ask", "until somebody says otherwise")
+        self.assertEqual(self.desk.act({"do": "links", "to": "straight"})["links"], "straight"); self.assertEqual(f.read_text(), 'links = "straight"\n')
         f.write_text("not = = toml"); self.assertEqual(self.desk.act({"do": "settings"})["new_agent"], "ask")
         with self.assertRaises(ValueError): desk.set_word("screen", "tall")
         self.assertEqual(f.read_text(), "not = = toml")
@@ -369,6 +371,21 @@ class Leaving(unittest.TestCase):
                 self.assertEqual((got["to"], got["url"]), (to, plain or url)); self.assertEqual(links.shown(got["url"])["url"], got["url"]); self.assertTrue(got["url"].isascii())
         self.assertFalse(links.leaves("file:///tmp/a.html"))
         with self.assertRaises(ValueError): links.shown("https:///nowhere")
+
+    def test_only_an_address_the_page_was_written_with_opens_without_asking(self):
+        from hotiron import links
+        raw = ('<a href="http://localhost:3001">a</a> <a href="https://x.example/a?b=1&amp;c=2">b</a> <a href="https://x.example/caf%C3%A9">c</a> [d](https://x.example/md). '
+               '<a href="mailto:a@b.example">e</a><script id="report-notes" type="application/json">{"p1": "see https://x.example/secret"}</script>').encode()
+        opens = lambda url, pressed=None: links.written(raw, url, url if pressed is None else pressed)
+        self.assertEqual(opens("http://localhost:3001/"), "http://localhost:3001")
+        for url in ("https://x.example/a?b=1&c=2", "https://x.example/caf%C3%A9", "https://x.example/md", "mailto:a@b.example"):
+            self.assertEqual(opens(url), url)
+        self.assertEqual(opens("https://x.example/caf\u00e9", "https://x.example/caf%C3%A9"), "https://x.example/caf%C3%A9", "the engine spells it its own way")
+        self.assertEqual(opens("https://x.example/%6Dd"), "https://x.example/md", "what opens is the file's spelling, so the escapes say nothing")
+        self.assertIsNone(opens("https://x.example/md?n=my+note"), "made up by a script")
+        self.assertIsNone(opens("https://x.example/m"), "a part of one")
+        self.assertIsNone(opens("https://x.example/secret"), "only in the notes, where a page can write")
+        self.assertIsNone(opens("https://x.example/md", ""), "no link was pressed"); self.assertIsNone(opens("https://x.example/md", "https://x.example/a?b=1&c=2"), "another was")
 
     def test_without_the_page_engine_no_page_goes_to_the_browser(self):
         from hotiron import cli, links

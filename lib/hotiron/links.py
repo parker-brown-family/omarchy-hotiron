@@ -2,7 +2,8 @@
 
 A page is written by an agent or comes off the web, so a link on it may only open
 a document. Programs, scripts and launchers are refused, whatever they are named."""
-import mimetypes, os, shutil, subprocess
+import mimetypes, os, re, shutil, subprocess
+from html import unescape
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
@@ -69,6 +70,32 @@ def elsewhere(url):
     if path is None or path.suffix.lower() != ".pdf" or not path.is_file():
         raise ValueError("That PDF is not there any more")
     detach(["xdg-open", str(path)])
+
+
+ADDRESS = re.compile(r"""(?:https?://|mailto:)[^\s"'<>`]+""", re.I)
+
+
+def alike(url):
+    """An address for comparing, however its letters are escaped and whether or not it ends at the bare host."""
+    try:
+        u = urlsplit(shown(url)["url"])
+    except ValueError:
+        return None
+    return unquote(urlunsplit(u._replace(path=u.path or "/") if u.netloc else u))
+
+
+def written(raw, url, pressed):
+    """The address the person pressed, as the page's own file spells it, or None. A script can't have put their notes into
+    one that was in the file already, outside the notes. The file's spelling is what opens: a script choosing how the
+    letters are escaped could say something with that too."""
+    want = alike(url)
+    if want is None or alike(pressed) != want:
+        return None
+    for piece in pages.apart_from_notes(raw):
+        for m in ADDRESS.finditer(piece.decode("utf-8", "replace")):
+            for one in dict.fromkeys((unescape(m[0]), unescape(m[0]).rstrip(").,;:!?*_]\\"))):  # in Markdown and in prose, what follows it is not part of it
+                if alike(one) == want:
+                    return shown(one)["url"]
 
 
 def follow(url):
