@@ -318,6 +318,17 @@ class Labels(unittest.TestCase):
         self.assertEqual(self.desk.store.take(id, "news", lambda texts: None), 1)
         self.assertEqual(self.desk.store.label_of(self.desk.store.get(id)), "queued for Codex, 2 notes, 2026-12-17 14:00 UTC")
 
+    def test_a_link_carries_a_paper_and_a_pdf_opens_here(self):
+        d = self.desk; pdf, key = self.dir / "my plan.pdf", self.dir / "keys.toml"; pdf.write_text("%PDF-"); key.write_text("k = 1")
+        self.assertEqual(d.media(pdf.as_uri()), {"uri": pdf.resolve().as_uri(), "path": str(pdf.resolve())})
+        self.assertEqual(d.media(key.as_uri()), {}, "a settings file is never carried out by a link"); self.assertEqual(d.media((self.dir / "gone.pdf").as_uri()), {})
+        from hotiron import links
+        with mock.patch.object(links, "detach") as ran:
+            self.assertEqual(d.act({"do": "link", "url": pdf.as_uri()}), {"paper": {"uri": pdf.resolve().as_uri(), "path": str(pdf.resolve()), "name": "my plan.pdf"}}); ran.assert_not_called()
+            d.act({"do": "elsewhere", "url": pdf.as_uri()}); ran.assert_called_once_with(["xdg-open", str(pdf)])
+            for bad in (key.as_uri(), "https://x.example/a.pdf", (self.dir / "gone.pdf").as_uri()):
+                with self.assertRaises(ValueError): links.elsewhere(bad)
+
     def test_a_page_with_its_agent_pinned_and_unpinned_is_still_with_its_agent(self):
         f = self.dir / "a.html"; f.write_text("<title>A</title><p>one</p></body>")
         id = self.desk.store.add(f)["id"]; self.desk.store.send(id, "words", ["k"])

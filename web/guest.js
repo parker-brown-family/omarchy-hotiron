@@ -214,6 +214,13 @@ function mediaAt(el) {
   return top && sizable(top) && !top.closest('.notebar,nav,dialog') && !(isDrawing(top) && top.closest(LINKED)) ? top : null;
 }
 function outer(svg) { for (let up; svg && (up = svg.parentElement && svg.parentElement.closest('svg'));) svg = up; return svg; }
+// A link to a paper carries the paper, a small picture of it inside the link or not. The window looks up which file, as for a picture.
+const PAPER = /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|epub)$/i;
+function paperAt(el) {
+  const a = el instanceof Element && !writing() && el.closest('a[href]');
+  if (!a || typeof a.href !== 'string') return null;
+  try { const u = new URL(a.href); return PAPER.test(u.pathname) && (u.protocol === 'file:' || u.host === location.host) ? a : null; } catch (e) { return null; }
+}
 // The film's own controls keep their presses.
 const onControls = (el, e) => el instanceof HTMLAudioElement || (el instanceof HTMLVideoElement && el.controls && e.clientY > el.getBoundingClientRect().bottom - 84);
 
@@ -254,7 +261,8 @@ async function grab(el) {
   const key = 'm' + ++serial, at = el.currentSrc || el.src || (el.querySelector && (el.querySelector('source') || {}).src) || '';
   tell('grab', { key });
   try {
-    if (isDrawing(el)) send(key, 'image/png', await base64(await png(await drawing(el))));
+    if (el instanceof HTMLAnchorElement) tell('file', { key, url: el.href });
+    else if (isDrawing(el)) send(key, 'image/png', await base64(await png(await drawing(el))));
     else if (el instanceof HTMLCanvasElement) send(key, 'image/png', await base64(await png(el)));
     else if (/^data:/.test(at)) { const m = at.match(/^data:([^;,]*)((?:;[^,]*)?),([^]*)$/); send(key, m[1], /;base64/.test(m[2]) ? m[3] : btoa(unescape(encodeURIComponent(decodeURIComponent(m[3]))))); }
     else if (/^blob:/.test(at)) { const b = await (await fetch(at)).blob(); send(key, b.type, await base64(b)); }
@@ -267,6 +275,8 @@ function press(el, e, now) { pulled = { el, x: e.clientX, y: e.clientY, gone: !!
 addEventListener('pointerdown', e => {
   if (!e.isTrusted || e.button !== 0) return;
   pulled = null;
+  const paper = paperAt(e.composedPath()[0]);
+  if (paper) return press(paper, e);
   const el = mediaAt(e.composedPath()[0]);
   if (el && !isDrawing(el) && !(el instanceof HTMLCanvasElement) && !onControls(el, e)) press(el, e);
 }, { capture: true, passive: true });

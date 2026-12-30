@@ -9,6 +9,7 @@ import still  # nothing here reaches the desktop
 from rig import Rig, ROOT
 
 HERE = Path(__file__).parent / "wayland"
+CHROMIUM = next(filter(None, map(shutil.which, ("chromium", "google-chrome-stable"))), None)
 NEEDS = ("sway", "swaymsg", "gcc", "wayland-scanner", "pkg-config", "ffmpeg")
 
 
@@ -95,6 +96,35 @@ class Wayland(unittest.TestCase):
         self.r.until(lambda: "GOT " in got.read_text(), 8, "a drop in the other program")
         # Qt swaps the address for its portal's key on the way; the path beside it comes as sent. It used to be "undefined" and nothing.
         self.assertRegex(got.read_text(), r"GOT (?!undefined )\S+ PLAIN /\S*/pages/f\.mp4\n")
+        self.assertEqual(self.r.complaints(), [])
+
+    @unittest.skipUnless(CHROMIUM, "needs a Chromium browser")
+    def test_an_open_pdf_is_dragged_into_a_browser_s_upload_box_and_onto_a_page(self):
+        # Parker, 2026-12-30: an open PDF dragged "into a browser (x post, resume upload, telegram chat, email window)".
+        subprocess.run(["magick", "-size", "300x400", "xc:#c02020", self.r.dir / "pages/my plan.pdf"], check=True)
+        page = self.r.page("one.html", "<!doctype html><title>One</title><body style='margin:60px'><p><a id=pdf href='my plan.pdf'>the PDF</a></p>")
+        site = self.d / "upload.html"
+        site.write_text("""<!doctype html><title>Upload</title><style>body{margin:0}input,div{display:block;box-sizing:border-box;width:100%;height:45vh;background:#ccd}</style><input type=file id=f><div id=z>drop</div><script>
+          const say = async (how, f) => document.title = `${how} ${f.name} ${f.type} ${(await f.slice(0, 5).text())}`;
+          f.onchange = () => say('BOX', f.files[0]); z.ondragover = e => e.preventDefault(); z.ondrop = e => { e.preventDefault(); say('PAGE', e.dataTransfer.files[0]); };</script>""")
+        self.r.app = subprocess.Popen([ROOT / "bin/hotiron", "open", page], env=self.r.env, stdout=open(self.r.dir / "out", "w"), stderr=subprocess.STDOUT)
+        self.r.until(lambda: any(n == "Hotiron" for n, _ in self.windows()), 30, "the window")
+        self.r.until(lambda: self.r.js("document.readyState", page.name) == "complete", 30, "the page")
+        self.spawn([CHROMIUM, "--ozone-platform=wayland", "--no-first-run", "--disable-gpu", "--disable-extensions", "--password-store=basic", f"--user-data-dir={self.d}/browser", f"--app={site.as_uri()}"], "browser", WAYLAND_DISPLAY=self.wl)
+        titled = lambda word: next((n for n, _ in self.windows() if n.startswith(word)), None)
+        self.r.until(lambda: titled("Upload"), 30, "the browser"); time.sleep(1.5)
+        win = dict(self.windows()); h, t = win["Hotiron"], next(r for n, r in self.windows() if n.startswith("Upload"))
+        g = self.r.js("(()=>{const e=document.querySelector('#pdf').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2,innerWidth,innerHeight]})()", page.name)
+        a = (int(h["x"] + (h["width"] - g[2]) / 2 + g[0]), int(h["y"] + h["height"] - 44 - g[3] + g[1]))
+        self.send(f"move {a[0]} {a[1]}"); time.sleep(.4); self.send("press"); time.sleep(.1); self.send("release"); time.sleep(3)
+        for part, wants in ((.25, "BOX"), (.72, "PAGE")):
+            a, b = (h["x"] + h["width"] // 2, h["y"] + h["height"] // 2), (t["x"] + t["width"] // 2, int(t["y"] + t["height"] * part))
+            self.send(f"move {a[0]} {a[1]}"); time.sleep(.4); self.send("press"); time.sleep(.3)
+            for i in range(1, 21): self.send(f"move {int(a[0] + (b[0] - a[0]) * i / 20)} {int(a[1] + (b[1] - a[1]) * i / 20)}"); time.sleep(.05)
+            time.sleep(.4); self.send(f"move {b[0] + 3} {b[1] + 3}"); time.sleep(.3)
+            if os.environ.get("SHOTS"): subprocess.run(["grim", "-c", Path(os.environ["SHOTS"]) / f"dragged-{wants}.png"], env={**self.base, "WAYLAND_DISPLAY": self.wl})
+            self.send("release")
+            self.assertEqual(self.r.until(lambda: titled(wants), 8, f"the PDF in the browser ({wants})"), f"{wants} my plan.pdf application/pdf %PDF-")
         self.assertEqual(self.r.complaints(), [])
 
     def test_a_card_that_gives_the_window_nowhere_to_draw_leaves_it_drawn_without_the_card(self):
