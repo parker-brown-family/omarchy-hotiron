@@ -11,6 +11,8 @@ from . import pages
 DOCUMENTS = {".pdf", ".txt", ".log", ".csv", ".tsv", ".json", ".jsonl", ".toml", ".yaml", ".yml", ".xml", ".css", ".diff", ".patch",
              ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif", ".mp4", ".webm", ".mkv", ".mov", ".mp3", ".wav", ".flac", ".ogg", ".opus", ".m4a",
              ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub"}
+# What a link carries when it is pulled out of a page: papers a person sends to somebody. Never a settings or a data file.
+PAPERS = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".epub"}
 SOURCE = {".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".lua", ".qml", ".sh", ".bash", ".sql", ".rb", ".java", ".kt", ".swift"}
 
 
@@ -61,8 +63,16 @@ def shown(url):
     return {"url": urlunsplit((scheme, who + at + port, quote(u.path, safe=safe), quote(u.query, safe=safe), quote(u.fragment, safe=safe))), "to": host, "mail": False}
 
 
+def elsewhere(url):
+    """An open PDF, in the program the person keeps for PDFs."""
+    path = local_path(url)
+    if path is None or path.suffix.lower() != ".pdf" or not path.is_file():
+        raise ValueError("That PDF is not there any more")
+    detach(["xdg-open", str(path)])
+
+
 def follow(url):
-    """('page', path) to read here, ('sent', where) once handed to the desktop. Raises with the reason it was not."""
+    """('page', path) or ('paper', path) to read here, ('sent', where) once handed to the desktop. Raises with the reason it was not."""
     scheme = urlsplit(url).scheme.lower()
     if scheme in ("http", "https", "mailto"):
         browser(url) if scheme != "mailto" else detach(["xdg-open", url])
@@ -78,6 +88,8 @@ def follow(url):
     kind = path.suffix.lower()
     if kind in pages.HTML | pages.MARKDOWN:
         return "page", path
+    if kind == ".pdf":
+        return "paper", path
     if kind in DOCUMENTS:
         detach(["xdg-open", str(path)])
         return "sent", mimetypes.guess_type(path.name)[0] or "its own program"

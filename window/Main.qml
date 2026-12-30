@@ -172,7 +172,7 @@ Window {
     others.forEach(function(old) { if (keep.indexOf(old) < 0) act({ do: "shut", id: old }) })
     live = [id].concat(keep)
     if (id !== trail[spot]) { trail = trail.slice(0, spot + 1).concat(id).slice(-60); spot = trail.length - 1 }
-    sent.out(); if (zoom1.up) zoom1.drop()
+    sent.out(); if (zoom1.up) zoom1.drop(); paper.out()
     var k = pileOf(id); stray = known(id) ? 0 : id
     if (k !== pile) { pile = k; project = "" }
     if (project && !cards.some(function(p) { return p.id === id })) project = ""
@@ -185,13 +185,14 @@ Window {
   property int spot: -1
   property int stray: 0               // shown before the desk had sent its card: a page done long ago, which no pile listed
   function travel(by) {
+    if (by < 0 && paper.up) return paper.shut()   // back from a PDF is the page it was opened from
     var to = !now && by < 0 ? spot : spot + by  // nothing open: back is the one you just closed
     while (to >= 0 && to < trail.length && !known(trail[to])) to += by
     if (to < 0 || to >= trail.length) return tell(by < 0 ? "That is the first page you opened" : "That is the last page you opened", true)
     spot = to; show(trail[to], true)
   }
   function known(id) { return names.some(function(k) { return model.piles[k].some(function(p) { return p.id === id }) }) }
-  function goIn() { if (reader) reader.take() }
+  function goIn() { if (paper.up) paper.take(); else if (reader) reader.take() }
   function stay() { sent.out(); goIn() }
   function goUp() { searching = false; keys.forceActiveFocus() }
   function step(by, into) { var s = cards; if (s.length) show(s[Math.max(0, Math.min(s.length - 1, index + by))].id, into) }
@@ -294,9 +295,9 @@ Window {
   // What is carried is written down whole before the drag starts. On Wayland the other program is told what a drag holds
   // the moment it begins, and a binding made from the file's own fields told it "undefined" and no path, so a browser
   // took nothing. X reads it only at the drop, which is why the X tests never saw it (tests/test_wayland.py does).
-  function carry(file) {
+  function carry(file, picture) {
     hand.mime = { "text/uri-list": file.uri + "\r\n", "text/plain": file.path || file.uri }
-    hand.picture = /\.(png|jpe?g|gif|webp|svg)$/i.test(file.uri) && !file.remote ? file.uri : ""
+    hand.picture = picture ? picture : /\.(png|jpe?g|gif|webp|svg)$/i.test(file.uri) && !file.remote ? file.uri : ""
     hand.file = file; Qt.callLater(hand.go)
   }
   Item {
@@ -369,12 +370,12 @@ Window {
   Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: win.step(-1, true) }
   Shortcut { sequences: ["Ctrl+R", "F5"]; onActivated: win.fresh() }
   Shortcut { sequences: ["Ctrl+F"]; enabled: win.now > 0; onActivated: { win.searching = true; field.forceActiveFocus(); field.selectAll() } }
-  Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: win.pageBy(1) }
-  Shortcut { sequences: ["Ctrl+-"]; onActivated: win.pageBy(-1) }
+  Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; enabled: !paper.up; onActivated: win.pageBy(1) }
+  Shortcut { sequences: ["Ctrl+-"]; enabled: !paper.up; onActivated: win.pageBy(-1) }
   Shortcut { sequences: ["Alt+=", "Alt++"]; onActivated: win.frameBy(1) }
   Shortcut { sequences: ["Alt+-"]; onActivated: win.frameBy(-1) }
   Shortcut { sequences: ["Alt+0"]; onActivated: win.ui = 1 }
-  Shortcut { sequences: ["Ctrl+0"]; onActivated: win.zoom = 1 }
+  Shortcut { sequences: ["Ctrl+0"]; enabled: !paper.up; onActivated: win.zoom = 1 }
   Shortcut { sequences: ["Ctrl+Shift+H"]; onActivated: win.act({ do: "home" }) }
   Shortcut { sequences: ["Ctrl+Shift+C"]; enabled: win.now > 0; onActivated: win.act({ do: "copy", id: win.now }) }
   Shortcut { sequences: ["Ctrl+B"]; enabled: win.now > 0; onActivated: win.askToLeave({ page: true }) }
@@ -387,7 +388,8 @@ Window {
   // A film on the whole screen goes back into its page. The engine leaves this key to the window that holds it.
   Shortcut { sequences: ["Escape"]; enabled: win.film && !hands.on; onActivated: win.reader.unfull() }
   Shortcut { sequences: ["Ctrl+M"]; enabled: hands.on; onActivated: hands.speak() }
-  readonly property bool over: zoom1.up || sent.visible || leave.visible || finding || helping || setting   // something lies over the page
+  readonly property bool camera: hands.on
+  readonly property bool over: zoom1.up || paper.up || sent.visible || leave.visible || finding || helping || setting   // something lies over the page
   property bool bare: false
   readonly property bool film: !!reader && reader.full
   visibility: film || whole ? Window.FullScreen : Window.AutomaticVisibility
@@ -616,7 +618,7 @@ Window {
             else if (what === "after") win.step(1, true)
             else if (what === "escape") win.bare ? win.bare = false : win.goUp()
             else if (what === "pull") pull()
-            else if (what === "link") win.act({ do: "link", url: more.url }, function(r) { if (r.leave && current) win.askToLeave(r.leave) })
+            else if (what === "link") win.act({ do: "link", url: more.url }, function(r) { if (r.leave && current) win.askToLeave(r.leave); if (r.paper && current) paper.open(r.paper) })
           }
         }
       }
@@ -673,7 +675,7 @@ Window {
         elide: Text.ElideRight; textFormat: Text.PlainText; font { family: win.family; pixelSize: 12 }
         color: win.said ? (win.good ? win.hot : win.bad) : win.dim
         readonly property bool toSend: !!win.page && win.page.unsent > 0
-        text: win.said || agentCarry.foot || (agentPill.hovered ? "Click for a new agent in this page's project, or drag it onto a card or the open page to pick that up" : "") || (!win.now ? "Tab  next pile   ·   /  find a page"
+        text: win.said || agentCarry.foot || (paper.up ? "Drag  into any program   ·   Space  down   ·   O  your PDF program   ·   Esc  back to the page" : "") || (agentPill.hovered ? "Click for a new agent in this page's project, or drag it onto a card or the open page to pick that up" : "") || (!win.now ? "Tab  next pile   ·   /  find a page"
           : win.at === "page" ? (toSend ? "Ctrl Shift Enter  send   ·   " : "") + "Tab  next passage   ·   Enter  note on it   ·   ←  →  page   ·   /  find a page   ·   Alt ←  back   ·   " + (hands.on ? "Esc  camera off" : "Esc  cards")
           : (win.wide ? "↑  ↓" : "←  →") + "  card   ·   Enter  read   ·   " + (toSend ? "Ctrl Shift Enter  send" : "/  find") + "   ·   Space  " + (win.page && win.page.status === "done" ? "not done" : "done") + "   ·   Tab  next pile")
       }
@@ -700,6 +702,7 @@ Window {
       card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
     }
     Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } length: win.strike; onGo: win.goToAgent(); onSendOn: win.sendOn(); onStay: win.stay(); onFinished: win.closeSent() }
+    Paper { id: paper; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height; bottomMargin: foot.height } }
     // The mouse's back and forward buttons, over everything that isn't the page itself.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
     Leave { id: leave; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height }

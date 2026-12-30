@@ -407,6 +407,33 @@ class Window(unittest.TestCase):
         self.r.click(*self.r.where("#near", page.name))
         self.up(two); self.assertEqual(self.r.js("document.title", "two.html"), "Second page")
 
+    def test_a_pdf_opens_over_its_page_and_is_dragged_from_there_or_by_its_link(self):
+        # Parker, 2026-12-30: "in my mind I just drag the thing from the window because it maps to a file".
+        d = self.r.dir / "pages"; subprocess.run(["magick", "-size", "300x400", "xc:#c02020", "(", "-size", "300x400", "xc:#2020c0", ")", d / "a b.pdf"], check=True)
+        (d / "keys.toml").write_text("k = 1")
+        page = self.r.page("one.html", PLAIN + "<p><a id=pdf href='a%20b.pdf'>the PDF</a></p><p><a id=toml href='keys.toml'>k</a></p>")
+        (self.r.dir / "drop.qml").write_text('import QtQuick\nimport QtQuick.Window\nWindow { visible: true; x: 700; y: 1100; width: 360; height: 300; title: "Target"; color: "#335"; flags: Qt.X11BypassWindowManagerHint; DropArea { anchors.fill: parent; onEntered: function(e) { e.accept(Qt.CopyAction) } onDropped: function(e) { console.log("GOT " + e.urls.join(" ")); e.accept(Qt.CopyAction) } } }')
+        self.r.start("open", page); self.up(page)
+        out = self.r.dir / "dropped"; t = subprocess.Popen(["/usr/lib/qt6/bin/qml", self.r.dir / "drop.qml"], env={**self.r.env, "QT_FORCE_STDERR_LOGGING": "1"}, stdout=open(out, "w"), stderr=subprocess.STDOUT); self.addCleanup(t.wait); self.addCleanup(t.kill); time.sleep(2)
+        got = lambda: len(re.findall(r"GOT file://\S*/pages/a(?: |%20)b\.pdf", out.read_text()))
+        def pull(x, y):
+            self.r.xdo("mousemove", str(int(x)), str(int(y))); time.sleep(.3); self.r.xdo("mousedown", "1"); time.sleep(.3)
+            for i in range(1, 9): self.r.xdo("mousemove", str(int(x + (880 - x) * i / 8)), str(int(y + (1250 - y) * i / 8))); time.sleep(.1)
+            self.r.xdo("mousemove", "884", "1254"); time.sleep(.3); self.r.xdo("mouseup", "1")
+        pull(*self.r.where("#pdf", page.name)); self.r.until(lambda: got() == 1, 6, "the PDF, by its link")
+        self.assertEqual(self.r.actions().strip(), "", "a link that was dragged was not clicked")
+        shade = lambda: self.r.pixel(300, 700)
+        self.r.click(*self.r.where("#pdf", page.name)); self.r.until(lambda: shade()[:1] in "BCD" and shade()[2:3] in "0123", 10, "its first page")
+        self.r.xdo("mousemove", "300", "700"); self.r.xdo("click", "--repeat", "45", "--delay", "15", "5"); self.r.until(lambda: shade()[4:5] in "BCD", 5, "its second page, by the wheel")
+        self.r.key("Home"); self.r.until(lambda: shade()[:1] in "BCD", 5, "the first again, by a key")
+        if os.environ.get("SHOTS"): time.sleep(1); self.r.shot(Path(os.environ["SHOTS"]) / "pdf.png")
+        pull(300, 700); self.r.until(lambda: got() == 2, 6, "the PDF, from the middle of it")
+        self.assertEqual(self.r.actions().strip(), "", "nothing else opened")
+        self.r.key("o"); self.r.until(lambda: "a b.pdf" in self.r.actions(), 5, "the PDF program")
+        self.r.click(*self.r.where("#pdf", page.name)); self.r.until(lambda: shade()[:1] in "BCD" and shade()[2:3] in "0123", 10, "it again"); self.r.key("Escape"); self.r.until(lambda: shade() == "FFFFFF", 5, "the page again")
+        self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Noted"); self.r.key("ctrl+Return"); self.r.until(lambda: words(page) == ["Noted"], 6, "the keyboard back in the page")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_that_writes_notes_into_a_link_opens_nothing_by_itself(self):
         # Issue 10, and the marketplace's review of 2026-12-20: any key or press let a page hand the browser an address of its making.
         page = self.r.page("leak.html", PLAIN + """<p><a id=web href='https://example.org/'>w</a></p><script>

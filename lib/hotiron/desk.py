@@ -754,12 +754,12 @@ class Desk:
                 n += 1
 
     def media(self, url):
-        """The file behind a picture, a film or a sound on an open page: what a drag carries and a zoom shows."""
-        f = self.sites.file(url)
+        """The file behind a picture, a film, a sound or a link to a paper on an open page: what a drag carries and a zoom shows."""
+        f = self.sites.file(url) or links.local_path(url)
         if f is None:
             return {"uri": url, "remote": True} if re.match(r"https?://", url) and not re.match(r"https?://([^/]*\.)?(localhost|127\.|\[)", url) else {}
         f = f.resolve()
-        return {"uri": f.as_uri(), "path": str(f)} if f.is_file() and re.match("(image|audio|video)/", serve.kind(f)) else {}
+        return {"uri": f.as_uri(), "path": str(f)} if f.is_file() and (re.match("(image|audio|video)/", serve.kind(f)) or f.suffix.lower() in links.PAPERS) else {}
 
     def unpack(self, id, kind, data):
         """One that is written inside the page itself, or drawn there, made into a file so it can be carried."""
@@ -1031,9 +1031,15 @@ class Desk:
             what, where = links.follow(url)
             if what == "sent":
                 return {"said": f"Opened in {where}", "good": True}
+            if what == "paper":  # read over the page, and dragged from there into any program
+                f = where.resolve()
+                return {"paper": {"uri": f.as_uri(), "path": str(f), "name": where.name}}
             with self.lock:
                 page = self.store.find(where) or self.store.add(where, status="done")
             return {"show": page["id"]}
+        elif do == "elsewhere":
+            links.elsewhere(a["url"])
+            return {"said": "Opened in your PDF program", "good": True}
         elif do == "leave":  # that yes. The address is the one the card showed, letter for letter
             if a["url"] != links.shown(a["url"])["url"]:
                 raise ValueError("That isn't the address you were shown")
