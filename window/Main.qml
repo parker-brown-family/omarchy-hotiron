@@ -223,7 +223,7 @@ Window {
     var anvil = function() { if (anvils && sending === id && !win.striking) forge.item.begin() }
     if (page && page.unsent > 0) anvil(); else r.guest("writing()", function(busy) { if (busy) anvil() })
     r.finish(function(whole) { if (!whole) { sending = 0; callOff(); return tell("The picture in your note isn't in yet, so nothing was sent", false) } r.snapshot(function(state) {
-      act({ do: "send", id: id, state: state, shown: shown.how, session: shown.session }, function(got) {
+      act({ do: "send", id: id, state: state, shown: shown.to || shown.how, session: shown.session }, function(got) {
         if (sending === id) sending = 0
         if (got.failed) return callOff()
         if (now !== id) { if (win.striking) forge.item.answer(null); if (overdue) tell(sent.said(got), got.good); return }
@@ -253,7 +253,7 @@ Window {
     var n = sent.news
     if (!n || n.state !== "ask" || sending) return
     sending = n.page; sent.out(); tell("Starting it with your notes", true)
-    act({ do: "send on", id: n.page, send: n.send, how: n.how }, function(got) {
+    act({ do: "send on", id: n.page, send: n.send, to: n.to }, function(got) {
       sending = 0
       if (got.failed) return
       got.title = n.title; got.page = n.page
@@ -616,7 +616,7 @@ Window {
             else if (what === "after") win.step(1, true)
             else if (what === "escape") win.bare ? win.bare = false : win.goUp()
             else if (what === "pull") pull()
-            else if (what === "link") win.act({ do: "link", url: more.url }, function(r) { if (r.leave && current) win.askToLeave(r.leave); if (r.paper && current) paper.open(r.paper) })
+            else if (what === "link") win.act({ do: "link", id: key, url: more.url, pressed: more.pressed }, function(r) { if (r.leave && current) win.askToLeave(r.leave); if (r.paper && current) paper.open(r.paper) })
           }
         }
       }
@@ -705,7 +705,15 @@ Window {
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
     Leave { id: leave; win: main; anchors { fill: parent; leftMargin: win.spine; topMargin: band.height }
       onNo: { out(); win.goIn() }
-      onYes: function(what) { out(); win.act(what.page ? { do: "browser", id: win.now } : { do: "leave", url: what.url }); win.goIn() } }
+      onYes: function(what, always) {
+        var r = win.reader
+        out(); win.goIn()
+        if (what.apps) win.act({ do: "app", id: win.now, apps: what.apps, always: always }, function(got) { if (!got.failed && r) r.load() })
+        else win.act(what.page ? { do: "browser", id: win.now } : { do: "leave", url: what.url, always: always })
+      } }
+    // A page with a running app in it says so once it is being read, and nothing else is in the way.
+    Timer { interval: 400; repeat: true; running: win.at === "page" && !!win.reader && win.reader.apps.length > 0 && !win.over && !win.striking
+      onTriggered: { var a = win.reader.apps; win.reader.apps = []; win.askToLeave({ apps: a }) } }
     Zoom { id: zoom1; win: main }
     // Over the page, and over whatever covers it: a camera that is on is never out of sight.
     Hands { id: hands; win: main; x: stage.x; y: stage.y; width: stage.width; height: stage.height

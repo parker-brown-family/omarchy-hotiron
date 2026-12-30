@@ -10,10 +10,10 @@ press or a drop in the window opens one. The press is made known to the Omarchy 
 that started this process, on its standard output, which no other program can write
 to; Terminal Delight asks the shell about it, and opens the tab without asking the
 person again. A Hotiron the shell did not start gets Terminal Delight's question."""
-import os, re, secrets, shlex, shutil, subprocess, sys, tempfile, time
+import json, os, re, secrets, shlex, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
-from . import doors, pages, store
+from . import doors, pages, store, wake
 
 MOST_RUN = 400  # the longest command Terminal Delight takes
 
@@ -45,6 +45,21 @@ def folder(page):
             pass
     at = Path(page.get("folder") or Path(page["path"]).parent)
     return store.repository(at) or (str(at) if at.is_dir() else str(Path.home()))
+
+
+def whose(page):
+    """Who a page's notes are for: its conversation, or for an agent that names none, the seat it is in."""
+    return page["session"] or (json.dumps([page[k] for k in ("window", "pane", "seat", "pid", "pid_started")]) if page["window"] or page["seat"] or page["pid"] else "")
+
+
+def place(page):
+    """Where notes go that can't be typed to the page's agent: (its conversation or None, the place). The place is all a
+    person is shown of it and says yes to: what happens there (see wake.route), which agent, which conversation and which
+    folder. `to` is those in one string. A send carries the one its button named, and one letter of difference asks."""
+    found = wake.conversation(page)
+    at = {"how": "copy" if found and found["running"] else "reopen" if found else "new", "agent": found["agent"] if found else chosen(),
+          "session": found["session"] if found else "", "cwd": found["cwd"] if found else folder(page)}
+    return found, {**at, "to": json.dumps(at, sort_keys=True)}
 
 
 def short(path):
@@ -164,12 +179,13 @@ def ready(page):
     return place if shutil.which(td) and doors.run([td, "ctl", "ping", *place], seconds=5)[0] == 0 else None
 
 
-def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", names=None):
+def open_agent(page, notes=None, pickup=False, cwd=None, woken=None, told="", names=None, name=None):
     """Open the agent. Returns what to say in the foot, whether it went, and what Terminal Delight answered:
     opening when it took the press, queued when it asks the person first, failed when nothing opened.
     `woken` is a conversation from wake.conversation, opened again with the notes in `notes` as its first prompt.
-    `told` is the file it reads, when the caller wrote it first; `names` the tab's and the pane's titles."""
-    agent = woken["agent"] if woken else chosen()
+    `told` is the file it reads, when the caller wrote it first; `names` the tab's and the pane's titles.
+    `name` is the agent to open and `cwd` its folder, where the person was already shown them."""
+    agent = woken["agent"] if woken else chosen() if name is None else name
     if not agent:
         return {"said": "No agent is chosen. Choose one with: omarchy default agent", "good": False, "state": "failed"}
     td, place = delight(), ready(page)

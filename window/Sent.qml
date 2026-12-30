@@ -16,10 +16,10 @@ Item {
   readonly property string word: !news ? "" : asks ? "NOT SENT YET" : news.state === "delivered" ? "STRUCK" : news.state === "waiting" ? (news.how && !news.asks ? (news.how === "reopen" ? "WOKEN" : "NEW AGENT STARTED") : "IN THE FIRE") : news.state === "unknown" ? "NO WORD YET" : "NOT DELIVERED"
   function said(n) {
     return n.state === "delivered" ? win.notes(n.n) + " handed to " + n.who + (n.why ? ". " + n.why.charAt(0).toUpperCase() + n.why.slice(1) : "")
-      : n.state === "ask" ? n.who + " didn't take your " + win.notes(n.n) + (n.because ? ": " + n.because : "") + ". "
+      : n.state === "ask" ? (n.because ? n.who + " didn't take your " + win.notes(n.n) + ": " + n.because : "Your " + win.notes(n.n) + " can't go where the button said any more") + ". "
         + (n.how === "reopen" ? "Its own conversation (" + n.session + ") can be opened again with them, in " + n.folder
           : n.how === "copy" ? "A new agent can be started with them from a copy of its conversation (" + n.session + "), in " + n.folder
-          : "No conversation of its own was found. A new agent can be started, told this page and your notes, in " + n.folder)
+          : "No conversation of its own was found. A new agent" + (n.opens ? " (" + n.opens + ")" : "") + " can be started, told this page and your notes, in " + n.folder)
         + ". Nothing has been started. Your notes are kept" + (n.clip ? ", and on your clipboard" : "")
       : n.how && n.asks ? n.why
       : n.how === "copy" ? "A new agent was started from the same conversation (" + n.session + "), with your " + win.notes(n.n) + ". The one that made the page couldn't be typed into" + (n.because ? ": " + n.because : "")

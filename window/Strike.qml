@@ -15,8 +15,8 @@ Item {
   readonly property string label: (how === "new" || how === "copy") ? "Send " + win.notes(n) + " to a new agent" : (how === "wake" || how === "reopen") ? "Wake and send " + win.notes(n) : "Send " + win.notes(n)
   readonly property string does: how === "reopen" ? who + "'s terminal is closed. Its own conversation opens again in a new Terminal Delight tab" + (route.folder ? ", in " + route.folder : "") + ", with your notes as its first message."
     : how === "wake" ? "The agent that made this page is asleep. Terminal Delight wakes it and types your notes in."
-    : how === "copy" ? who + " is open where Hotiron can't type. A new agent starts from a copy of its conversation in a new Terminal Delight tab, with your notes as its first message."
-    : how === "new" ? "No agent that made this page can be reached. A new agent opens in Terminal Delight, told this page and your notes."
+    : how === "copy" ? who + " is open where Hotiron can't type. A new agent starts from a copy of its conversation in a new Terminal Delight tab" + (route.folder ? ", in " + route.folder : "") + ", with your notes as its first message."
+    : how === "new" ? "No agent that made this page can be reached. A new agent" + (route.agent ? " (" + route.agent + ")" : "") + " opens in Terminal Delight" + (route.folder ? ", in " + route.folder : "") + ", told this page and your notes."
     : "They go to the agent that made this page, and it starts on them."
   readonly property var tip: busy ? { title: "Sending", words: "Your notes are on their way to the agent." }
     : n ? { title: label, words: does + " Only notes added since your last send go.", keys: "Ctrl Shift Enter" }

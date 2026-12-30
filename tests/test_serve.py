@@ -1,6 +1,7 @@
 """What a page may and may not get, asked the way a browser asks."""
 import http.client, json, os, sys, tempfile, threading, unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import quote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,7 +51,10 @@ class Serve(unittest.TestCase):
         walls = lambda: self.get("in/page.html", "document", "none").getheader("Content-Security-Policy")
         self.assertEqual(self.through(at + "/x").status, 403); self.assertNotIn("frame-src", walls())
         self.desk.store.add(self.dir / "in/page.html", apps=[at, own]); self.assertEqual(self.through(at + "/x").status, 403, "not before the page is opened")
-        self.desk.open(self.id); self.assertIn(at, walls().split("frame-src")[1]); self.assertNotIn(at, walls().split("frame-src")[0])
+        # A page can put what is on it, unsent notes too, in the address it gives its app, so the app waits for the person's yes.
+        self.assertEqual(self.desk.open(self.id)["apps"], [at, own]); self.assertEqual(self.through(at + "/x").status, 403, "nor before their yes"); self.assertNotIn("frame-src", walls())
+        self.desk.act({"do": "app", "id": self.id, "apps": [at, own, "http://127.0.0.1:1"]}); self.assertEqual(json.loads(self.desk.store.get(self.id)["apps_ok"]), sorted([at, own]), "only what its agent named")
+        self.assertEqual(self.desk.open(self.id)["apps"], []); self.assertIn(at, walls().split("frame-src")[1]); self.assertNotIn(at, walls().split("frame-src")[0])
         self.assertEqual(self.through(at + "/x?y=1").text, b"GET /x?y=1 None "); self.assertEqual(self.through(at + "/x", "POST", b"seeds").text, b"POST /x None seeds"); self.assertEqual(self.through(at, "PUT", b"").text, b"PUT / None ")
         for bad in (own + "/x", "http://example.com/x", f"http://localhost:{s.server_port}/x", f"http://a@127.0.0.1:{s.server_port}/x", "https" + at[4:] + "/x"):
             self.assertEqual(self.through(bad).status, 403, bad)
@@ -58,6 +62,12 @@ class Serve(unittest.TestCase):
         c.request("CONNECT", f"127.0.0.1:{s.server_port}"); self.assertGreaterEqual(c.getresponse().status, 400, "no tunnel, even to the app")
         self.desk.store.add(self.dir / "in/page.html"); self.desk.open(self.id); self.assertEqual(self.through(at + "/x").status, 200, "handed over again, it keeps its app")
         s.shutdown(); s.server_close(); r = self.through(at + "/x"); self.assertEqual(r.status, 502); self.assertIn(b"Nothing is answering", r.text)
+
+    def test_a_yes_is_for_the_app_the_card_named_and_a_setting_can_give_it_for_all(self):
+        self.desk.store.add(self.dir / "in/page.html", apps=["http://127.0.0.1:9001"]); self.desk.act({"do": "app", "id": self.id, "apps": ["http://127.0.0.1:9001"]})
+        self.desk.store.add(self.dir / "in/page.html", apps=["http://127.0.0.1:9001", "http://127.0.0.1:9002"]); self.assertEqual(self.desk.open(self.id)["apps"], ["http://127.0.0.1:9002"])
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": d}):
+            self.desk.act({"do": "app", "id": self.id, "apps": [], "always": True}); self.assertEqual(self.desk.settings()["apps"], "straight"); self.assertEqual(self.desk.open(self.id)["apps"], [])
 
     def test_an_app_is_on_this_machine_and_a_page_that_shows_one_unnamed_is_noticed(self):
         from hotiron import apps

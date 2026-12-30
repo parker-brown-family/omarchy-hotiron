@@ -5,6 +5,7 @@ up relatively slowly", and of four swings he picked the whip, with "the maximum 
 piece of the steel", and the hot end is resting on the anvil, waiting."""
 import json, os, subprocess, unittest
 from pathlib import Path
+import still  # nothing here reaches the desktop
 from test_strike_window import no_3d
 
 HERE = Path(__file__).resolve().parent

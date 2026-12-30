@@ -138,7 +138,7 @@ class Store:
     def catch_up(self):
         """A list made by an earlier version gets what was added since."""
         have = {r[1] for r in self.db.execute("pragma table_info(pages)")}
-        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real"), ("label_was", "text"), ("apps", "text not null default ''")):
+        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real"), ("label_was", "text"), ("apps", "text not null default ''"), ("apps_ok", "text not null default ''")):
             if name not in have:
                 try:
                     self.db.execute(f"alter table pages add column {name} {kind}")

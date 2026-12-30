@@ -206,7 +206,7 @@ class Woken(Rigged):
         if self.shots(): time.sleep(6); self.r.xdo("mousemove", str(self.width - 150), "277"); time.sleep(1.2); self.r.shot(self.shots() / "send-copies-tip.png"); self.r.xdo("mousemove", "20", str(self.height // 2))
         self.r.key("ctrl+shift+Return"); self.r.until(self.tabs, 8, "the request for a tab")
         run = shlex.split(self.arg(self.tabs()[0], "--run")); self.assertEqual(run[:7], ["claude", "--permission-mode", "auto", "--resume", self.SESSION, "--fork-session", "--"])
-        self.assertIn("Peas first", Path(run[7].split("Read ")[1].split(":")[0]).read_text()); self.assertIn("deliver", got, "the agent's own pane was tried first")
+        self.assertIn("Peas first", Path(run[7].split("Read ")[1].split(":")[0]).read_text()); self.assertNotIn("deliver", got, "the button said a new agent, so its own pane was left alone")
         time.sleep(8)  # longer than the strike: the card stays, since Terminal Delight has just come to the front
         if self.shots(): self.r.shot(self.shots() / "send-copied.png")
         self.assertNotIn("wl-copy", self.r.actions())

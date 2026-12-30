@@ -9,9 +9,12 @@ Item {
   property bool current: false
   property var given: null            // what the desk said about this page
   property bool ready: false
+  property var apps: []               // running apps its agent named that the person hasn't been asked about yet
   property string last: ""
   property int looks: 0               // so an older look at the page can't undo a newer one
   property real touched: 0            // when the person last pressed something in the page
+  property string pressed: ""         // the link to the web or the mail they pressed, if it was one
+  function link(url) { var on = Date.now() - touched < 3000 ? pressed : ""; touched = 0; pressed = ""; asked("link", { url: url.toString(), pressed: on }) }
   readonly property bool full: view.isFullScreen
   function unfull() { view.triggerWebAction(WebEngineView.ExitFullScreen) }
   readonly property bool focused: view.activeFocus
@@ -72,6 +75,7 @@ Item {
     win.act({ do: "open", id: pageId }, function(r) {
       if (r.failed) return
       given = r
+      apps = r.apps || []
       var first = WebEngine.script(), guest = WebEngine.script()
       first.name = "first"; first.injectionPoint = WebEngineScript.DocumentCreation; first.worldId = WebEngineScript.MainWorld
       first.sourceCode = r.boot || ";"
@@ -221,12 +225,9 @@ Item {
       if (r.url.toString() === "about:blank") return
       r.reject()
       var asked = r.navigationType === WebEngineNavigationRequest.LinkClickedNavigation || r.navigationType === WebEngineNavigationRequest.FormSubmittedNavigation
-      if (asked && Date.now() - root.touched < 3000) {
-        root.touched = 0
-        root.asked("link", { url: r.url.toString() })
-      }
+      if (asked && Date.now() - root.touched < 3000) root.link(r.url)
     }
-    onNewWindowRequested: function(r) { if (r.userInitiated) root.asked("link", { url: r.requestedUrl.toString() }) }
+    onNewWindowRequested: function(r) { if (r.userInitiated) root.link(r.requestedUrl) }
     onLoadingChanged: function(i) {
       if (i.status === WebEngineView.LoadSucceededStatus) {
         root.ready = true
@@ -238,7 +239,7 @@ Item {
       if (!root.given || text.indexOf(root.given.nonce) !== 0) return
       try { var m = JSON.parse(text.slice(root.given.nonce.length)) } catch (e) { return }
       if (m.what === "up") { root.ready = true; if (root.current && root.wanted) root.take(); return }
-      if (m.what === "touch") { root.touched = Date.now(); return }
+      if (m.what === "touch") { root.touched = Date.now(); root.pressed = m.link || ""; return }
       if (m.what === "film") { said.show(m.said); return }
       if (m.what === "shut") { win.unzoom(); return }
       // A step of the gallery (, and .): a film fills the screen in the page, a picture grows over it as a click does.

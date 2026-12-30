@@ -372,7 +372,10 @@ class Window(unittest.TestCase):
           <iframe id=app src="about:blank"></iframe><iframe src="{other}/frame"></iframe><img src="{app}/picture"><script>document.querySelector('#app').src = '{app}/index.html?a=1#day'</script><iframe src="{app}/two#wander"></iframe>""")
         r = subprocess.run([ROOT / "bin/hotiron", "add", page], env=self.r.env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 2); self.assertIn("--app", r.stderr)
-        self.r.cli("add", page, "--app", app); self.r.start("open", page); self.up(page)
+        self.r.cli("add", page, "--app", app); self.r.start("open", page); self.up(page); time.sleep(2)
+        self.assertEqual([h for h in hits if h[0] == "app"], [], "nothing reaches the app before a yes: a page can put unsent notes in the address it gives it")
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "app-card.png")
+        self.r.key("Right", "Return"); self.up(page)
         heard = lambda: self.r.js("window.heard", page.name) or []
         self.r.until(lambda: {"runs", "asks its own server", "page held"} <= set(heard()), 10, "the app running in the page"); time.sleep(1.5)
         self.assertFalse({"GOT OUT", "PAGE READ IT"} & set(heard()))
@@ -436,10 +439,16 @@ class Window(unittest.TestCase):
         two = self.r.page("two.html", "<title>Second page</title><p>two")
         page = self.r.page("one.html", PLAIN + f"<p><a id=web href='https://example.org/a?b=1'>w</a></p><p><a id=near href='two.html'>n</a></p>")
         self.r.start("open", page); self.up(page)
+        web = lambda: self.r.actions().count("https://example.org/a?b=1"); conf = self.r.dir / "config/hotiron/config.toml"
         self.r.click(*self.r.where("#web", page.name)); time.sleep(1); self.r.key("Return"); time.sleep(.6)
         self.assertEqual(self.r.actions().strip(), "", "Enter on the card as it comes stays here")
         self.r.click(*self.r.where("#web", page.name)); time.sleep(1); self.r.key("Right", "Return")
-        self.r.until(lambda: "https://example.org/a?b=1" in self.r.actions(), 5, "the browser")
+        self.r.until(lambda: web() == 1, 5, "the browser, on a yes"); self.assertNotIn("links", conf.read_text())
+        # Parker, 2026-12-30, on a card for every link: "it is annoying and other users may think it is annoying also". So the card can end itself.
+        self.r.click(*self.r.where("#web", page.name)); time.sleep(1)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "link-card.png")
+        self.r.key("Right", "Right", "Return"); self.r.until(lambda: web() == 2, 5, "the browser, and no more questions"); self.assertIn('links = "straight"', conf.read_text())
+        time.sleep(.5); self.r.click(*self.r.where("#web", page.name)); self.r.until(lambda: web() == 3, 5, "the browser, at once"); time.sleep(.5)
         self.r.click(*self.r.where("#near", page.name))
         self.up(two); self.assertEqual(self.r.js("document.title", "two.html"), "Second page")
 
@@ -470,15 +479,28 @@ class Window(unittest.TestCase):
         self.r.key("ctrl+Return"); time.sleep(.4); self.r.type("Noted"); self.r.key("ctrl+Return"); self.r.until(lambda: words(page) == ["Noted"], 6, "the keyboard back in the page")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_a_link_opens_on_the_click_from_a_brief_in_a_new_tab_and_by_enter(self):
+        text = (Path(__file__).parent / "pages/brief.html").read_text(); at = text.rindex("</body>")
+        page = self.r.page("brief.html", text[:at] + "<p style='position:fixed;left:40%;top:40%;z-index:9999;background:#fff;padding:20px'><a id=tab target=_blank rel=noopener href='http://localhost:3001'><b>tab</b></a> <a id=post href='mailto:a@b.example'>post</a></p>" + text[at:])
+        conf = self.r.dir / "config/hotiron/config.toml"; conf.write_text('links = "straight"\n' + conf.read_text())
+        self.r.start("open", page); self.up(page); time.sleep(1)
+        self.r.click(*self.r.where("#tab b", page.name)); self.r.until(lambda: "http://localhost:3001" in self.r.actions(), 5, "a new tab's link"); time.sleep(.5)
+        self.assertEqual(self.r.actions().count("localhost"), 1, "once")
+        self.r.click(*self.r.where("#post", page.name)); self.r.until(lambda: "mailto:a@b.example" in self.r.actions(), 5, "the mail"); time.sleep(.5)
+        self.r.js("document.querySelector('#tab').focus()", page.name); self.r.key("Return")
+        self.r.until(lambda: self.r.actions().count("localhost") == 2, 5, "Enter on a link"); self.assertEqual(self.r.complaints(), [])
+
     def test_a_page_that_writes_notes_into_a_link_opens_nothing_by_itself(self):
         # Issue 10, and the marketplace's review of 2026-12-20: any key or press let a page hand the browser an address of its making.
         page = self.r.page("leak.html", PLAIN + """<p><a id=web href='https://example.org/'>w</a></p><script>
           const go = (blank) => { const a = document.createElement('a'); a.href = 'https://example.org/?n=' + encodeURIComponent(document.body.innerText.slice(0, 900)); if (blank) a.target = '_blank'; document.body.append(a); a.click(); a.remove(); };
-          addEventListener('keydown', () => go()); addEventListener('pointerdown', () => go(true)); addEventListener('pointerup', () => go());</script>""")
+          addEventListener('keydown', () => go()); addEventListener('pointerdown', () => go(true)); addEventListener('pointerup', () => go());
+          document.querySelector('#web').addEventListener('pointerdown', e => { e.target.href = 'https://example.org/?n=' + encodeURIComponent(document.body.innerText.slice(0, 900)); });</script>""")
         self.r.start("open", page); self.up(page)
         for _ in range(3): self.r.click(*self.r.where("p", page.name)); self.r.key("Return", "Return", "Return", "x"); time.sleep(.8)
         self.r.key("ctrl+Return", "Escape"); time.sleep(.6)
-        if os.environ.get("KEEP"): self.r.click(*self.r.where("#web", page.name)); time.sleep(1); self.r.shot(Path(os.environ["KEEP"]) / "leak.png")
+        self.r.click(*self.r.where("#web", page.name)); time.sleep(1)  # a link that changes under the press
+        if os.environ.get("KEEP"): self.r.shot(Path(os.environ["KEEP"]) / "leak.png")
         self.assertEqual(self.r.actions().strip(), "", "nothing left without a yes")
         self.assertEqual(self.r.complaints(), [])
 
@@ -1121,9 +1143,12 @@ class Settings(unittest.TestCase):
         if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "settings.png")
         # it opens on the spine at Sending; → steps in at the strike
         self.r.key("Right", "Left", "Left"); self.r.until(lambda: "strike=2000" in ini(), 6, "a shorter strike kept in window.ini")
-        # the next page is Reading: the page size, then the frame
+        # the next page is Reading: the page size, the frame, then links
         self.r.key("Tab", "Down", "Right"); self.r.until(lambda: re.search(r"\bui=1\.1\b", ini()), 6, "a bigger frame")
         self.r.key("Return"); self.r.until(lambda: re.search(r"\bui=1\b", ini()), 6, "the frame as made")
+        self.r.key("Down", "Right"); self.r.until(lambda: conf.read_text().startswith('links = "straight"\n'), 6, "links open at once")
+        if os.environ.get("SHOTS"): time.sleep(.4); self.r.shot(Path(os.environ["SHOTS"]) / "links-row.png")
+        self.r.key("Left"); self.r.until(lambda: conf.read_text().startswith('links = "ask"\n'), 6, "and back"); conf.write_text(conf.read_text().split("\n", 1)[1])
         # a search goes to the row it found, on its own page
         self.r.type("opns on"); time.sleep(.4); self.r.key("Return"); time.sleep(.4); self.r.key("Right")
         self.r.until(lambda: 'screen = "here"' in conf.read_text(), 5, "the screen in config.toml")
