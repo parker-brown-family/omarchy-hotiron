@@ -343,6 +343,42 @@ class Window(unittest.TestCase):
         self.assertGreater(self.r.js("document.querySelector('#own').naturalWidth", page.name), 0, "what is its own still shows")
         self.assertEqual([u for u in self.r.js("window.stopped", page.name) if not re.match(r"(https?|wss?)://127\.0\.0\.1:%d" % far.server_port, u)], [], "its own PDF and pages stopped")
 
+    def test_a_page_in_a_folder_whose_name_an_address_must_spell_out_opens_and_opens_again(self):
+        # The window took such a page's own first load for a page wandering off, and showed nothing without a word.
+        page = self.r.page("Seed sheets/50% caf\u00e9 #2/seeds.html", PLAIN); self.r.cli("add", page); self.r.start("open", page)
+        shown = lambda: self.r.js("document.querySelector('h1')?.textContent || ''", page.name)
+        self.r.until(lambda: shown() == "Seeds", 12, "the page drawn")
+        self.r.js("window.old = 1", page.name); page.write_text(PLAIN.replace(">Seeds</h1>", ">Bulbs</h1>")); self.r.key("ctrl+r")
+        self.r.until(lambda: shown() == "Bulbs", 8, "the page as it is now")
+        self.assertEqual(self.r.complaints(), [])
+
+    def test_a_page_shows_the_app_its_agent_named_and_nothing_else(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        hits = []
+        def server(name, body=b""):
+            class App(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    hits.append((name, self.path)); self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+                def do_POST(self):
+                    self.rfile.read(int(self.headers["Content-Length"])); self.do_GET()
+                def log_message(self, *a): pass
+            s = ThreadingHTTPServer(("127.0.0.1", 0), App); threading.Thread(target=s.serve_forever, daemon=True).start(); self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
+            return f"http://127.0.0.1:{s.server_port}"
+        other = server("other")
+        app = server("app", f"""<h1>The app</h1><script>const say = m => parent.postMessage(m, '*'); say('runs');
+          fetch('/data', {{ method: 'POST', body: 'x' }}).then(r => r.text()).then(() => say('asks its own server'));
+          fetch('{other}/from-the-app').then(() => say('GOT OUT'), () => 0); location.hash === '#wander' && (location = '{other}/wandered')</script>""".encode())
+        page = self.r.page("live.html", PLAIN + f"""<script>window.heard = []; addEventListener('message', e => heard.push(e.data)); fetch('{app}/from-the-page').then(() => heard.push('PAGE READ IT'), () => heard.push('page held'))</script>
+          <iframe id=app src="about:blank"></iframe><iframe src="{other}/frame"></iframe><img src="{app}/picture"><script>document.querySelector('#app').src = '{app}/index.html?a=1#day'</script><iframe src="{app}/two#wander"></iframe>""")
+        r = subprocess.run([ROOT / "bin/hotiron", "add", page], env=self.r.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2); self.assertIn("--app", r.stderr)
+        self.r.cli("add", page, "--app", app); self.r.start("open", page); self.up(page)
+        heard = lambda: self.r.js("window.heard", page.name) or []
+        self.r.until(lambda: {"runs", "asks its own server", "page held"} <= set(heard()), 10, "the app running in the page"); time.sleep(1.5)
+        self.assertFalse({"GOT OUT", "PAGE READ IT"} & set(heard()))
+        self.assertEqual([h for h in hits if h[0] == "other"], [], "an app nobody named was reached")
+        self.assertIn(("app", "/index.html?a=1"), hits); self.assertFalse({("app", "/from-the-page"), ("app", "/picture")} & set(hits), "a page reaches its app only by showing it")
+
     def test_webrtc_and_a_warmed_up_connection_reach_nothing_past_this_machine(self):
         # A page's walls don't govern these two, so the window sends the engine to a proxy that isn't there (desk.shut).
         # Servers stand at this machine's own address on its network and at another port on loopback, which Chromium would let skip a proxy.

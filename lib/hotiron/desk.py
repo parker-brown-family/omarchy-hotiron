@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
-from . import agent, doors, hands, home, links, pages, serve, wake
+from . import agent, apps, doors, hands, home, links, pages, serve, wake
 from .store import LOOK_LATE, PILES, Store, repository, short_title, when
 
 
@@ -43,10 +43,12 @@ ROOM = 1024  # MiB free on the card, under which the page engine doesn't start o
 MESA = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")  # the drawing library that can work on the processor alone
 MOST_LOG = 32 << 20  # window.log is emptied past this: an engine repeating itself would otherwise fill the disk
 # The page engine reaches nothing but Hotiron. A page's own walls (serve.walls) don't govern WebRTC or a connection warmed
-# up ahead of time, so everything goes to a proxy that isn't there, and WebRTC may go only by the proxy. Chromium would
-# let every address on this machine, and link-local ones on the network, skip a proxy; only Hotiron's own port may.
+# up ahead of time, so everything goes to a proxy, and WebRTC may go only by the proxy. The proxy is Hotiron itself, which
+# refuses all but an app the page's agent named (apps.py) and opens no tunnel. It is called out.localhost because the rule
+# that no name resolves would catch 127.0.0.1 too. Chromium would let every address on this machine, and link-local ones on
+# the network, skip a proxy; only Hotiron's own port may.
 def shut(port):
-    return f"--proxy-server=http://127.0.0.1:9 --proxy-bypass-list=<-loopback>;127.0.0.1:{port};*.localhost:{port} --force-webrtc-ip-handling-policy=disable_non_proxied_udp --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\""
+    return f"--proxy-server=http://out.localhost:{port} --proxy-bypass-list=<-loopback>;127.0.0.1:{port};*.localhost:{port} --force-webrtc-ip-handling-policy=disable_non_proxied_udp --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\""
 
 
 QML = next((q for q in ("/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml") if os.path.exists(q)), shutil.which("qml6") or "")
@@ -364,7 +366,7 @@ class Desk:
                 self.sought.add(id)
                 threading.Thread(target=self.whose, args=(page,), daemon=True).start()
             token = hmac.new(self.key, str(path).encode(), hashlib.sha256).hexdigest()[:32]
-            url, nonce = self.sites.open(token, id, path), secrets.token_urlsafe(16)
+            url, nonce = self.sites.open(token, id, path, apps.of(page)), secrets.token_urlsafe(16)
             try:
                 notes, concurs, _ = self.store.notes_of(page)
             except ValueError:
@@ -1347,6 +1349,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         desk = self.server.desk
         try:
+            if not self.path.startswith("/"):
+                return apps.pass_on(self, desk.sites)
             if desk.ticket and self.window("hello", desk.ticket) and self.mine():
                 desk.ticket = ""
                 return self.reply(200, {"address": f"{desk.origin}/ui/{desk.ui}"})
@@ -1359,7 +1363,17 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True
 
+    def for_an_app(self):
+        """What only an app shown in a page asks for."""
+        try:
+            apps.pass_on(self, self.server.desk.sites)
+        except OSError:
+            self.close_connection = True
+    do_HEAD = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = for_an_app
+
     def do_POST(self):
+        if not self.path.startswith("/"):
+            return self.for_an_app()
         id, size = self.saver(), self.headers.get("Content-Length", "")
         desk, page = self.server.desk, id is not None
         if not (page or self.window("act")) or not size.isdigit() or int(size) > (MOST_POST if page else MOST_PICTURE * 3 // 2):
