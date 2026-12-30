@@ -455,8 +455,8 @@ def kind_of(path, raw):
     return "kit" if find_island(s, "report-notes") and find_notes_js(s) is not None else "plain"
 
 
-def authored(raw):
-    """A fingerprint of everything but the reader's notes, so a saved note is not news."""
+def apart_from_notes(raw):
+    """The page's bytes in pieces, without the reader's notes and the comment that repeats them."""
     s, cuts = raw.decode("latin-1"), []
     for name in ("report-notes", "report-concurs", "report-reading"):
         i = find_island(s, name)
@@ -465,11 +465,18 @@ def authored(raw):
     mirror = scan(s)[1]
     if mirror and mirror[1]:
         cuts.append(mirror)
-    h, o = hashlib.sha256(), 0
+    o = 0
     for a, b in sorted(cuts) + [(len(raw), 0)]:
         if a >= o:
-            h.update(b"".join(raw[o:a].split()))  # a block put in or taken out moves the spaces around it
+            yield raw[o:a]
             o = b
+
+
+def authored(raw):
+    """A fingerprint of everything but the reader's notes, so a saved note is not news."""
+    h = hashlib.sha256()
+    for piece in apart_from_notes(raw):
+        h.update(b"".join(piece.split()))  # a block put in or taken out moves the spaces around it
     return h.hexdigest()
 
 

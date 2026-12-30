@@ -616,7 +616,7 @@ Window {
             else if (what === "after") win.step(1, true)
             else if (what === "escape") win.bare ? win.bare = false : win.goUp()
             else if (what === "pull") pull()
-            else if (what === "link") win.act({ do: "link", url: more.url }, function(r) { if (r.leave && current) win.askToLeave(r.leave) })
+            else if (what === "link") win.act({ do: "link", id: key, url: more.url, pressed: more.pressed }, function(r) { if (r.leave && current) win.askToLeave(r.leave) })
           }
         }
       }

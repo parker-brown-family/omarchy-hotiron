@@ -382,7 +382,11 @@ setInterval(() => {
 document.addEventListener('visibilitychange', report);
 
 // Leaving the page takes a press of the person's, not only a script's.
-for (const what of ['pointerdown', 'keydown']) addEventListener(what, e => { if (e.isTrusted && !e.repeat) tell('touch'); }, { capture: true, passive: true });
+for (const what of ['pointerdown', 'keydown']) addEventListener(what, e => {
+  if (!e.isTrusted || e.repeat) return;
+  const a = e.composedPath().find(n => n.localName === 'a' || n.localName === 'area'), to = a && a.href ? String(a.href.baseVal || a.href) : '';
+  tell('touch', { link: /^(https?|mailto):/i.test(to) && to.length < 8000 ? to : '' });  // the link as it stood when it was pressed, before the page's own scripts hear of it
+}, { capture: true, passive: true });
 
 // A saved brief stops file: links itself, because a served page can't follow them. Here they work.
 // A brief made before its Sections panel could open upwards: opened low in the window it ran off the bottom, and one

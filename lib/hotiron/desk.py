@@ -106,8 +106,10 @@ def config():
 # screen: which screen the window opens on while no place is kept.
 # new_agent: what a send does when it can't go where its button said. "ask" shows the person where it would go instead
 # and waits for their yes; "straight" goes there at once.
+# links: a link to the web or the mail that the person pressed opens at once ("straight") when the page's own file holds its
+# address, or after a card has shown it ("ask"). An address a script made up is always shown first.
 # draw: "steady" draws pages without the card where the desktop uses an NVIDIA one; "card" draws them with it (steady()).
-WORDS = {"screen": ("tall", "here"), "new_agent": ("ask", "straight"), "draw": ("steady", "card")}
+WORDS = {"screen": ("tall", "here"), "new_agent": ("ask", "straight"), "links": ("straight", "ask"), "draw": ("steady", "card")}
 
 
 def word(key):
@@ -1000,8 +1002,8 @@ class Desk:
         elif do == "screen":
             set_word("screen", a.get("to"))
             return {**self.settings(), "said": "Next time it opens " + ("on the upright screen, when there is one" if a["to"] == "tall" else "where you are") + ", until you keep a place", "good": True}
-        elif do == "new_agent":
-            set_word("new_agent", a.get("to"))
+        elif do in ("new_agent", "links"):
+            set_word(do, a.get("to"))
             return self.settings()
         elif do == "strike":
             set_strike(a.get("key"), a.get("to"))
@@ -1027,6 +1029,9 @@ class Desk:
             here = self.sites.file(a["url"])
             url = here.as_uri() if here else a["url"]
             if links.leaves(url):  # out to the web or the mail: shown to the person first, whole, and opened only on their yes
+                own = word("links") == "straight" and self.own_link(id, url, a.get("pressed"))
+                if own:
+                    return {"said": f"Opened in {links.follow(own)[1]}", "good": True}
                 return {"leave": links.shown(url)}
             what, where = links.follow(url)
             if what == "sent":
@@ -1067,6 +1072,15 @@ class Desk:
         self.bump()
         return {}
 
+    def own_link(self, id, url, pressed):
+        """The address the person pressed, as the open page's own file has it, or None: then they are asked."""
+        with self.lock:
+            page = self.store.get(id) if id and pressed else None
+        try:
+            return links.written(Path(page["path"]).read_bytes(), url, str(pressed)) if page else None
+        except OSError:
+            return None
+
     def settings(self):
         """What the settings card shows that the window can't know itself: the kept place and the screen, and where each is written."""
         kept = home.load(self.store.home / "place.json")
@@ -1075,7 +1089,7 @@ class Desk:
             side, size = home.SAID.get(kept.get("side")), kept.get("size") or []
             place = " ".join(filter(None, [side, kept["monitor"] + ",", f"workspace {kept['workspace']}"])) + (f", {size[0]} × {size[1]}" if len(size) == 2 else "")
         tilde = lambda f: str(f).replace(str(Path.home()), "~", 1)
-        return {"place": place, "screen": word("screen"), "new_agent": word("new_agent"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")), "tuned": STRIKE,
+        return {"place": place, "screen": word("screen"), "new_agent": word("new_agent"), "links": word("links"), "keeps": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")), "tuned": STRIKE,
                 "ranges": {k: r[1:] for k, r in STRIKE_RANGES.items() if len(r) == 3},
                 "files": {"window": tilde(self.store.home / "window.ini"), "place": tilde(self.store.home / "place.json"), "config": tilde(config_file())}}
 

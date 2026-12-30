@@ -3,6 +3,7 @@ import QtQuick.Effects
 
 // Something is about to leave for your browser or your mail, where Hotiron's walls end. A page's script can write what it
 // likes into a link, your unsent notes among it, so the whole address is shown here and nothing opens until you say so.
+// A link you pressed whose address was in the page's file all along skips this, unless the settings say to ask (desk.py, links).
 // The light starts on staying: an Enter meant for the page opens nothing.
 Item {
   id: root

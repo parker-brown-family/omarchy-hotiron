@@ -20,7 +20,7 @@ Rectangle {
 
   readonly property var pages: [
     { id: "sending", name: "Sending", glyph: "➤", says: "What happens once your notes are sent." },
-    { id: "reading", name: "Reading", glyph: "¶", says: "How big the page is, and the frame round it." },
+    { id: "reading", name: "Reading", glyph: "¶", says: "How big the page is, the frame round it, and what a click on a link does." },
     { id: "window", name: "Window", glyph: "▣", says: "Where the window opens on your desktop." },
     { id: "keys", name: "Keys", glyph: "⌨", says: "Every key Hotiron knows. F1 shows the same list over any page." },
     { id: "files", name: "Files", glyph: "≡", says: "Where each setting is kept, so you can copy it to another machine or put it back." }]
@@ -28,7 +28,7 @@ Rectangle {
   property int row: 0          // the lit row on the open page
   property int pick: 0         // the lit result while searching
   property bool inPage: false  // where ↑ ↓ go: the spine's pages, or the open page's rows
-  property var info: ({ place: null, screen: "tall", new_agent: "ask", keeps: false, tuned: {}, ranges: {}, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
+  property var info: ({ place: null, screen: "tall", new_agent: "ask", links: "straight", keeps: false, tuned: {}, ranges: {}, files: { window: "window.ini", place: "place.json", config: "config.toml" } })
   property string news: ""
   property bool newsGood: true
   readonly property int strikeAt: Math.max(0, win.strikes.findIndex(function(s) { return s.ms === win.strike }))
@@ -54,6 +54,8 @@ Rectangle {
       .concat([
       { page: "reading", kind: "page", name: "Page size", kept: "window.ini", keys: "Ctrl +  –  0", says: "The page itself, bigger or smaller: every page you open. Enter puts it back as made." },
       { page: "reading", kind: "frame", name: "Frame size", kept: "window.ini", keys: "Alt +  –  0", says: "The frame round the page, bigger or smaller. The page keeps its own size. Enter puts it back as made." },
+      { page: "reading", kind: "word", as: "links", name: "Links you click", kept: "config.toml", keys: "",
+        says: "Straight away: a link to a website or a mail address opens when you click it. One that a page's script made up still shows you its address first, because your notes could be hidden in it. Ask first: every address waits for your yes." },
       { page: "window", kind: "place", name: "Place", kept: "place.json", keys: "Ctrl Shift H",
         says: info.place ? "It opens at " + info.place + ", and Super H brings it back there." : "No place kept. Put the window where you want it among your tiles, at the size you want, and keep it here." },
       { page: "window", kind: "screen", name: "Opens on", kept: "config.toml", keys: "",
@@ -61,7 +63,7 @@ Rectangle {
       .concat(KeyList.rows.filter(function(k) { return k[0] !== "" }).map(function(k) { return { page: "keys", kind: "key", name: k[0], says: k[1], kept: "", keys: "" } }))
       .concat([["window.ini", "The strike, the page and frame sizes, and how the cards are folded", info.files.window],
                ["place.json", "Where the window opens, kept with Ctrl Shift H", info.files.place],
-               ["config.toml", "Which screen it opens on while no place is kept, what a send does when its agent can't take it, and how the strike plays", info.files.config]]
+               ["config.toml", "Which screen it opens on while no place is kept, what a send does when its agent can't take it, whether links you click open at once, and how the strike plays", info.files.config]]
         .map(function(f) { return { page: "files", kind: "file", name: f[0], says: f[1], path: f[2], kept: "", keys: "" } }))
   }
 
@@ -111,7 +113,7 @@ Rectangle {
     else if (r.kind === "page") win.pageBy(by)
     else if (r.kind === "frame") win.frameBy(by)
     else if (r.kind === "screen") screen(by < 0 ? "tall" : "here")
-    else if (r.kind === "word") newAgent(by < 0 ? "ask" : "straight")
+    else if (r.kind === "word") word(r.as, words[r.as][by < 0 ? 0 : 1][0])
     else if (r.kind === "style") strike(r.as, picks[r.as][by < 0 ? 0 : 1][0])
     else if (r.kind === "flag") strike(r.as, by > 0)
     else if (r.kind === "dial") { var g = range(r.as); if (g) strike(r.as, Math.max(g[0], Math.min(g[1], Math.round((played(r.as) + by * dial(r.as)[3]) * 100) / 100))) }
@@ -131,7 +133,10 @@ Rectangle {
     look: [["steel", "steel", "A forged anvil, in your theme's own colour."], ["plastic", "plastic", "A moulded toy under hard lamps."]] })
   function played(key) { var s = win.model.strike || {}; return s[key] !== undefined ? s[key] : info.tuned[key] !== undefined ? info.tuned[key] : key === "style" ? "glitch" : key === "look" ? "steel" : key === "on" || key === "words" ? true : 0 }
   function strike(key, to) { if (played(key) !== to) win.query({ do: "strike", key: key, to: to }, hear) }
-  function newAgent(to) { if (info.new_agent !== to) win.query({ do: "new_agent", to: to }, hear) }
+  readonly property var words: ({
+    new_agent: [["ask", "ask first", "Nothing starts until you have seen where your notes would go."], ["straight", "straight away", "A send always lands: another agent is started with your notes, without asking."]],
+    links: [["ask", "ask first", "A card shows the whole address, and it opens on your yes."], ["straight", "straight away", "A click opens it in your browser or your mail."]] })
+  function word(key, to) { if (info[key] !== to) win.query({ do: key, to: to }, hear) }
   function screen(to) { if (info.screen !== to) win.query({ do: "screen", to: to }, hear) }
   function pct(v) { return Math.round(v * 100) + "%" }
 
@@ -324,9 +329,9 @@ Rectangle {
         Pill { required property var modelData; win: line.win; strong: line.lit; enabled: book.info.keeps; label: "⏎  Keep it here"
           tip: book.info.keeps ? { title: "Keep it here", words: "The window opens here from now on, this size, on this screen and workspace.", keys: "Ctrl Shift H" } : { title: "Keep it here", words: "Only Hyprland can keep the window's place." }
           onClicked: { book.take(line.at); book.press(line.item) } } }
-      Repeater { model: line.item.kind === "word" ? [["ask", "ask first", "Nothing starts until you have seen where your notes would go."], ["straight", "straight away", "A send always lands: another agent is started with your notes, without asking."]] : []
-        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.info.new_agent === modelData[0]
-          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.newAgent(modelData[0]); Qt.callLater(book.hold) } } }
+      Repeater { model: line.item.kind === "word" ? book.words[line.item.as] : []
+        Pill { required property var modelData; win: line.win; label: modelData[1]; strong: book.info[line.item.as] === modelData[0]
+          tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.word(line.item.as, modelData[0]); Qt.callLater(book.hold) } } }
       Repeater { model: line.item.kind === "screen" ? [["tall", "the upright screen", "That is where a page is read. With one screen, it opens there."], ["here", "where you are", "On whichever screen you are using when it opens."]] : []
         Pill { required property var modelData; win: line.win; label: modelData[1]; strong: (book.info.screen === "here") === (modelData[0] === "here")
           tip: ({ title: modelData[1].charAt(0).toUpperCase() + modelData[1].slice(1), words: modelData[2] }); onClicked: { book.take(line.at); book.screen(modelData[0]); Qt.callLater(book.hold) } } }
