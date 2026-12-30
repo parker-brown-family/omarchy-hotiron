@@ -30,6 +30,45 @@ class Serve(unittest.TestCase):
         self.assertEqual((r.status, r.text), (200, b"<title>P</title><img src='/x/y.png'>"))
         self.assertEqual(self.get("in/a.png", "image").status, 200)
 
+    def app(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        class App(BaseHTTPRequestHandler):
+            def do_GET(self):
+                n = int(self.headers.get("Content-Length") or 0); body = f"{self.command} {self.path} {self.headers.get('Proxy-Connection')} ".encode() + self.rfile.read(n)
+                self.send_response(200); self.end_headers(); self.wfile.write(body)
+            do_POST = do_PUT = do_GET
+            def log_message(self, *a): pass
+        s = ThreadingHTTPServer(("127.0.0.1", 0), App); threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close); self.addCleanup(s.shutdown); return s
+
+    def through(self, url, method="GET", body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.desk.http.server_port, timeout=5); self.addCleanup(c.close)
+        c.request(method, url, body, {"Host": urlsplit(url).netloc, "Proxy-Connection": "keep-alive"}); r = c.getresponse(); r.text = r.read(); return r
+
+    def test_only_an_app_named_for_an_open_page_is_passed_on(self):
+        s = self.app(); at = f"http://127.0.0.1:{s.server_port}"; own = f"http://127.0.0.1:{self.desk.http.server_port}"
+        walls = lambda: self.get("in/page.html", "document", "none").getheader("Content-Security-Policy")
+        self.assertEqual(self.through(at + "/x").status, 403); self.assertNotIn("frame-src", walls())
+        self.desk.store.add(self.dir / "in/page.html", apps=[at, own]); self.assertEqual(self.through(at + "/x").status, 403, "not before the page is opened")
+        self.desk.open(self.id); self.assertIn(at, walls().split("frame-src")[1]); self.assertNotIn(at, walls().split("frame-src")[0])
+        self.assertEqual(self.through(at + "/x?y=1").text, b"GET /x?y=1 None "); self.assertEqual(self.through(at + "/x", "POST", b"seeds").text, b"POST /x None seeds"); self.assertEqual(self.through(at, "PUT", b"").text, b"PUT / None ")
+        for bad in (own + "/x", "http://example.com/x", f"http://localhost:{s.server_port}/x", f"http://a@127.0.0.1:{s.server_port}/x", "https" + at[4:] + "/x"):
+            self.assertEqual(self.through(bad).status, 403, bad)
+        c = http.client.HTTPConnection("127.0.0.1", self.desk.http.server_port, timeout=5); self.addCleanup(c.close)
+        c.request("CONNECT", f"127.0.0.1:{s.server_port}"); self.assertGreaterEqual(c.getresponse().status, 400, "no tunnel, even to the app")
+        self.desk.store.add(self.dir / "in/page.html"); self.desk.open(self.id); self.assertEqual(self.through(at + "/x").status, 200, "handed over again, it keeps its app")
+        s.shutdown(); s.server_close(); r = self.through(at + "/x"); self.assertEqual(r.status, 502); self.assertIn(b"Nothing is answering", r.text)
+
+    def test_an_app_is_on_this_machine_and_a_page_that_shows_one_unnamed_is_noticed(self):
+        from hotiron import apps
+        self.assertEqual(apps.named("http://localhost:9174/index.html?x#y"), "http://localhost:9174")
+        for bad in ("http://example.com:80", "https://127.0.0.1:9174", "http://127.0.0.1", "http://127.0.0.1.example.com:80", "http://a:b@127.0.0.1:9174", "127.0.0.1:9174", "http://127.0.0.1:99999", "", "http://127.0.0.1:9174; script-src *"):
+            with self.assertRaises(ValueError, msg=bad): apps.named(bad)
+        seen = lambda text: ((self.dir / "in/t.html").write_text(text), apps.unnamed(self.dir / "in/t.html"))[1]
+        self.assertEqual(seen("<iframe src='http://127.0.0.1:9174/i.html'></iframe>"), "http://127.0.0.1:9174")
+        self.assertEqual(seen("<iframe></iframe><script>f.src='http://127.0.0.1:'+(now?'1':'2')</script>"), "http://127.0.0.1:")
+        for calm in ("<p>Open http://127.0.0.1:9174 yourself", "<iframe src=beside.html></iframe>"): self.assertIsNone(seen(calm))
+
     def test_sound_can_be_sought(self):
         r = self.get("in/a.mp3", "audio", Range="bytes=10-19")
         self.assertEqual((r.status, r.text, r.getheader("Content-Range")), (206, bytes(range(10, 20)), "bytes 10-19/200"))

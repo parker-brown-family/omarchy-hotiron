@@ -63,6 +63,10 @@ Item {
     }
   }
 
+  // Two spellings of one address are the same: the desk writes a space in a folder's name as %20, and the engine reads it back as a space.
+  function bare(u) { return Qt.url(u.toString()).toString().split("#")[0] }
+  // A page that never comes up is said to be one, not left as an empty frame.
+  Timer { interval: 15000; running: root.current && root.given !== null && !root.ready; onTriggered: { console.warn("hotiron: page " + root.pageId + " has not loaded in 15 seconds"); win.tell("This page hasn't loaded. Ctrl+R tries again", false) } }
   function load() {
     ready = false
     win.act({ do: "open", id: pageId }, function(r) {
@@ -75,7 +79,7 @@ Item {
       guest.sourceCode = r.guest
       view.userScripts.collection = [first, guest]
       last = ""
-      if (view.url.toString() === r.url) view.reloadAndBypassCache()
+      if (bare(view.url) === bare(r.url)) view.reloadAndBypassCache()
       else view.url = r.url
     })
   }
@@ -213,8 +217,7 @@ Item {
     onPermissionRequested: function(p) { p.deny() }  // a page may put words on the clipboard when pressed, and never read it
     onNavigationRequested: function(r) {
       if (!r.isMainFrame) return
-      var bare = function(u) { return u.toString().split("#")[0] }
-      if (root.given && bare(r.url) === bare(root.given.url)) return
+      if (root.given && root.bare(r.url) === root.bare(root.given.url)) return
       if (r.url.toString() === "about:blank") return
       r.reject()
       var asked = r.navigationType === WebEngineNavigationRequest.LinkClickedNavigation || r.navigationType === WebEngineNavigationRequest.FormSubmittedNavigation
