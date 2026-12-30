@@ -65,6 +65,8 @@ Window {
   // The colour a page goes by: its card's edge, and the line round it when it is open. That line never goes as dark as the coldest cards.
   function colourOf(p, open) { return p.status === "new" ? hotness(open ? Math.max(0.25, heat(p)) : heat(p)) : open ? mix(bg, hot, 0.45) : mix(bg, ink, 0.2) }
   readonly property bool wide: roomW > roomH * 1.15 && roomW >= 1000   // then the stack is a spine down the left
+  readonly property real spine: !wide || bare || film ? 0 : spineAt(kept.spine)  // how wide the cards stand, under the band
+  function spineAt(x) { return Math.max(260, Math.min(roomW * 0.45, x)) }
   readonly property bool folded: kept.belt === "folded" || kept.belt === "" && !wide && roomH < 900
   Settings { id: kept; location: "file://" + win.home + "/window.ini"; property real zoom: 1.0; property real ui: 1.0; property string belt: ""; property real spine: 366; property int strike: 5000 }
   // How long the strike plays after a send an agent took, in milliseconds: none, a quick drop of the anvil, or a few seconds.
@@ -458,16 +460,17 @@ Window {
     // Ctrl and the wheel anywhere on the frame: the page has its own, which takes the wheel first.
     WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: function(e) { win.frameBy(e.angleDelta.y > 0 ? 1 : -1) } }
 
-    // ---- the band: what there is ----
+    // ---- the band: what there is, across the whole top. On a wide window it is one row, and the cards hang under its left ----
     Rectangle {
       id: band
-      width: win.wide ? (visible ? Math.max(260, Math.min(win.roomW * 0.45, kept.spine)) : 0) : parent.width
+      width: parent.width
       visible: !win.bare && !win.film
-      height: !visible ? 0 : win.wide ? parent.height - foot.height : belt.y + belt.height
+      readonly property int row: 48  // the name's own row: neither the band nor the cards ask the other for it, or they go round
+      height: !visible ? 0 : win.wide ? row : belt.y + belt.height
       color: win.bg
       MouseArea { // drag the spine's edge
-        visible: win.wide; z: 5; anchors.right: parent.right; width: 7; height: parent.height; cursorShape: Qt.SizeHorCursor
-        onPositionChanged: function(e) { kept.spine = Math.max(260, Math.min(win.roomW * 0.45, mapToItem(room, e.x, 0).x)) }
+        visible: win.wide; z: 5; x: win.spine - width; y: band.height; width: 7; height: belt.height; cursorShape: Qt.SizeHorCursor
+        onPositionChanged: function(e) { kept.spine = win.spineAt(mapToItem(room, e.x, 0).x) }
       }
 
       Mark { id: mark; x: 16; y: 11; height: 22; body: win.ink; iron: win.hot }
@@ -488,33 +491,28 @@ Window {
         id: tools
         anchors { right: parent.right; rightMargin: 16 }
         y: 9; spacing: 8; z: 2
-        Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
+        Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01 && band.width > name.x + name.width + 340; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
         Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by any word in it.", keys: "/" }); onClicked: win.finding = true }
         AgentPill { id: agentPill; win: main; carry: agentCarry }
       }
       ListView {
         id: chips
-        x: 0; y: 48; z: 1
-        width: parent.width; height: win.folded ? 0 : 30; visible: !win.folded
-        leftMargin: 16; rightMargin: 16
+        // On a wide window between the name and the buttons, and there whether or not the cards are folded: hiding it would free no room.
+        x: win.wide ? name.x + name.width + 14 : 0; y: win.wide ? 9 : 48; z: 1
+        width: (win.wide ? tools.x - 12 : parent.width) - x; height: visible ? 30 : 0; visible: win.wide || !win.folded
+        leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; clip: true
         orientation: ListView.Horizontal; spacing: 6
-        model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "later", name: "Pinned", n: win.model.counts.later }, { pile: "sent", name: "In flight", n: win.model.counts.sent }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.wide ? [] : win.projects)
+        model: [{ pile: "new", name: "Needs you", n: win.model.counts.new }, { pile: "later", name: "Pinned", n: win.model.counts.later }, { pile: "sent", name: "In flight", n: win.model.counts.sent }, { pile: "done", name: "Done", n: win.model.counts.done }].concat(win.projects)
         delegate: Chip { win: main; last: modelData.pile === "done" && win.projects.length > 0 }
-      }
-      ListView {
-        id: tribes
-        x: 0; y: 86; z: 1; width: parent.width; height: visible ? 30 : 0; visible: win.wide && !win.folded && win.projects.length > 0
-        leftMargin: 16; rightMargin: 16; clip: true
-        orientation: ListView.Horizontal; spacing: 6; model: visible ? win.projects : []
-        delegate: Chip { win: main }
+        WheelHandler { orientation: Qt.Vertical; onWheel: function(e) { chips.contentX = Math.max(-chips.leftMargin, Math.min(Math.max(-chips.leftMargin, chips.contentWidth - chips.width + chips.rightMargin), chips.contentX - e.angleDelta.y)) } }
       }
       // Taller than its row by the reach of the glow, which would otherwise be cut off.
       ListView {
         id: belt
-        y: win.wide ? (win.folded ? 48 : tribes.visible ? 126 : 88) : (win.folded ? 48 : 88) - win.glowRoom
+        y: win.wide ? band.row : (win.folded ? 48 : 88) - win.glowRoom
         x: win.wide ? 16 : 0
-        width: win.wide ? parent.width - 30 : parent.width; height: win.wide ? win.roomH - foot.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
-        leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; topMargin: win.wide ? 8 : 0; bottomMargin: win.wide ? 20 : 0
+        width: win.wide ? win.spine - 30 : parent.width; height: win.wide ? win.roomH - foot.height - y : (win.cards.length ? win.folded ? 42 : 128 : 14) + win.glowRoom
+        leftMargin: win.wide ? 0 : 16; rightMargin: win.wide ? 0 : 16; bottomMargin: win.wide ? 2 : 0
         orientation: win.wide ? ListView.Vertical : ListView.Horizontal; spacing: 8; clip: true
         model: win.cards
         currentIndex: win.index
@@ -525,7 +523,7 @@ Window {
         function seat() {
           var c = currentItem
           if (!c || moving || win.index < 0) return
-          if (win.wide) contentY = Math.max(c.y + c.height + 20 - height, Math.min(c.y - 8, contentY))
+          if (win.wide) contentY = Math.max(c.y + c.height + 2 - height, Math.min(c.y, contentY))
           else contentX = Math.max(c.x + c.width + 16 - width, Math.min(c.x - 16, contentX))
         }
         highlightMoveDuration: 160; preferredHighlightBegin: 40; preferredHighlightEnd: (win.wide ? height : width) - 40; highlightRangeMode: ListView.ApplyRange
@@ -538,7 +536,7 @@ Window {
     // ---- the open card: what it asks of you, and the way out ----
     Rectangle {
       id: head
-      x: win.wide ? band.width : win.rim; y: win.wide ? win.rim : band.height
+      x: win.wide ? win.spine : win.rim; y: band.height
       width: parent.width - x - win.rim; height: band.visible && win.page ? nameBar.height + Math.max(56, ask.implicitHeight + 22) : 0
       visible: height > 0
       color: win.paneFill
@@ -597,7 +595,7 @@ Window {
 
     Item {
       id: stage
-      anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? band.width : win.rim; rightMargin: win.rim; bottomMargin: foot.visible ? Math.min(2, win.rim) : win.rim }
+      anchors { top: head.bottom; bottom: foot.top; left: parent.left; right: parent.right; leftMargin: win.wide ? win.spine : win.rim; rightMargin: win.rim; bottomMargin: foot.visible ? Math.min(2, win.rim) : win.rim }
       Rectangle { anchors.fill: parent; color: win.paneFill }
       Repeater {
         id: pages
@@ -699,13 +697,13 @@ Window {
       readonly property real cardTop: on ? belt.y + on.y - belt.contentY : 0
       readonly property real cardLeft: on ? on.x - belt.contentX : 0
       readonly property bool whole: !!on && (win.wide ? cardTop >= belt.y - 1 && cardTop + on.height <= belt.y + belt.height + 1 : cardLeft >= -1 && cardLeft + on.width <= belt.width + 1)
-      card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, band.width - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
+      card: !whole || win.index < 0 ? Qt.rect(0, 0, 0, 0) : win.wide ? Qt.rect(belt.x, cardTop, win.spine - belt.x, on.height) : Qt.rect(cardLeft, belt.y + win.glowRoom, on.width, on.height - win.glowRoom)
     }
-    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height } length: win.strike; onGo: win.goToAgent(); onSendOn: win.sendOn(); onStay: win.stay(); onFinished: win.closeSent() }
-    Paper { id: paper; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height; bottomMargin: foot.height } }
+    Sent { id: sent; win: main; anchors { fill: parent; leftMargin: win.spine; topMargin: band.height } length: win.strike; onGo: win.goToAgent(); onSendOn: win.sendOn(); onStay: win.stay(); onFinished: win.closeSent() }
+    Paper { id: paper; win: main; anchors { fill: parent; leftMargin: win.spine; topMargin: band.height; bottomMargin: foot.height } }
     // The mouse's back and forward buttons, over everything that isn't the page itself.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton | Qt.ForwardButton; onPressed: function(e) { win.travel(e.button === Qt.BackButton ? -1 : 1) } }
-    Leave { id: leave; win: main; anchors { fill: parent; leftMargin: win.wide ? band.width : 0; topMargin: win.wide ? 0 : band.height }
+    Leave { id: leave; win: main; anchors { fill: parent; leftMargin: win.spine; topMargin: band.height }
       onNo: { out(); win.goIn() }
       onYes: function(what) { out(); win.act(what.page ? { do: "browser", id: win.now } : { do: "leave", url: what.url }); win.goIn() } }
     Zoom { id: zoom1; win: main }
@@ -716,7 +714,7 @@ Window {
     Find { win: main; visible: win.finding; anchors.fill: parent }
     Help { id: help; win: main; visible: win.helping; anchors.fill: parent }
     Book { id: choices; win: main; visible: win.setting; anchors.fill: parent }
-    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips, tribes]; head: head; stage: stage; camera: hands.on; pill: agentPill; brand: [mark, name] }
+    Carry { id: agentCarry; win: main; belt: belt; chipRows: [chips]; head: head; stage: stage; camera: hands.on; pill: agentPill; brand: [mark, name] }
   }
   // The strike (Forge.qml): sending, drawn as an anvil and a hammer on the window's glass. It loads only where Qt Quick 3D is
   // installed and [strike] on is not false in config.toml; otherwise the card (Sent.qml) says what happened, as it always has.
