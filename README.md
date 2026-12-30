@@ -172,7 +172,7 @@ Another program can also fill the card's memory, and a page drawn with it then f
 
 Each card shows the first words of its page's title, cut at the first comma or colon, and along its top edge a strip with what the agent that made the page is doing and how much it holds, when Terminal Delight can say. The bar over the open page has the whole title, and the page's file: click it to copy where it is. **1** to **9** on the cards open the card in that place; its tooltip says which.
 
-On a wide window the cards stand down the left, and you can drag the edge. That and folding the cards (**F2**) are kept in `window.ini` too.
+On a wide window the piles and projects are in one row across the top, and the cards stand down the left under it. You can drag their edge. That and folding the cards (**F2**) are kept in `window.ini` too.
 
 Put the window where you want it among your tiles, at the size you want, and press **Ctrl+Shift+H**. From then on it opens there, and `hotiron` brings it back there and gives it the keyboard, with the other windows making room. Hotiron keeps its screen, its workspace, the side of the screen it stands on and its height or width. To call it up with a key, add this to `~/.config/hypr/bindings.lua`:
 

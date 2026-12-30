@@ -858,6 +858,22 @@ class Window(unittest.TestCase):
         self.assertTrue(lit, "the line runs down the open card's edge")
         self.assertEqual(self.r.complaints(), [], "no binding loop as the window changes shape")
 
+    def test_in_a_wide_window_the_band_runs_over_the_page_and_the_name_has_its_own_room(self):
+        self.r.stop(); self.r = Rig("1577x951"); self.addCleanup(self.r.stop)
+        pages = [self.r.page(f"{d}/{d}.html", PLAIN.replace("Seeds", d)) for d in ("allotment", "winter-shed", "garden-beds")]
+        for p in pages: self.r.cli("add", p); time.sleep(.05)
+        self.r.start("open", pages[-1]); self.up(pages[-1])
+        name = lambda: [self.r.pixel(x, 24) for x in range(16, 146, 5)]
+        lit = lambda y: int(self.r.pixel(900, y)[:2], 16) > 120
+        self.assertTrue(any(lit(y) for y in (47, 48)), "the page's line starts under the band"); self.assertFalse(any(lit(y) for y in (11, 12, 13)), "and not beside it")
+        before = name(); self.r.key("ctrl+plus", "ctrl+plus"); time.sleep(.8)
+        self.assertEqual(name(), before, "the reset button stays off the name")
+        # the projects stand over the page, past the cards' edge, and are pressed there: only that project's card is left
+        second = lambda: max(int(self.r.pixel(100, y)[:2], 16) for y in (172, 173)) > 60  # the second card's top edge
+        self.assertTrue(second(), "three cards down the left")
+        self.r.click(580, 24); self.r.until(lambda: not second(), 5, "the one project's cards")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_the_frame_grows_and_shrinks_and_the_page_keeps_its_own_size(self):
         a = self.r.page("a.html", PLAIN); self.r.cli("add", a, "--ask", "Which one?"); self.r.start("open", a); self.up(a)
         width = int(self.r.size.split("x")[0])

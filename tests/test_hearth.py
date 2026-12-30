@@ -19,8 +19,8 @@ class Line(unittest.TestCase):
     def test_the_line_never_cuts_across(self):
         pane = [366, 12, 820, 840]
         cases = []
-        # down the spine: the card at the top, in the middle, near the foot, at the foot, and a little past it
-        for y in (12, 300, 700, 724, 735, 760):
+        # down the spine: the card at the top, a little below it, in the middle, near the foot, at the foot, and a little past it
+        for y in (12, 13, 15, 20, 30, 36, 300, 700, 724, 735, 760):
             cases.append({"wide": True, "pane": pane, "card": [16, y, 350, 116]})
         # across the top: the card at the left, in the middle and at the right edge
         for x in (366, 600, 960, 970):
