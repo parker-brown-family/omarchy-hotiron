@@ -162,6 +162,28 @@ esac
         self.assertTrue(self.shown(page), "the same page stands back up")
         self.assertEqual(self.r.complaints(), [])
 
+    def test_notes_that_wake_an_agent_are_struck_and_the_card_says_where_they_went(self):
+        # Parker, 2026-12-29: "the hammer just floats". The wallpaper is one loud colour, so the screen fills with it only once the glass has broken.
+        self.r.stop(); d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d); wall = d / "wall.png"
+        subprocess.run(["magick", "-size", "1280x800", "xc:#ff00ff", wall], check=True)
+        self.r = Rig("1280x800", ground=wall, strike=True); self.addCleanup(self.r.stop)
+        (self.r.dir / "config/hotiron/config.toml").write_text('new_agent = "straight"\n[strike]\npace = 0.5\ngone = 1.5\nflash = 0\nsparks = 0\nclunks = 1\nwords = false\n')
+        td = self.r.dir / "bin/terminal-delight"; log = self.r.dir / "td.log"
+        td.write_text(f'#!/bin/sh\necho "$@" >>{log}\n[ "$2" = ping ] && exit 0\necho "4242 opening"\n'); td.chmod(0o755)
+        self.r.env["HOTIRON_AGENT_OPENS"] = "claude"
+        page, nxt, _ = self.ready(agent=False, warm=True)
+        self.r.key("ctrl+shift+Return")
+        def broken():
+            shot = self.r.shot(self.r.dir / "void.png")
+            return float(subprocess.run(["magick", shot, "-fuzz", "20%", "-fill", "black", "+opaque", "#ff00ff", "-fill", "white", "-opaque", "#ff00ff", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout)
+        most, end = 0, time.time() + 30
+        while time.time() < end and most < .9: most = max(most, broken())
+        self.assertGreater(most, .9, "the glass breaks: under a hammer that only waits, half the screen at most is wallpaper"); self.assertIn("request-tab", log.read_text())
+        self.r.until(lambda: broken() < .02, 25, "the window whole again"); time.sleep(2)
+        if os.environ.get("KEEP_SHOTS"): self.r.shot(Path(os.environ["KEEP_SHOTS"]) / "woken.png")
+        self.assertTrue(self.shown(page), "the same page, under the card that says where they went")
+        self.assertEqual(self.r.complaints(), [])
+
     def held(self):
         """A send under the anvil whose answer does not come: the desk behind the window stands still. Returns the way to let it go on."""
         got = self.ready(); before = self.r.shot(self.r.dir / "before.png")

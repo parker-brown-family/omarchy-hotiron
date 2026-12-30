@@ -228,10 +228,10 @@ Window {
         if (got.unlabelled) tell("Sent, but " + got.unlabelled, false)
         // The 3D strike, where it is installed, decides the blows from the answer. Without it, the card: taken, the page
         // is in flight, and the next one that needs you comes up after the card's strike, or at once.
-        // Notes the window did not know were there, taken all the same, strike now.
+        // Notes the window did not know were there, taken all the same, strike now; so do ones whose answer came late.
         var play = function() {
           if (got.state === "ask") { callOff(); sent.light(got); keys.forceActiveFocus(); return }
-          if (got.state === "delivered" && anvils && !win.striking) forge.item.begin()
+          if (anvils && !win.striking && forge.item.went(got)) forge.item.begin()
           if (win.striking) forge.item.answer(got)
           else if (got.good && strike <= 0) { if (!got.unlabelled) tell(sent.said(got), true); closeSent() }
           else { sent.light(got); keys.forceActiveFocus() }

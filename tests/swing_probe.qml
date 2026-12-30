@@ -15,6 +15,8 @@ Item {
     var cases = JSON.parse(Qt.application.arguments[Qt.application.arguments.length - 1]), out = []
     cases.forEach(function(c) {
       stub.model = { strike: c.strike, ground: "" }
+      if (c.news) { f.tl = f.timeline("waiting", 0); f.running = f.waiting = true; f.gone = false; f.t = 1; f.answer(c.news)   // what one answer to a send leads to
+        out.push({ blows: f.tl.strikes.length, breaks: f.tl.good, moves: f.handed, says: f.says }); f.running = false; return }
       var tl = f.tl = f.timeline(c.kind, 0), S = tl.strikes, last = S[S.length - 1], seen = []
       for (var t = tl.hammer[1]; t < last + .3; t += 1 / 240) { var h = f.hammerAt(t), face = f.faceAt(h), b = f.bendAt(t, face), P = f.spine(b), under = function(q) { return f.tip.z + q.z - f.ironT * Math.cos(q.a) - .56 }
         seen.push({ t: t, hand: h.h, out: h.x + f.reach * (1 - Math.cos(h.a)), angle: h.a * f.deg, over: face - f.ironTop(b), bend: b * f.deg, hot: under(P[0]), cold: under(P[P.length - 1]) }) }
