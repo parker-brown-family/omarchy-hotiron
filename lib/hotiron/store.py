@@ -138,7 +138,7 @@ class Store:
     def catch_up(self):
         """A list made by an earlier version gets what was added since."""
         have = {r[1] for r in self.db.execute("pragma table_info(pages)")}
-        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real"), ("label_was", "text")):
+        for name, kind in (("seat", "text not null default ''"), ("pid", "integer not null default 0"), ("pid_started", "text not null default ''"), ("later", "real"), ("label_was", "text"), ("apps", "text not null default ''")):
             if name not in have:
                 try:
                     self.db.execute(f"alter table pages add column {name} {kind}")
@@ -294,7 +294,7 @@ class Store:
             pass
         return bool(page["authored"]) and mark != page["authored"]
 
-    def add(self, path, ask=None, who=None, follows=None, status="new", known=False):
+    def add(self, path, ask=None, who=None, follows=None, status="new", known=False, apps=None):
         """Put a page in the stack. `known`: its agent has the notes already on it, so only later ones are news."""
         path = Path(path).expanduser().resolve()
         if not path.is_file():
@@ -318,6 +318,8 @@ class Store:
                 self.update(id, status="new", changed=now, done=None)
         if ask is not None:
             who["ask"] = " ".join(ask.split())[:400]
+        if apps is not None:
+            who["apps"] = json.dumps(apps)
         if who:
             self.update(id, **who)
         self.update(id, stamp="")

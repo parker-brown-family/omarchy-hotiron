@@ -33,14 +33,15 @@ RUNS = ("text/html", "application/xhtml+xml", "image/svg+xml", "text/javascript"
 PAGE_HOST = re.compile(r"(?:[pq]|f[0-9a-f]{16})\.([0-9a-f]{32})\.localhost:(\d+)")
 
 
-def walls(token, port):
+def walls(token, port, apps=()):
     """What a page may reach: its own addresses, and nothing past them. The page holds the reader's notes, and a request
     that left could carry them before the reader chose to send them anywhere. The web opens only at a person's press, in
     their own browser (Reader.qml). Sent with everything that can run a script, so its frames and workers are held by the same walls.
-    A frame made of data: or blob: takes the walls of the page that made it, and a PDF's frame is one."""
+    A frame made of data: or blob: takes the walls of the page that made it, and a PDF's frame is one.
+    `apps`: the apps on this machine its agent named for it (apps.py), shown in a frame and reached no other way."""
     own = f"'self' http://*.{token}.localhost:{port}"
     return (f"default-src {own} data: blob:; script-src {own} 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
-            f"style-src {own} 'unsafe-inline' data: blob:; worker-src {own} blob:")
+            f"style-src {own} 'unsafe-inline' data: blob:; worker-src {own} blob:" + (f"; frame-src {own} data: blob: {' '.join(apps)}" if apps else ""))
 
 
 def kind(path):
@@ -63,11 +64,15 @@ def markdown(page, raw, notes, colours):
 class Sites:
     """The addresses of the open pages."""
     def __init__(self, port):
-        self.port, self.pages, self.frames = port, {}, {}
+        self.port, self.pages, self.frames, self.apps = port, {}, {}, {}
 
-    def open(self, token, id, path):
-        self.pages[token] = (id, path)
+    def open(self, token, id, path, apps=()):
+        self.pages[token], self.apps[token] = (id, path), tuple(apps)
         return self.url("p", token, path)
+
+    def let_in(self):
+        """Every app named for a page opened here. One at Hotiron's own port is none."""
+        return {a for named in list(self.apps.values()) for a in named if not a.endswith(f":{self.port}")}
 
     def url(self, label, token, path):
         return f"http://{label}.{token}.localhost:{self.port}{quote(str(path))}"
@@ -134,7 +139,7 @@ class Sites:
         h.send_header("X-Content-Type-Options", "nosniff")
         page = PAGE_HOST.fullmatch(h.headers.get("Host") or "")
         if page and kind in RUNS:
-            h.send_header("Content-Security-Policy", walls(*page.groups()))
+            h.send_header("Content-Security-Policy", walls(*page.groups(), self.apps.get(page[1], ())))
         if kind and (kind.startswith("font/") or h.headers.get("Sec-Fetch-Dest") in ("script", "font")):
             h.send_header("Access-Control-Allow-Origin", "*")  # a font or a module from another folder needs it; neither shows its bytes (JSON would, and is refused)
         for k, v in more.items():

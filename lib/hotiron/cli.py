@@ -1,8 +1,9 @@
 """hotiron: the pages your agents made, waiting for you in one stack.
 
 For agents
-  hotiron add PAGE [--ask "what I need from you"] [--follows OLDPAGE] [--wait]
-                              hand a page over; --wait stays until the person answers, then prints their notes
+  hotiron add PAGE [--ask "what I need from you"] [--follows OLDPAGE] [--app ADDRESS] [--wait]
+                              hand a page over; --wait stays until the person answers, then prints their notes;
+                              --app names an app running on this machine that the page shows in a frame
   hotiron wait PAGE       wait for an answer to a page already handed over
   hotiron news            answers nobody has picked up, for pages made in this folder or below
   hotiron notes PAGE      every note on a page, sent or not
@@ -19,7 +20,7 @@ For you
 import argparse, json, os, shlex, shutil, sqlite3, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
-from . import pages
+from . import apps, pages
 from .store import Store, started, whoami
 
 ENTRY = "hotiron.desktop"
@@ -50,6 +51,17 @@ def kept(s, path):
             raise ValueError(f"{page} is in {folder}, which is emptied without warning, and the person's notes are saved in the page. "
                              "Move it, with every file it shows, to a folder that is kept, such as the project's docs. "
                              f"Then add it from there, with --follows {shlex.quote(str(page))} if it was already on the stack.")
+    return path
+
+
+def framed(s, path, a):
+    """Refuse a page that shows an app nobody named: its frame would stay empty, and the person would be the one to find out."""
+    page = Path(path).expanduser().resolve()
+    before = s.find(page)
+    if not (a.app or a.no_app or before and apps.of(before)) and page.is_file() and (at := apps.unnamed(page)):
+        raise ValueError(f"{page.name} has a frame and the address {at}, so it seems to show an app running on this machine. Hotiron lets a page "
+                         "reach only an app you name. Add the page again with --app http://127.0.0.1:PORT, once for each app, and keep the app running "
+                         "while the person reads. If the page shows no app, add it with --no-app.")
     return path
 
 
@@ -256,7 +268,7 @@ def main(argv):
         argv = ["show"]
     p = argparse.ArgumentParser(prog="hotiron", add_help=False)
     sub = p.add_subparsers(dest="do", required=True)
-    a = sub.add_parser("add"); a.add_argument("page"); a.add_argument("--ask"); a.add_argument("--follows"); a.add_argument("--agent"); a.add_argument("--wait", action="store_true")
+    a = sub.add_parser("add"); a.add_argument("page"); a.add_argument("--ask"); a.add_argument("--follows"); a.add_argument("--agent"); a.add_argument("--app", action="append"); a.add_argument("--no-app", action="store_true"); a.add_argument("--wait", action="store_true")
     for name in ("wait", "notes", "done"):
         sub.add_parser(name).add_argument("page")
     sub.add_parser("open").add_argument("page", nargs="?")
@@ -275,7 +287,7 @@ def main(argv):
             if a.agent:
                 who["agent"] = a.agent
             follows = local(a.follows) if a.follows else None
-            page = s.add(kept(s, local(a.page)), ask=a.ask, who=who, follows=follows, known=True)
+            page = s.add(framed(s, kept(s, local(a.page)), a), ask=a.ask, who=who, follows=follows, known=True, apps=[] if a.no_app else [apps.named(x) for x in a.app] if a.app else None)
             if follows and not s.find(follows):
                 print(f"{a.follows} is not in the stack, so no older page was marked done. The new one was added.", file=sys.stderr, flush=True)
             s.tell_bar()
