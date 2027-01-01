@@ -44,7 +44,7 @@ It adds the page engine (`qt6-webengine`, about 280 MB), links the skill, and as
 | Click a link to a PDF | It opens over the page. Drag it, from anywhere on it, into any program. **O** opens it in your PDF program, to select words or print. **Esc** puts it away |
 | **Space** on the cards, **Ctrl+D** anywhere | Done with this page |
 | **Esc**, **Enter** | From the page to the cards, and back in |
-| **/** | Find any page by any word in it |
+| **Ctrl+Shift+F**, or **/** | Find any page by its file's name or any word in it. A few letters of the name will do: `mktbrf` finds *market-brief.html*. **Enter** goes to it |
 | **Ctrl +** **–** **0**, or Ctrl and the wheel over the page | The page bigger, smaller, as made |
 | **Alt +** **–** **0**, or Ctrl and the wheel over the frame | The frame round the page bigger, smaller, as made. The page stays sharp |
 | **Ctrl+Shift+H** | Keep the window where it is now, this size |

@@ -572,6 +572,20 @@ class Window(unittest.TestCase):
         self.r.key("ctrl+z"); self.r.until(lambda: "Alpha" in self.r.cli("list"), 5, "undone")
         self.r.until(lambda: label(a) is None, 5, "the label taken off again")
 
+    def test_ctrl_shift_f_finds_a_file_by_letters_of_its_name_and_goes_to_it(self):
+        here = self.r.page("seeds.html", PLAIN)
+        far = self.r.page("market-brief.html", PLAIN.replace("Seeds", "Alpha")); self.r.cli("add", far)
+        for i in range(8): self.r.cli("add", self.r.page(f"bed-{i}.html", PLAIN.replace("Seeds", f"Bed {i}")))
+        self.r.cli("add", here); self.r.start("open", here); self.up(here)
+        on = lambda p: self.r.js("document.visibilityState", p.name) == "visible"
+        self.r.key("ctrl+shift+f"); self.r.type("mktbrf"); time.sleep(.8)
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "find-file.png")
+        self.r.key("Return"); self.up(far); self.r.until(lambda: on(far) and not on(here), 5, "the file found by its name")
+        if os.environ.get("SHOTS"): self.r.shot(Path(os.environ["SHOTS"]) / "found-file.png")
+        # from the settings book too: it closes, and the search has the keys
+        self.r.key("ctrl+comma"); time.sleep(.5); self.r.key("ctrl+shift+f"); self.r.type("seeds.html"); self.r.key("Return"); self.r.until(lambda: on(here) and not on(far), 5, "the one named whole")
+        self.assertEqual(self.r.complaints(), [])
+
     def test_a_note_survives_a_rewrite_and_the_window_closing(self):
         page = self.r.page("seeds.html", PLAIN)
         self.r.start("open", page); self.up(page)

@@ -2,7 +2,8 @@
 // Finding as you type, for the keys card and the settings book. Each word typed must be found in one of an item's
 // fields: as a whole word, or as written inside one, or as its letters in order ("cpy" finds "copy"). A whole word
 // ranks above text found as written, and that above letters in order; an item that holds the whole of what was
-// typed, as written, ranks above them all. What matched is given back, so it can be lit.
+// typed, as written, ranks above them all. What matched is given back, so it can be lit. The search over every page
+// (Find.qml) finds file names with the same matching.
 
 function words(q) { return String(q || "").toLowerCase().split(/\s+/).filter(function(w) { return w !== "" }) }
 
@@ -62,6 +63,33 @@ function find(query, items) {
   }
   hits.sort(function(a, b) { return b.score - a.score || a.index - b.index })
   return hits
+}
+
+// The files whose own name matches, best first: files are [id, path]. A folder's words, as written, narrow it ("reports
+// brief"), and a whole path or a file:// address pasted in finds its file, but a folder alone finds nothing here. The very
+// name that was typed comes first, with or without its ending. Each is { id, sure, at }: sure when every word is there as typed.
+function files(query, files) {
+  var q = String(query || "").trim()
+  if (/^file:\/\//i.test(q)) { q = q.slice(7); try { q = decodeURIComponent(q) } catch (e) {} }
+  q = q.toLowerCase()
+  var own = q.slice(q.lastIndexOf("/") + 1), ws = words(q.replace(/\//g, " ")), hits = []
+  if (!ws.length) return []
+  for (var i = 0; i < files.length; i++) {
+    var path = files[i][1].toLowerCase(), cut = path.lastIndexOf("/") + 1, name = path.slice(cut), folder = path.slice(0, cut)
+    var score = 0, sure = true, at = []
+    for (var w = 0; w < ws.length; w++) {
+      var m = one(ws[w], name)
+      if (m && m.score >= 20) { score += m.score + 1; at = at.concat(m.at) }
+      else if (folder.indexOf(ws[w]) >= 0) score += 20
+      else if (m) { score += m.score; at = at.concat(m.at); sure = false }
+      else break
+    }
+    if (w < ws.length || !at.length) continue
+    var very = path === q ? 2 : name === own || name.replace(/\.[^.]*$/, "") === own ? 1 : 0
+    hits.push({ id: files[i][0], sure: sure, at: at, very: very, score: score, index: i })
+  }
+  hits.sort(function(a, b) { return b.very - a.very || b.score - a.score || a.index - b.index })
+  return hits.map(function(h) { return { id: h.id, sure: h.sure, at: h.at } })
 }
 
 // A text with the positions lit, as rich text a Text can draw. Everything else is escaped.

@@ -897,9 +897,21 @@ class Desk:
     def act(self, a):
         do, id = a.get("do"), a.get("id")
         if do == "find":
+            # The window matches the file names itself (window/fuzzy.js) and says which pages those are: `named` hold every word
+            # as typed and come first, `near` only its letters in order and come after the pages with the words in them.
             q = str(a.get("q", ""))[:200]
+            named, near = ([int(i) for i in a.get(k) or []][:30] for k in ("named", "near"))
             with self.lock:
-                return {"rows": self.pictured(self.store.listing(query=q, most=60) if q.strip() else [r for k in PILES for r in self.store.listing(k, most=40)])}
+                if not q.strip():
+                    return {"rows": self.pictured([r for k in PILES for r in self.store.listing(k, most=40)])}
+                worded = self.store.listing(query=q, most=60)
+                found = {r["id"]: r.get("found", "") for r in worded}
+                rows = {r["id"]: r for r in self.store.cards(named) + worded + self.store.cards(near)}
+                order = dict.fromkeys(named + list(found) + near)
+                return {"rows": self.pictured([{**rows[i], "found": found.get(i, "")} for i in order if i in rows])}
+        elif do == "files":
+            with self.lock:
+                return {"files": self.store.files()}
         elif do == "open":
             got = self.open(id)
             self.bump()
