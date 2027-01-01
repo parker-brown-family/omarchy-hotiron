@@ -1,4 +1,4 @@
-"""The one matcher behind the keys card's search and the settings book's, run as the window runs it."""
+"""The one matcher behind the keys card's search, the settings book's, and file names in the search over every page, run as the window runs it."""
 import json, shutil, subprocess, unittest
 from pathlib import Path
 
@@ -49,6 +49,26 @@ class Fuzzy(unittest.TestCase):
         self.assertEqual(got["marks"][0], [])
         self.assertEqual(sorted(got["marks"][1]), [0, 2, 3, 14, 16, 18], "c_p_y of Copy, then n_t_s of notes, the closest run")
         self.assertEqual(run('lit("a<b", [1], "#fff")'), 'a<b><font color="#fff">&lt;</font></b>b', "the rest is escaped")
+
+    FILES = [[1, "/home/x/reports/market/brief.html"], [2, "/home/x/reports/2026-market-brief.html"], [3, "/home/x/garden/brief.html"], [4, "/home/x/brief/seeds.html"], [5, "/home/x/garden/bean plan.md"]]
+
+    def files(self, q):
+        return [h["id"] for h in run(f"files({json.dumps(q)}, {json.dumps(self.FILES)})")]
+
+    def test_a_file_is_found_by_its_name_and_its_folder_only_narrows(self):
+        self.assertEqual(self.files("mktbrf"), [2], "letters in order")
+        self.assertEqual(self.files("brief"), [1, 3, 2], "the very name first; a folder called brief is no file called brief")
+        self.assertEqual(self.files("garden brief"), [3])
+        self.assertEqual(self.files("garden"), [])
+        self.assertEqual(self.files(""), [])
+
+    def test_a_whole_path_or_address_finds_its_file_first(self):
+        self.assertEqual(self.files("/home/x/garden/brief.html")[0], 3)
+        self.assertEqual(self.files("file:///home/x/garden/bean%20plan.md"), [5])
+
+    def test_a_name_as_typed_is_told_from_its_letters_in_order(self):
+        sure = lambda q: [h["sure"] for h in run(f"files({json.dumps(q)}, {json.dumps(self.FILES)})")]
+        self.assertEqual((sure("seeds"), sure("sds"), sure("market brf")[:1]), ([True], [False], [False]))
 
 
 if __name__ == "__main__":

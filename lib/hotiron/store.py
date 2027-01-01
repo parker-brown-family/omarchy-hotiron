@@ -366,6 +366,15 @@ class Store:
             rows = self.db.execute(f"select {cols} from pages p where {PILE}=? order by {order} desc limit ?", (tab, most))
         return [dict(r) for r in rows]
 
+    def files(self):
+        """Every page's id and where its file is: the ones still to deal with first, then the newest."""
+        return [list(r) for r in self.db.execute("select id,path from pages order by (status='done'), changed desc")]
+
+    def cards(self, ids):
+        """These pages, in this order, as a pile lists them."""
+        got = {r["id"]: dict(r) for r in self.db.execute(f"select {CARD} from pages p where p.id in ({','.join('?' * len(ids))})", ids)}
+        return [got[i] for i in ids if i in got]
+
     def card(self, id):
         """One page as a pile lists it, whichever pile it is on and however far down."""
         return self.one(f"select {CARD} from pages p where p.id=?", id)

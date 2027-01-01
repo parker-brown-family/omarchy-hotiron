@@ -262,6 +262,18 @@ class Unsaved(unittest.TestCase):
         with mock.patch.object(pages, "save_loose", side_effect=OSError("no room")), self.assertRaises(ValueError):
             self.desk.pull(self.id, {"notes": note, "at": [opened["nonce"], 1], "anchors": []})
 
+    def test_names_the_window_matched_come_round_the_pages_with_the_words(self):
+        add = lambda name, words: self.desk.store.add(self._file(name, words))["id"]
+        named, worded, near = add("plum.html", "x"), add("b.html", "a plum tree"), add("p-l-um.html", "y")
+        self.assertIn([near, str(self.dir / "p-l-um.html")], self.desk.act({"do": "files"})["files"])
+        got = self.desk.act({"do": "find", "q": "plum", "named": [named, 999], "near": [near]})["rows"]
+        self.assertEqual([r["id"] for r in got], [named, worded, near], "named as typed, then the words, then letters in order; one that is gone is left out")
+        self.assertIn("plum tree", got[1]["found"]); self.assertEqual(got[2]["found"], "")
+        self.assertEqual(len(self.desk.act({"do": "find", "q": ""})["rows"]), 4)
+
+    def _file(self, name, words):
+        p = self.dir / name; p.write_text(f"<title>T</title><p>{words}</p></body>"); return p
+
     def test_notes_kept_aside_from_one_visit_outlive_the_next(self):
         self.write("first"); time.sleep(0.01); self.write("second")
         kept = " ".join(f.read_text() for f in (self.desk.store.home / "unsaved").iterdir())

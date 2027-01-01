@@ -358,7 +358,7 @@ Window {
   // ---- keys over any page ----
   Shortcut { sequences: ["Ctrl+D"]; onActivated: win.done() }
   Shortcut { sequences: ["Ctrl+Z"]; enabled: win.undo > 0 && win.said !== ""; onActivated: win.bringBack() }
-  Shortcut { sequences: ["Ctrl+K"]; onActivated: { win.helping = false; win.finding = !win.finding } }
+  Shortcut { sequences: ["Ctrl+Shift+F", "Ctrl+K"]; onActivated: { win.helping = win.setting = false; win.finding = !win.finding } }
   Shortcut { sequences: ["F1"]; onActivated: { win.finding = win.setting = false; win.helping = !win.helping } }
   Shortcut { sequences: ["Ctrl+,"]; onActivated: { win.finding = win.helping = false; win.setting = !win.setting } }
   // The count of unsent notes trails the page's own save by a moment, so a send right after a note is never refused
@@ -492,7 +492,7 @@ Window {
         anchors { right: parent.right; rightMargin: 16 }
         y: 9; spacing: 8; z: 2
         Pill { win: main; visible: Math.abs(win.zoom - 1) > 0.01 && band.width > name.x + name.width + 340; label: Math.round(win.zoom * 100) + "% · reset"; tip: ({ title: "Text size", words: "Back to the size the page was made at. Ctrl with + and – make it bigger and smaller.", keys: "Ctrl 0" }); onClicked: win.zoom = 1 }
-        Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by any word in it.", keys: "/" }); onClicked: win.finding = true }
+        Pill { win: main; label: "/  find"; tip: ({ title: "Find a page", words: "Any page you have been handed, by its file's name or any word in it. A few letters of the name will do.", keys: "Ctrl Shift F" }); onClicked: win.finding = true }
         AgentPill { id: agentPill; win: main; carry: agentCarry }
       }
       ListView {
